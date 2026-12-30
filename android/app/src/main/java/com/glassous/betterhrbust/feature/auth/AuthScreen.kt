@@ -52,6 +52,9 @@ import androidx.core.graphics.drawable.toBitmap
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.R
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
+import com.glassous.betterhrbust.core.i18n.AppLanguagePickerChip
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.LocalResolvedLocale
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
 import com.glassous.betterhrbust.core.ui.registerInputField
@@ -315,16 +318,17 @@ fun AuthScreen(
         userInteracted = true
         val submissionTicket = currentRouteTicket()
         if (!LoginAccessJourney.canSubmit(submissionTicket, challengeTicket, isLoading, isCaptchaLoading)) return
+        val english = com.glassous.betterhrbust.core.i18n.AppLocale.isEnglish(context)
         if (captchaBytes == null) {
-            errorMessage = "请先获取验证码"
+            errorMessage = if (english) "Please load the captcha first" else "请先获取验证码"
             return
         }
         if (username.isBlank() || password.isBlank()) {
-            errorMessage = "请输入学号和密码"
+            errorMessage = if (english) "Enter your student ID and password" else "请输入学号和密码"
             return
         }
         if (!captcha.trim().matches(Regex("[0-9A-Za-z]{4}"))) {
-            errorMessage = "请输入 4 位验证码"
+            errorMessage = if (english) "Enter the 4-character captcha" else "请输入 4 位验证码"
             return
         }
 
@@ -385,6 +389,11 @@ fun AuthScreen(
                 if (wide) 24.dp else (maxHeight * 0.06f).coerceIn(16.dp, 56.dp),
                 animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(), label = "loginTopSpace"
             )
+            AppLanguagePickerChip(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = if (wide) 40.dp else 20.dp)
+            )
             Row(
                 Modifier.align(Alignment.Center).widthIn(max = 1080.dp).fillMaxSize()
                     .padding(horizontal = if (wide) 40.dp else 24.dp),
@@ -424,7 +433,10 @@ fun AuthScreen(
                             Text("BetterHRBUST", style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
-                            Text("哈尔滨理工大学 · 教务在线", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                L("哈尔滨理工大学 · 教务在线", "Harbin University of Science and Technology · Academic Portal"),
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
                     }
                 }
@@ -435,8 +447,11 @@ fun AuthScreen(
                 ) {
                     AnimatedContent(wide, label = "loginTitle") { showTitle ->
                         if (showTitle) {
-                            Text("登录教务在线", style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold)
+                            Text(
+                                L("登录教务在线", "Sign in to Academic Portal"),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         } else {
                             // 图标移至名称左边，与名称一同居左显示；移除副标题
                             Row(
@@ -497,14 +512,17 @@ fun AuthScreen(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
-                                        text = "登录状态已失效",
+                                        text = L("登录状态已失效", "Session expired"),
                                         color = warning.content,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。",
+                                        text = L(
+                                            "教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。",
+                                            "Your Academic Portal session has expired. Cached timetable, grades, and exams remain available offline. Sign in again to refresh."
+                                        ),
                                         color = warning.content,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -534,8 +552,8 @@ fun AuthScreen(
                             value = username,
                             enabled = !isLoading,
                             onValueChange = { username = it },
-                            label = { Text("学号") },
-                            placeholder = { Text("例如 2401234567") },
+                            label = { Text(L("学号", "Student ID")) },
+                            placeholder = { Text(L("例如 2401234567", "e.g. 2401234567")) },
                             leadingIcon = {
                                 Icon(imageVector = Icons.Default.Person, contentDescription = null)
                             },
@@ -558,7 +576,7 @@ fun AuthScreen(
                             value = password,
                             enabled = !isLoading,
                             onValueChange = { password = it },
-                            label = { Text("教务密码") },
+                            label = { Text(L("教务密码", "Password")) },
                             leadingIcon = {
                                 Icon(imageVector = Icons.Default.Lock, contentDescription = null)
                             },
@@ -597,8 +615,8 @@ fun AuthScreen(
                                 value = captcha,
                                 enabled = !isLoading,
                                 onValueChange = { if (it.length <= 4) captcha = it },
-                                label = { Text("验证码") },
-                                placeholder = { Text("4位数字") },
+                                label = { Text(L("验证码", "Captcha")) },
+                                placeholder = { Text(L("4位数字", "4 digits")) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
@@ -636,13 +654,13 @@ fun AuthScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
-                                        Text("解析失败", style = MaterialTheme.typography.bodySmall)
+                                        Text(L("解析失败", "Failed"), style = MaterialTheme.typography.bodySmall)
                                     }
                                 } else {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("点击获取", style = MaterialTheme.typography.bodySmall)
+                                        Text(L("点击获取", "Tap to load"), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -674,7 +692,7 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "记住密码",
+                                text = L("记住密码", "Remember password"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -700,9 +718,9 @@ fun AuthScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text("正在登录...")
+                                Text(L("正在登录...", "Signing in..."))
                             } else {
-                                Text("登录", fontWeight = FontWeight.SemiBold)
+                                Text(L("登录", "Sign In"), fontWeight = FontWeight.SemiBold)
                             }
                         }
 

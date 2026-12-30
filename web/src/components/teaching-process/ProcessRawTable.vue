@@ -1,13 +1,13 @@
 <template>
   <div>
     <!-- 桌面：与教务处原表逐格对应的周网格 -->
-    <UiScrollArea axis="both" region-label="本科教学进程周网格表" class="hidden rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] md:block" viewport-class="max-h-[70vh]">
+    <UiScrollArea axis="both" :region-label="t('processRaw.gridAria')" class="hidden rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-outline-hairline)] md:block" viewport-class="max-h-[70vh]">
       <table class="w-full min-w-[1080px] border-collapse text-[11px] leading-none">
-        <caption class="sr-only">本科教学进程周网格表</caption>
+        <caption class="sr-only">{{ t('processRaw.gridAria') }}</caption>
         <thead class="sticky top-0 z-20 bg-[var(--app-color-card-surface)]">
           <tr class="border-b border-[var(--app-color-outline-hairline)]">
             <th scope="col" rowspan="3" class="sticky left-0 z-30 w-32 bg-[var(--app-color-card-surface)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-              班级 / 周次
+              {{ t('processRaw.classWeekCol') }}
             </th>
             <th
               v-for="week in weeks"
@@ -86,7 +86,7 @@
             :key="index"
             :class="['h-4 flex-1 rounded-[2px]', stageClass(primary(cell).group), index + 1 === currentWeek ? 'ring-1 ring-[var(--md-sys-color-primary)]' : '']"
             :style="stageStyle(primary(cell).group, primary(cell).key)"
-            :title="`第 ${index + 1} 周：${cell.raw || '常规教学'}`"
+            :title="`${formatWeek(index + 1)}: ${cell.raw || t('processRaw.regularTeaching')}`"
           ></span>
         </span>
       </div>
@@ -99,6 +99,9 @@ import { computed } from 'vue';
 import UiScrollArea from '@/components/ui/UiScrollArea.vue';
 import { decodePattern } from '@/utils/teachingProcess.js';
 import { cellParts, stageClass, stageStyle } from '@/utils/teachingProcessSymbols.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const props = defineProps({
   classes: { type: Array, default: () => [] },

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -53,18 +54,24 @@ type Resources struct {
 	}
 }
 
+func (s *Resources) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("资料查找", "Resources")
+	s.keys.PrevCat = key.NewBinding(key.WithKeys("h", "left", "["), key.WithHelp("h/[", t("上一分类", "Prev category")))
+	s.keys.NextCat = key.NewBinding(key.WithKeys("l", "right", "]"), key.WithHelp("l/]", t("下一分类", "Next category")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜索资料", "Search")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("详情", "Details")))
+}
+
 // NewResources 构造资料查找页。
 func NewResources(deps ui.Deps) ui.Screen {
 	s := &Resources{deps: deps, loading: true}
 	s.ScreenID = ui.ScreenResources
-	s.ScreenTitle = "资料查找"
 	s.focus = components.NewFocus(int(resourcesPaneCount))
-	s.keys.PrevCat = key.NewBinding(key.WithKeys("h", "left", "["), key.WithHelp("h/[", "上一分类"))
-	s.keys.NextCat = key.NewBinding(key.WithKeys("l", "right", "]"), key.WithHelp("l/]", "下一分类"))
-	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索资料"))
-	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "详情"))
+	s.applyLocale()
 	return s
 }
 
@@ -87,6 +94,10 @@ func (s *Resources) rebuildFilter() {
 
 func (s *Resources) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case resourcesLoadedMsg:
 		s.loading = false
 		if typed.err != nil {
@@ -154,7 +165,7 @@ func (s *Resources) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 	switch {
 	case key.Matches(msg, s.keys.Search):
 		s.focus.Set(int(paneResourceList))
-		s.search.Open("搜文章标题或附件名")
+		s.search.Open(i18n.Text(s.deps.Locale(), "搜文章标题或附件名", "Search title or attachment"))
 		return s, nil
 	case key.Matches(msg, s.keys.PrevCat):
 		if len(s.categories) > 0 {
@@ -235,26 +246,28 @@ func (s *Resources) View() string {
 }
 
 func (s *Resources) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
-	catLabel := "全部"
-	if s.catIdx >= 0 && s.catIdx < len(s.categories) {
+	catLabel := t("全部", "All")
+	if s.catIdx > 0 && s.catIdx < len(s.categories) {
 		catLabel = s.categories[s.catIdx]
 	}
-	footer := s.search.Render(th, inner, "搜标题或附件 · Enter 详情 · h/l 分类")
+	footer := s.search.Render(th, inner, t("搜标题或附件 · Enter 详情 · h/l 分类", "Search · Enter Details · h/l Category"))
 
 	var body string
 	switch {
 	case s.loading:
-		body = th.SubtleStyle().Render("正在加载离线资料索引…")
+		body = th.SubtleStyle().Render(t("正在加载离线资料索引…", "Loading offline resource index…"))
 	case s.errText != "":
 		body = th.LevelColorStyle("fail").Render(s.errText)
 	case len(s.items) == 0:
-		body = th.MutedStyle().Render("当前分类/关键词下没有资料条目")
+		body = th.MutedStyle().Render(t("当前分类/关键词下没有资料条目", "No resources match this category/keyword"))
 	default:
 		cols := []components.Column{
-			{Title: "标题", Flex: true},
-			{Title: "分类", Max: 12},
-			{Title: "日期", Max: 10},
+			{Title: t("标题", "Title"), Flex: true},
+			{Title: t("分类", "Category"), Max: 12},
+			{Title: t("日期", "Date"), Max: 10},
 		}
 		s.win.Size = maxInt(1, height-2-3)
 		s.win.Clamp(len(s.items))
@@ -272,8 +285,8 @@ func (s *Resources) renderList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
-		Title:    "常用资料 · " + catLabel,
-		Subtitle: fmt.Sprintf("%d 条", len(s.items)),
+		Title:    t("常用资料", "Resources") + " · " + catLabel,
+		Subtitle: i18n.Textf(locale, "%d 条", "%d items", len(s.items)),
 		Body:     body,
 		Footer:   footer,
 		Focused:  s.focus.Is(int(paneResourceList)),
@@ -283,10 +296,12 @@ func (s *Resources) renderList(th theme.Theme, width, height int) string {
 }
 
 func (s *Resources) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.items) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Notices, Title: "资料详情",
-			Body:    th.SubtleStyle().Render("选择左侧一条资料查看链接与附件"),
+			Icon: th.Glyphs.Icons.Notices, Title: t("资料详情", "Resource Details"),
+			Body:    th.SubtleStyle().Render(t("选择左侧一条资料查看链接与附件", "Select a resource on the left to view links and attachments")),
 			Focused: s.focus.Is(int(paneResourceDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -294,13 +309,13 @@ func (s *Resources) renderDetail(th theme.Theme, width, height int) string {
 	inner := maxInt(14, width-4)
 	lines := []string{
 		th.Heading().Render(components.Truncate(item.Title, inner)),
-		th.SubtleStyle().Render(fmt.Sprintf("分类：%s · 日期：%s", item.Category, orDefault(item.Date, "—"))),
+		th.SubtleStyle().Render(i18n.Textf(locale, "分类：%s · 日期：%s", "Category: %s · Date: %s", item.Category, orDefault(item.Date, "—"))),
 		"",
-		th.Title().Render("原文地址"),
+		th.Title().Render(t("原文地址", "Source URL")),
 	}
 	lines = append(lines, components.Wrap(orDefault(item.URL, "—"), inner)...)
 	if len(item.Attachments) > 0 {
-		lines = append(lines, "", th.Title().Render(fmt.Sprintf("附件清单（%d）", len(item.Attachments))))
+		lines = append(lines, "", th.Title().Render(i18n.Textf(locale, "附件清单（%d）", "Attachments (%d)", len(item.Attachments))))
 		for i, att := range item.Attachments {
 			lines = append(lines, components.Wrap(fmt.Sprintf("%d. %s", i+1, att.Title), inner)...)
 			if att.URL != "" {
@@ -312,10 +327,10 @@ func (s *Resources) renderDetail(th theme.Theme, width, height int) string {
 	s.detailOffset = min(s.detailOffset, maxInt(0, len(lines)-maxInt(1, height-3)))
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
-		Title:    "资料与附件详情",
+		Title:    t("资料与附件详情", "Resource & Attachments"),
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.items)),
 		Body:     strings.Join(lines[s.detailOffset:], "\n"),
-		Footer:   "↑↓ 滚动 · Esc 返回列表",
+		Footer:   t("↑↓ 滚动 · Esc 返回列表", "↑↓ Scroll · Esc Back to list"),
 		Focused:  s.focus.Is(int(paneResourceDetail)),
 		Width:    width,
 		Height:   height,

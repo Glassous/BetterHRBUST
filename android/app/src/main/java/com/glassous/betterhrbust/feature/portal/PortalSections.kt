@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalDownloadsResult
 import com.glassous.betterhrbust.core.model.PortalListItem
@@ -73,7 +74,7 @@ internal fun PortalSectionCard(
                 if (onShowAll != null) {
                     TextButton(onClick = onShowAll) {
                         Text(
-                            text = "查看全部",
+                            text = L("查看全部", "View All"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -187,7 +188,7 @@ internal fun PortalArticleRow(
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "校级新闻网",
+                        text = L("校级新闻网", "Campus News"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -234,7 +235,7 @@ internal fun PortalSectionError(message: String, onRetry: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onRetry) {
-            Text(text = "重试", style = MaterialTheme.typography.labelLarge)
+            Text(text = L("重试", "Retry"), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -249,8 +250,8 @@ internal fun PortalDownloadsCard(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         PortalSectionHeader(
-            title = "资料下载",
-            subtitle = "按用途分区，附件直接取自教务处官网"
+            title = L("资料下载", "Downloads"),
+            subtitle = L("按用途分区，附件直接取自教务处官网", "Grouped by category; files come from the official portal")
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -270,14 +271,14 @@ internal fun PortalDownloadsCard(
                 val failed = resource.data.failedGroups
                 if (failed.isNotEmpty()) {
                     PortalSectionError(
-                        message = "部分资料栏目未读取：${failed.joinToString("、")}。已取得的资料仍可打开。",
+                        message = L("部分资料栏目未读取：${failed.joinToString("、")}。已取得的资料仍可打开。", "Some sections failed: ${failed.joinToString(", ")}. Loaded items are still available."),
                         onRetry = onRetry
                     )
                     Spacer(Modifier.height(8.dp))
                 }
                 if (groups.isEmpty()) {
                     Text(
-                        text = if (failed.isEmpty()) "教务处暂未发布可下载资料" else "已读取的栏目没有返回资料；其余栏目请重试。",
+                        text = if (failed.isEmpty()) L("教务处暂未发布可下载资料", "No downloadable files yet") else L("已读取的栏目没有返回资料；其余栏目请重试。", "No files returned; retry the failed sections."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -339,7 +340,7 @@ internal fun PortalUsefulCard(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        PortalSectionHeader(title = "常用资料", subtitle = "校历、作息与教学工作要点")
+        PortalSectionHeader(title = L("常用资料", "Quick Links"), subtitle = L("校历、作息与教学工作要点", "Calendar, bell times, and key documents"))
         Spacer(modifier = Modifier.height(8.dp))
         for (item in PortalCatalog.USEFUL_ARTICLES) {
             Row(
@@ -388,7 +389,7 @@ internal fun PortalPagesCard(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        PortalSectionHeader(title = "机构与制度", subtitle = "教务处组织架构与办事依据")
+        PortalSectionHeader(title = L("机构与制度", "Offices & Policies"), subtitle = L("教务处组织架构与办事依据", "Organization and academic regulations"))
         Spacer(modifier = Modifier.height(10.dp))
         PortalCatalog.PAGES.forEachIndexed { index, page ->
             val (container, content) = badgeColors[index % badgeColors.size]
@@ -432,7 +433,7 @@ internal fun PortalPagesCard(
 @Composable
 internal fun PortalFootnote(modifier: Modifier = Modifier) {
     Text(
-        text = "信息来自哈尔滨理工大学教务处官网（jwzx.hrbust.edu.cn），以官网为准。门户内容为公开信息，未登录也可查看。",
+        text = L("信息来自哈尔滨理工大学教务处官网（jwzx.hrbust.edu.cn），以官网为准。门户内容为公开信息，未登录也可查看。", "Data from HRBUST Academic Affairs (jwzx.hrbust.edu.cn). Public content viewable without signing in."),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

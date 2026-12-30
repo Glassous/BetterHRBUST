@@ -7,9 +7,9 @@
       >
         <Icon name="alert-triangle" customClass="w-4 h-4 shrink-0 mt-0.5" />
         <div class="min-w-0 leading-relaxed">
-          <div class="font-semibold">请先修改初始密码</div>
+          <div class="font-semibold">{{ t('password.forcedTitle') }}</div>
           <div class="text-[11px] mt-0.5">
-            为保证账号安全，首次登录必须设置你自己的密码后才能进入管理端。
+            {{ t('password.forcedDesc') }}
           </div>
         </div>
       </div>
@@ -21,7 +21,7 @@
             : ''
         ]"
       >
-        <UiCard :title="forced ? '设置新密码' : '账号安全'">
+        <UiCard :title="forced ? t('password.cardTitleForced') : t('password.cardTitle')">
           <div v-if="!forced" class="mb-5 flex items-center justify-between gap-3 p-3.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-sm flex items-center justify-center shrink-0">
@@ -32,21 +32,21 @@
                   {{ currentUser?.nickname || currentUser?.username }}
                 </div>
                 <div class="text-[11px] text-zinc-400 truncate mt-0.5">
-                  {{ currentUser?.username }} · {{ isSuperAdmin ? '超级管理员' : '管理员' }}
+                  {{ currentUser?.username }} · {{ isSuperAdmin ? t('common.superAdmin') : t('common.admin') }}
                 </div>
               </div>
             </div>
             <UiBadge :variant="isSuperAdmin ? 'info' : 'default'">
-              {{ isSuperAdmin ? '全部权限' : '反馈阅读' }}
+              {{ isSuperAdmin ? t('common.allPermissions') : t('common.feedbackReadonly') }}
             </UiBadge>
           </div>
 
           <form class="space-y-4" @submit.prevent="handleSubmit">
             <div>
               <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                {{ forced ? '初始密码' : '当前密码' }}
+                {{ forced ? t('password.initialPassword') : t('password.currentPassword') }}
               </label>
-              <UiInput v-model="form.oldPassword" type="password" placeholder="请输入当前使用的密码">
+              <UiInput v-model="form.oldPassword" type="password" :placeholder="t('password.currentPasswordPlaceholder')">
                 <template #prefix>
                   <Icon name="lock" customClass="w-4 h-4" />
                 </template>
@@ -54,8 +54,8 @@
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">新密码</label>
-              <UiInput v-model="form.newPassword" type="password" placeholder="至少 8 位，建议包含字母与数字">
+              <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">{{ t('password.newPassword') }}</label>
+              <UiInput v-model="form.newPassword" type="password" :placeholder="t('password.newPasswordPlaceholder')">
                 <template #prefix>
                   <Icon name="key" customClass="w-4 h-4" />
                 </template>
@@ -63,8 +63,8 @@
             </div>
 
             <div>
-              <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">确认新密码</label>
-              <UiInput v-model="form.confirmPassword" type="password" placeholder="请再次输入新密码">
+              <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">{{ t('password.confirmPassword') }}</label>
+              <UiInput v-model="form.confirmPassword" type="password" :placeholder="t('password.confirmPasswordPlaceholder')">
                 <template #prefix>
                   <Icon name="check-circle" customClass="w-4 h-4" />
                 </template>
@@ -81,10 +81,10 @@
 
             <div class="flex items-center justify-between gap-3 pt-1">
               <p class="text-[11px] text-zinc-400 dark:text-zinc-500 leading-relaxed">
-                修改成功后当前登录会失效，需要使用新密码重新登录。
+                {{ t('password.note') }}
               </p>
               <UiButton type="submit" variant="primary" :loading="isSubmitting" :disabled="!canSubmit">
-                保存新密码
+                {{ t('password.submit') }}
               </UiButton>
             </div>
           </form>
@@ -103,6 +103,7 @@ import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useAuth } from '@/composables/useAuth.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
 
 const props = defineProps({
   // 首次登录强制改密：全屏渲染且不提供任何跳过入口
@@ -114,6 +115,7 @@ const props = defineProps({
 
 const { currentUser, isSuperAdmin, isSubmitting, changePassword, logout } = useAuth();
 const { showToast } = useToast();
+const { t } = useI18n();
 
 const form = reactive({
   oldPassword: '',
@@ -138,7 +140,7 @@ const canSubmit = computed(() => {
 const errorMessage = computed(() => {
   if (localError.value) return localError.value;
   if (form.confirmPassword.length > 0 && form.newPassword !== form.confirmPassword) {
-    return '两次输入的新密码不一致';
+    return t('password.mismatch');
   }
   return '';
 });
@@ -146,19 +148,19 @@ const errorMessage = computed(() => {
 async function handleSubmit() {
   localError.value = '';
   if (form.newPassword.length < 8) {
-    localError.value = '新密码至少 8 位';
+    localError.value = t('password.tooShort');
     return;
   }
   if (form.newPassword !== form.confirmPassword) {
-    localError.value = '两次输入的新密码不一致';
+    localError.value = t('password.mismatch');
     return;
   }
 
   try {
     await changePassword(form.oldPassword, form.newPassword);
     showToast({
-      title: '密码已更新',
-      message: props.forced ? '请使用新密码重新登录' : '当前登录已失效，请重新登录',
+      title: t('password.updatedTitle'),
+      message: props.forced ? t('password.updatedForcedMsg') : t('password.updatedMsg'),
       type: 'success'
     });
     form.oldPassword = '';
@@ -166,7 +168,7 @@ async function handleSubmit() {
     form.confirmPassword = '';
     logout();
   } catch (error) {
-    localError.value = error?.message || '修改失败，请稍后重试';
+    localError.value = error?.message || t('password.updateFailed');
   }
 }
 </script>

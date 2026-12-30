@@ -5,6 +5,8 @@
  * 统一处理业务码（code !== 0 抛出 ApiError），并在 401 时通知调用方退出登录。
  */
 
+import { getResolvedLocale, t } from '@/composables/useI18n.js';
+
 const API_BASE = (import.meta.env?.VITE_API_BASE || '/api').replace(/\/+$/, '');
 
 export const ErrorCode = {
@@ -48,7 +50,9 @@ export function setUnauthorizedHandler(handler) {
 }
 
 async function request(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = {};
+  const headers = {
+    'Accept-Language': getResolvedLocale()
+  };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && token) headers.Authorization = `Bearer ${token}`;
 
@@ -61,7 +65,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     });
   } catch (error) {
     console.error('[admin-api] 请求失败', error);
-    throw new ApiError('网络不可用，请检查连接后重试');
+    throw new ApiError(t('api.networkUnavailable'));
   }
 
   let payload = null;
@@ -72,11 +76,11 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   }
 
   if (!payload || typeof payload.code !== 'number') {
-    throw new ApiError(`请求失败（HTTP ${response.status}）`, -1, response.status);
+    throw new ApiError(t('api.requestFailedHttp', { status: response.status }), -1, response.status);
   }
 
   if (payload.code !== ErrorCode.OK) {
-    const error = new ApiError(payload.message || '请求失败', payload.code, response.status);
+    const error = new ApiError(payload.message || t('api.requestFailed'), payload.code, response.status);
     if (error.code === ErrorCode.UNAUTHORIZED && typeof unauthorizedHandler === 'function') {
       unauthorizedHandler(error);
     }

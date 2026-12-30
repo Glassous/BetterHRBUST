@@ -4,7 +4,7 @@
       ref="triggerRef"
       type="button"
       :disabled="disabled"
-      :aria-label="ariaLabel || placeholder"
+      :aria-label="ariaLabel || resolvedPlaceholder"
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-controls="listboxId"
@@ -19,7 +19,7 @@
       @click="togglePanel"
     >
       <span class="truncate" :class="selectedLabel ? 'text-[var(--md-sys-color-on-surface)]' : 'text-[var(--app-color-on-surface-muted)]'">
-        {{ selectedLabel || placeholder }}
+        {{ selectedLabel || resolvedPlaceholder }}
       </span>
       <Icon
         name="chevron-down"
@@ -33,7 +33,7 @@
       ref="panelRef"
       :popover="supportsPopover ? 'manual' : undefined"
       role="listbox"
-      :aria-label="ariaLabel || placeholder"
+      :aria-label="ariaLabel || resolvedPlaceholder"
       :style="panelStyle"
       :class="[
         'ui-select-panel z-50 w-max max-w-[18rem] overflow-hidden rounded-[var(--md-sys-shape-corner-extra-small)] bg-[var(--md-sys-color-surface-container)] shadow-[var(--md-sys-elevation-level2)]',
@@ -70,7 +70,7 @@
         </button>
 
         <div v-if="items.length === 0" class="px-3 py-2 text-[13px] text-[var(--app-color-on-surface-muted)]">
-          暂无可选项
+          {{ t('common.noOptions') }}
         </div>
       </UiScrollArea>
     </div>
@@ -82,6 +82,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import Icon from '@/components/icons/Icon.vue';
 import UiScrollArea from '@/components/ui/UiScrollArea.vue';
 import { computeAnchoredFixedStyle, supportsAnchorPositionArea } from '@/utils/topLayer.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
+const resolvedPlaceholder = computed(() => props.placeholder || t('common.selectPlaceholder'));
 
 const props = defineProps({
   modelValue: {
@@ -95,7 +99,7 @@ const props = defineProps({
   },
   placeholder: {
     type: String,
-    default: '请选择'
+    default: ''
   },
   ariaLabel: {
     type: String,

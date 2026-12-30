@@ -3,7 +3,6 @@ package screens
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/about"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 )
 
@@ -187,10 +187,12 @@ func (s *Settings) openSelectedContributor() tea.Cmd {
 	if s.contribCursor < 0 || s.contribCursor >= len(s.contributors) {
 		return nil
 	}
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	target, err := contributorProfileURL(s.contributors[s.contribCursor].Login)
 	if err != nil {
 		return func() tea.Msg {
-			return ui.ToastMsg{Text: "无法打开贡献者主页：" + err.Error(), Level: "fail"}
+			return ui.ToastMsg{Text: t("无法打开贡献者主页：", "Cannot open contributor profile: ") + err.Error(), Level: "fail"}
 		}
 	}
 	opener := s.openExternal
@@ -199,7 +201,7 @@ func (s *Settings) openSelectedContributor() tea.Cmd {
 	}
 	return func() tea.Msg {
 		if err := opener(target); err != nil {
-			return ui.ToastMsg{Text: "打开主页失败：" + err.Error(), Level: "fail"}
+			return ui.ToastMsg{Text: t("打开主页失败：", "Failed to open profile: ") + err.Error(), Level: "fail"}
 		}
 		return nil
 	}
@@ -207,22 +209,24 @@ func (s *Settings) openSelectedContributor() tea.Cmd {
 
 // contributorViewerLines 构建查看器末尾的 Contributors 区块。
 func (s *Settings) contributorViewerLines() []viewerLine {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	lines := []viewerLine{
 		{text: "", contributor: -1},
-		{text: "Contributors 贡献者", contributor: -1, heading: true},
+		{text: t("Contributors 贡献者", "Contributors"), contributor: -1, heading: true},
 	}
 	if s.contribLoading {
-		lines = append(lines, viewerLine{text: "正在加载贡献者…", contributor: -1, subtle: true})
+		lines = append(lines, viewerLine{text: t("正在加载贡献者…", "Loading contributors…"), contributor: -1, subtle: true})
 	}
 	if s.contribStale {
 		lines = append(lines, viewerLine{
-			text:        "缓存/可能过期：网络请求失败，已显示最近一次成功缓存（按 r 重试）",
+			text:        t("缓存/可能过期：网络请求失败，已显示最近一次成功缓存（按 r 重试）", "Stale cache: network request failed, showing last cached list (press r to retry)"),
 			contributor: -1,
 			subtle:      true,
 		})
 	} else if s.contribFromCache && !s.contribLoading {
 		lines = append(lines, viewerLine{
-			text:        "来自本地缓存（6 小时内有效）",
+			text:        t("来自本地缓存（6 小时内有效）", "From local cache (valid for 6 hours)"),
 			contributor: -1,
 			subtle:      true,
 		})
@@ -230,25 +234,25 @@ func (s *Settings) contributorViewerLines() []viewerLine {
 	if s.contribErr != nil {
 		message := strings.ReplaceAll(s.contribErr.Error(), "\n", " ")
 		lines = append(lines, viewerLine{
-			text:        "暂时无法加载：" + message + "（按 r 重试）",
+			text:        t("暂时无法加载：", "Failed to load: ") + message + t("（按 r 重试）", " (press r to retry)"),
 			contributor: -1,
 			subtle:      true,
 		})
 	}
 	if len(s.contributors) > 0 {
 		lines = append(lines, viewerLine{
-			text:        fmt.Sprintf("共 %d 位贡献者 · 选中后按 Enter 打开 GitHub 主页", len(s.contributors)),
+			text:        i18n.Textf(locale, "共 %d 位贡献者 · 选中后按 Enter 打开 GitHub 主页", "%d contributors · Press Enter to open GitHub profile", len(s.contributors)),
 			contributor: -1,
 			subtle:      true,
 		})
 		for index, person := range s.contributors {
 			lines = append(lines, viewerLine{
-				text:        fmt.Sprintf("%s · %d 次贡献", person.Login, person.Contributions),
+				text:        i18n.Textf(locale, "%s · %d 次贡献", "%s · %d contributions", person.Login, person.Contributions),
 				contributor: index,
 			})
 		}
 	} else if !s.contribLoading && s.contribErr == nil {
-		lines = append(lines, viewerLine{text: "暂无贡献者数据", contributor: -1, subtle: true})
+		lines = append(lines, viewerLine{text: t("暂无贡献者数据", "No contributor data"), contributor: -1, subtle: true})
 	}
 	return lines
 }

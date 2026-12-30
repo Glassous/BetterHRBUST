@@ -3,83 +3,83 @@
     <summary class="forecast-heading">
       <span class="heading-icon"><Icon name="score" customClass="w-5 h-5" /></span>
       <span class="heading-copy">
-        <strong>成绩试算</strong>
-        <small>期末要考多少？</small>
+        <strong>{{ t('forecast.title') }}</strong>
+        <small>{{ t('forecast.subtitle') }}</small>
       </span>
       <Icon name="chevron-down" customClass="w-5 h-5" class="heading-chevron" />
     </summary>
     <div v-if="!courses.length" class="forecast-body">
-      <p class="muted">还没有本学期的在修课程，先同步课程再来试算。</p>
+      <p class="muted">{{ t('forecast.emptyCourses') }}</p>
     </div>
     <div v-else class="forecast-body">
-      <label>本学期课程
+      <label>{{ t('forecast.selectCourse') }}
         <select v-model="selection">
           <option v-for="(item, i) in courses" :key="i" :value="i">
-            {{ item.courseName }}{{ item.courseSeq ? ' · ' + item.courseSeq + ' 班' : '' }}
+            {{ item.courseName }}{{ item.courseSeq ? ` · ${t('forecast.classSeq', { seq: item.courseSeq })}` : '' }}
           </option>
         </select>
       </label>
       <template v-if="course">
         <div class="course-meta">
-          <span>{{ course.property || '属性未知' }} · {{ Number(course.credit) > 0 ? course.credit + ' 学分' : '学分未知' }}</span>
-          <span>仅在本页试算</span>
+          <span>{{ course.property ? translateCourseType(course.property) : t('forecast.unknownProp') }} · {{ Number(course.credit) > 0 ? t('course.creditsCount', { n: course.credit }) : t('forecast.unknownCredits') }}</span>
+          <span>{{ t('forecast.localOnly') }}</span>
         </div>
         <template v-if="parts.length">
           <div class="section">
-            <h4>填写已有分数</h4>
-            <p class="muted">按教务考核占比计算；不确定的项留空。</p>
+            <h4>{{ t('forecast.enterScoresTitle') }}</h4>
+            <p class="muted">{{ t('forecast.enterScoresHint') }}</p>
             <div class="score-fields">
               <label v-for="p in parts" :key="p.label">
                 <span class="field-heading"><span>{{ p.label }}</span><span class="weight">{{ p.weight / 100 }}%</span></span>
-                <input v-model="values[p.label]" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="未填">
+                <input v-model="values[p.label]" type="number" inputmode="decimal" min="0" max="100" step="0.01" :placeholder="t('forecast.unfilled')">
               </label>
             </div>
           </div>
           <div class="section target-grid">
             <div class="target-fields">
-              <h4>反推期望成绩</h4>
+              <h4>{{ t('forecast.reverseTitle') }}</h4>
               <div class="inline-fields">
-                <label>目标总评<input v-model="target" type="number" inputmode="decimal" min="0" max="100" step="0.01"></label>
-                <label>反推哪一项<select v-model="unknown"><option v-for="p in parts" :key="p.label" :value="p.label">{{ p.label }}</option></select></label>
+                <label>{{ t('forecast.targetTotal') }}<input v-model="target" type="number" inputmode="decimal" min="0" max="100" step="0.01"></label>
+                <label>{{ t('forecast.solveFor') }}<select v-model="unknown"><option v-for="p in parts" :key="p.label" :value="p.label">{{ p.label }}</option></select></label>
               </div>
             </div>
             <div class="target-answer" aria-live="polite">
-              <span class="target-caption">{{ unknown || '目标分数' }}{{ targetNeed !== null && targetNeed <= 100 && targetNeed > 0 ? '至少需要' : '' }}</span>
-              <strong v-if="targetNeed !== null && targetNeed <= 100 && targetNeed > 0" class="target-number">{{ targetNeed }}<small> 分</small></strong>
-              <strong v-else class="target-text">{{ targetNeed > 100 ? '目标不可达' : targetNeed === 0 ? '目标已达到' : '等待填写' }}</strong>
+              <span class="target-caption">{{ unknown || t('forecast.targetScore') }}{{ targetNeed !== null && targetNeed <= 100 && targetNeed > 0 ? t('forecast.atLeastNeed') : '' }}</span>
+              <strong v-if="targetNeed !== null && targetNeed <= 100 && targetNeed > 0" class="target-number">{{ targetNeed }}<small> {{ t('forecast.ptsUnit') }}</small></strong>
+              <strong v-else class="target-text">{{ targetNeed > 100 ? t('forecast.unreachable') : targetNeed === 0 ? t('forecast.alreadyReached') : t('forecast.waitingInput') }}</strong>
               <span class="target-note">{{ targetLine }}</span>
             </div>
           </div>
         </template>
         <div v-else class="section">
-          <h4>按预估总评试算</h4>
-          <p v-if="course.examWay" class="muted">教务考核方式：{{ course.examWay }}</p>
-          <p class="muted">未提供可直接计算的完整占比，填入预估总评即可。</p>
-          <label class="manual-field">假设总评
+          <h4>{{ t('forecast.manualTitle') }}</h4>
+          <p v-if="course.examWay" class="muted">{{ t('forecast.examWayPrefix') }}{{ course.examWay }}</p>
+          <p class="muted">{{ t('forecast.manualHint') }}</p>
+          <label class="manual-field">{{ t('forecast.assumedTotal') }}
             <input v-model="manual" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="0–100">
           </label>
         </div>
-        <p v-if="invalid" class="invalid" role="alert">分数须在 0 到 100 之间，最多两位小数。</p>
+        <p v-if="invalid" class="invalid" role="alert">{{ t('forecast.invalidScore') }}</p>
         <div v-if="total !== null" class="result" aria-live="polite">
           <div class="result-grid">
             <div class="result-item">
-              <span>试算总评</span>
-              <strong class="result-value">{{ total }}<small> 分</small></strong>
+              <span>{{ t('forecast.estimatedTotal') }}</span>
+              <strong class="result-value">{{ total }}<small> {{ t('forecast.ptsUnit') }}</small></strong>
             </div>
             <div class="result-item">
-              <span>单科绩点</span>
+              <span>{{ t('forecast.courseGp') }}</span>
               <strong class="result-value">{{ gradePoint(total).toFixed(2) }}</strong>
             </div>
             <div v-if="projection.after !== null" class="result-item result-gpa">
-              <span>试算必修 GPA</span>
+              <span>{{ t('forecast.projectedGpa') }}</span>
               <strong class="result-value">{{ projection.after.toFixed(2) }}</strong>
-              <small>已出分 {{ projection.before === null ? '—' : projection.before.toFixed(2) }}</small>
+              <small>{{ t('forecast.currentGraded', { val: projection.before === null ? '—' : projection.before.toFixed(2) }) }}</small>
             </div>
           </div>
-          <p v-if="projection.after === null" class="muted">该课没有可计入的必修学分，未试算整体 GPA。</p>
-          <p v-if="projection.repeated" class="muted">成绩单已有这门课，按成绩页的择优规则计算，学分不重复累加。</p>
+          <p v-if="projection.after === null" class="muted">{{ t('forecast.noRequiredCredits') }}</p>
+          <p v-if="projection.repeated" class="muted">{{ t('forecast.repeatedCourseNote') }}</p>
         </div>
-        <p v-else-if="parts.length" class="muted">补全各项分数，可继续查看总评和绩点变化。</p>
+        <p v-else-if="parts.length" class="muted">{{ t('forecast.fillAllHint') }}</p>
       </template>
     </div>
   </details>
@@ -90,6 +90,9 @@ import { ref, computed, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import { assessmentParts, manualTotal, projectGpa, targetScore, weightedTotal } from '@/services/academic/gradeForecast.js';
 import { gradePoint } from '@/services/academic/stats.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, translateCourseType } = useI18n();
 
 const props = defineProps({ courses: { type: Array, required: true }, scores: { type: Array, required: true } });
 const selection = ref(0), values = ref({}), target = ref(80), unknown = ref(''), manual = ref('');
@@ -107,10 +110,10 @@ const projection = computed(() => projectGpa(props.scores, course.value, total.v
 const targetNeed = computed(() => targetScore(parts.value, values.value, target.value, unknown.value));
 const targetLine = computed(() => {
   const n = targetNeed.value;
-  if (n === null) return '填好目标和其余各项，就能反推所需分数。';
-  if (n > 100) return '即使这一项考满分，总评也达不到目标。';
-  if (n === 0) return '按这些占比，' + unknown.value + '即使得 0 分也能达到目标总评。';
-  return '按整数分向上取整，达到目标总评 ' + target.value + ' 分。';
+  if (n === null) return t('forecast.hintEmpty');
+  if (n > 100) return t('forecast.hintUnreachable');
+  if (n === 0) return t('forecast.hintZero', { item: unknown.value });
+  return t('forecast.hintRounded', { target: target.value });
 });
 </script>
 

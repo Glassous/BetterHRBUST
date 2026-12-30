@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.betterhrbust.core.ui.components.MetricPill
@@ -65,17 +67,17 @@ internal fun PortalMajorsSheet(onDismiss: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricPill(
-                    text = "${Majors2025.TOTAL} 个专业",
+                    text = L("${Majors2025.TOTAL} 个专业", "${Majors2025.TOTAL} majors"),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 MetricPill(
-                    text = "${Majors2025.HONORED} 项建设成果",
+                    text = L("${Majors2025.HONORED} 项建设成果", "${Majors2025.HONORED} honors"),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 MetricPill(
-                    text = "${Majors2025.DISCIPLINES} 个学科门类",
+                    text = L("${Majors2025.DISCIPLINES} 个学科门类", "${Majors2025.DISCIPLINES} disciplines"),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -84,7 +86,7 @@ internal fun PortalMajorsSheet(onDismiss: () -> Unit) {
             MajorsTable()
 
             Text(
-                text = "建设成果符号含义",
+                text = L("建设成果符号含义", "Honor Symbols"),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -120,7 +122,7 @@ internal fun PortalMajorsSheet(onDismiss: () -> Unit) {
             }
 
             Text(
-                text = "数据转录自教务处门户「专业设置」栏目 2025 年发布的整表图片，以官网为准。",
+                text = L("数据转录自教务处门户「专业设置」栏目 2025 年发布的整表图片，以官网为准。", "Transcribed from the 2025 official major directory image. Refer to the university website."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -131,7 +133,17 @@ internal fun PortalMajorsSheet(onDismiss: () -> Unit) {
 @Composable
 private fun MajorsTable() {
     val border = MaterialTheme.colorScheme.outlineVariant
-    val columns = listOf<Pair<String, Dp>>(
+    val english = isEnglish()
+    val columns = if (english) listOf<Pair<String, Dp>>(
+        "#" to 44.dp,
+        "College" to 168.dp,
+        "Code" to 96.dp,
+        "Major" to 216.dp,
+        "Category" to 132.dp,
+        "Field" to 64.dp,
+        "Year" to 56.dp,
+        "Honors" to 132.dp
+    ) else listOf<Pair<String, Dp>>(
         "序号" to 44.dp,
         "学院" to 168.dp,
         "专业代码" to 96.dp,

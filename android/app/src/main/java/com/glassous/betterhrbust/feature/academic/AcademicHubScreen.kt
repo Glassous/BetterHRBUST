@@ -32,6 +32,7 @@ import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.glescompose.motion.GlesMotion
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.feature.exams.ExamsScreen
 import com.glassous.betterhrbust.feature.scores.ScoresScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -131,9 +132,9 @@ private fun AcademicHubHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("学业", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+            Text(L("学业", "Academics"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
             LiquidGlassSegmentedControl(
-                options = listOf(0 to "成绩单", 1 to "考试日程"),
+                options = listOf(0 to L("成绩单", "Grades"), 1 to L("考试日程", "Exams")),
                 selected = activeTab,
                 onSelect = onSubTabChange,
                 modifier = Modifier.widthIn(max = 416.dp).fillMaxWidth(0.72f),
@@ -210,7 +211,7 @@ private fun AcademicHubHeader(
                     )
             ) {
                 Text(
-                    text = "学业",
+                    text = L("学业", "Academics"),
                     style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-0.6).sp),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -219,7 +220,7 @@ private fun AcademicHubHeader(
 
             // 独立悬浮的胶囊液态玻璃切换器，顶部圆角由拱桥遮罩精确包裹
             LiquidGlassSegmentedControl(
-                options = listOf(0 to "成绩单", 1 to "考试日程"),
+                options = listOf(0 to L("成绩单", "Grades"), 1 to L("考试日程", "Exams")),
                 selected = activeTab,
                 onSelect = onSubTabChange,
                 modifier = Modifier

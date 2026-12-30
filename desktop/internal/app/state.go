@@ -63,6 +63,7 @@ const (
 	RouteProfile     = "/profile"
 	RouteSettings    = "/settings"
 	RouteAppearance  = "/settings/appearance"
+	RouteLanguage    = "/settings/language"
 	RouteLogin       = "/login"
 	RouteClassrooms  = "/classrooms"
 	RouteEvaluation  = "/evaluation"
@@ -370,6 +371,7 @@ type State struct {
 	ProfileScroll                       ui.ScrollState
 	SettingsScroll                      ui.ScrollState
 	AppearanceScroll                    ui.ScrollState
+	LanguageScroll                      ui.ScrollState
 	AvatarDraft                         *AvatarCrop
 	avatar                              *ui.Bitmap
 	avatarRaw                           image.Image
@@ -1055,6 +1057,8 @@ func RouteForNav(navID string) string {
 		return RouteProfile
 	case "appearance":
 		return RouteAppearance
+	case "language":
+		return RouteLanguage
 	case "settings":
 		return RouteSettings
 	case "login":
@@ -1099,6 +1103,8 @@ func NavTitle(navID string) string {
 		return "学籍档案"
 	case "settings":
 		return "设置"
+	case "language":
+		return "语言"
 	case "login":
 		return "登录教务系统"
 	default:

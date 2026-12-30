@@ -450,7 +450,10 @@ private fun AiSuggestions(
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
-                                text = "配置 DeepSeek API Key",
+                                text = com.glassous.betterhrbust.core.i18n.L(
+                                    "配置 DeepSeek API Key",
+                                    "Configure DeepSeek API Key"
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
@@ -461,48 +464,79 @@ private fun AiSuggestions(
                 }
             }
             item(key = "grades") {
+                val prompt = com.glassous.betterhrbust.core.i18n.L(
+                    "帮我查一下现在的必修课 GPA、学位绩点和学分完成进度",
+                    "Check my required-course GPA (5.0 scale), degree GPA, and credit progress."
+                )
                 SuggestionCard(
                     icon = Icons.Default.School,
-                    title = "学业进度",
-                    subtitle = "查 GPA、学位绩点和已修学分",
+                    title = com.glassous.betterhrbust.core.i18n.L("学业进度", "Academic Progress"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "查 GPA、学位绩点和已修学分",
+                        "GPA (5.0 scale), degree GPA & credits"
+                    ),
                     tint = colors.primary,
                     highlighted = true,
-                    onClick = { onQuickPrompt("帮我查一下现在的必修课 GPA、学位绩点和学分完成进度") }
+                    onClick = { onQuickPrompt(prompt) }
                 )
             }
             item(key = "timetable") {
+                val prompt = com.glassous.betterhrbust.core.i18n.L(
+                    "今天和明天都有什么课？几点在哪个教室？",
+                    "What classes do I have today and tomorrow? Include times and rooms."
+                )
                 SuggestionCard(
                     icon = Icons.Default.CalendarMonth,
-                    title = "今明课表",
-                    subtitle = "几点上课？在哪间教室？",
+                    title = com.glassous.betterhrbust.core.i18n.L("今明课表", "Today & Tomorrow"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "几点上课？在哪间教室？",
+                        "Times and classroom locations"
+                    ),
                     tint = colors.tertiary,
-                    onClick = { onQuickPrompt("今天和明天都有什么课？几点在哪个教室？") }
+                    onClick = { onQuickPrompt(prompt) }
                 )
             }
             item(key = "exams") {
+                val prompt = com.glassous.betterhrbust.core.i18n.L(
+                    "帮我查一下最近有哪些考试安排、时间和考场",
+                    "List my upcoming exams with dates, times, and rooms."
+                )
                 SuggestionCard(
                     icon = Icons.AutoMirrored.Filled.EventNote,
-                    title = "近期考试",
-                    subtitle = "查考试时间和考场",
+                    title = com.glassous.betterhrbust.core.i18n.L("近期考试", "Upcoming Exams"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "查考试时间和考场",
+                        "Dates, times & exam rooms"
+                    ),
                     tint = colors.secondary,
-                    onClick = { onQuickPrompt("帮我查一下最近有哪些考试安排、时间和考场") }
+                    onClick = { onQuickPrompt(prompt) }
                 )
             }
             item(key = "addCourse") {
+                val prompt = com.glassous.betterhrbust.core.i18n.L(
+                    "帮我在本周周四下午1点半的时候加一节算法课",
+                    "Add an Algorithms class this Thu at 13:30."
+                )
                 SuggestionCard(
                     icon = Icons.Default.EditCalendar,
-                    title = "一句话加课",
-                    subtitle = "本周四下午 1:30 加一节算法课",
+                    title = com.glassous.betterhrbust.core.i18n.L("一句话加课", "Quick Add Class"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "本周四下午 1:30 加一节算法课",
+                        "Add Algorithms this Thu at 13:30"
+                    ),
                     tint = colors.tertiary,
                     highlighted = true,
-                    onClick = { onQuickPrompt("帮我在本周周四下午1点半的时候加一节算法课") }
+                    onClick = { onQuickPrompt(prompt) }
                 )
             }
             item(key = "image") {
                 SuggestionCard(
                     icon = Icons.Outlined.Image,
-                    title = "识别截图",
-                    subtitle = "从通知中提取调课、补课信息",
+                    title = com.glassous.betterhrbust.core.i18n.L("识别截图", "Scan Screenshot"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "从通知中提取调课、补课信息",
+                        "Extract schedule changes from notices"
+                    ),
                     tint = colors.primary,
                     onClick = onPickImage
                 )
@@ -510,8 +544,11 @@ private fun AiSuggestions(
             item(key = "voice") {
                 SuggestionCard(
                     icon = Icons.Default.Mic,
-                    title = "语音提问",
-                    subtitle = "说出想查的课",
+                    title = com.glassous.betterhrbust.core.i18n.L("语音提问", "Voice Query"),
+                    subtitle = com.glassous.betterhrbust.core.i18n.L(
+                        "说出想查的课",
+                        "Ask about your classes by voice"
+                    ),
                     tint = colors.secondary,
                     onClick = onStartVoice
                 )

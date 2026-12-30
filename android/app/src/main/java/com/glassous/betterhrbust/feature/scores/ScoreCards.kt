@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreStats
 import com.glassous.betterhrbust.core.ui.components.MetricPill
@@ -57,6 +60,7 @@ internal fun ScoreOverviewCard(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val english = isEnglish()
     val colors = MaterialTheme.colorScheme
     TonalSurfaceCard(
         modifier = modifier, shape = AppShapes.Hero,
@@ -67,27 +71,27 @@ internal fun ScoreOverviewCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("学业概览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                Text(L("学业概览", "Academic Overview"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.CenterVertically))
                 TextButton(onClick = onToggle, modifier = Modifier.align(Alignment.CenterVertically),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text(if (expanded) "收起统计说明" else "统计与自检")
+                    Text(if (expanded) L("收起统计说明", "Hide Details") else L("统计与自检", "Stats & Checks"))
                     Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         null, modifier = Modifier.size(16.dp))
                 }
             }
             ScoreStatGrid(listOf(
                 StatEntry("GPA", overview.gpa, if (overview.gpa == "—") colors.onSurfaceVariant else colors.primary),
-                StatEntry("均分", overview.average),
-                StatEntry("已获/统计学分", overview.credits),
-                StatEntry("未通过", overview.failed,
+                StatEntry(L("均分", "Avg"), overview.average),
+                StatEntry(L("已获/统计学分", "Credits"), overview.credits),
+                StatEntry(L("未通过", "Failed"), overview.failed,
                     if (overview.failed != "—" && (stats?.failedCount ?: 0) > 0) colors.error else colors.onSurface)
             ))
             // The actual calculator uses requiredCourses for these four values.
             // Other course scopes belong to the expanded degree section.
-            Text("必修课统计 · 补考/重修合并",
+            Text(L("必修课统计 · 补考/重修合并", "Required courses · Makeup/Retake merged"),
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            if (overview.pendingCount > 0) Text("${overview.pendingCount} 门待确定，结果可能变化",
+            if (overview.pendingCount > 0) Text(L("${overview.pendingCount} 门待确定，结果可能变化", "${overview.pendingCount} pending, totals may change"),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 
             AnimatedVisibility(visible = expanded) {
@@ -96,34 +100,34 @@ internal fun ScoreOverviewCard(
                     Text(GpaCalculator.STATS_SCOPE_NOTE, style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
                     FeatureAlgorithmRow(
-                        title = "学位绩点自检",
+                        title = L("学位绩点自检", "Degree GPA Check"),
                         value = stats?.degree?.takeIf { overview.degreeQualified != null }
                             ?.let { String.format(Locale.ROOT, "%.2f", it.gpa) } ?: "—",
                         qualified = overview.degreeQualified,
-                        detail = stats?.degree?.let { "门槛 ${it.threshold} · E 类最高 1 门 + 剩余 A–E 类最高 1 门" }
-                            ?: "暂无可计算成绩"
+                        detail = stats?.degree?.let { L("门槛 ${it.threshold} · E 类最高 1 门 + 剩余 A–E 类最高 1 门", "Threshold ${it.threshold} · Top 1 E + top 1 remaining A–E") }
+                            ?: L("暂无可计算成绩", "No grades to calculate")
                     )
                     FeatureAlgorithmRow(
-                        title = "推免条件自检",
+                        title = L("推免条件自检", "Recommendation Check"),
                         value = stats?.recommend?.takeIf { it.courseCount > 0 }
                             ?.let { "${it.retakeCount}/${it.retakeLimit}" } ?: "—",
                         qualified = overview.recommendQualified,
                         detail = stats?.recommend?.let {
                             val result = when {
-                                it.courseCount == 0 -> "暂无必修成绩记录"
-                                it.allPassed == false -> "存在未通过的必修成绩"
-                                overview.recommendQualified == null -> "仍有必修成绩待确定"
-                                else -> "现有必修成绩均通过"
+                                it.courseCount == 0 -> L("暂无必修成绩记录", "No required course records")
+                                it.allPassed == false -> L("存在未通过的必修成绩", "Has failed required course")
+                                overview.recommendQualified == null -> L("仍有必修成绩待确定", "Some required grades pending")
+                                else -> L("现有必修成绩均通过", "All recorded required courses passed")
                             }
-                            "补考 + 重修累计上限 ${it.retakeLimit} 门 · $result"
-                        } ?: "暂无必修成绩记录"
+                            L("补考 + 重修累计上限 ${it.retakeLimit} 门 · $result", "Makeup + Retake limit ${it.retakeLimit} · $result")
+                        } ?: L("暂无必修成绩记录", "No required course records")
                     )
                     FeatureAlgorithmRow(
-                        title = "学业风险预警",
+                        title = L("学业风险预警", "Academic Standing"),
                         value = stats?.risk?.takeIf { overview.riskClear != null }?.label ?: "—",
                         qualified = overview.riskClear,
                         detail = stats?.risk?.takeIf { overview.riskClear != null }?.description
-                            ?: "暂无明确的必修成绩"
+                            ?: L("暂无明确的必修成绩", "No finalized required grades")
                     )
                 }
             }
@@ -157,11 +161,12 @@ private fun ScoreStatGrid(entries: List<StatEntry>) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeatureAlgorithmRow(title: String, value: String, qualified: Boolean?, detail: String) {
+    val english = isEnglish()
     val colors = MaterialTheme.colorScheme
     val status = when (qualified) {
-        true -> "当前条件符合"
-        false -> "需关注"
-        null -> "待确定"
+        true -> L("当前条件符合", "Met")
+        false -> L("需关注", "Attention")
+        null -> L("待确定", "Pending")
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -191,6 +196,7 @@ internal fun ScoreCourseCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val english = isEnglish()
     val colors = MaterialTheme.colorScheme
     val status = ScorePresentation.phase(item)
     val container by animateColorAsState(
@@ -207,7 +213,7 @@ internal fun ScoreCourseCard(
             val stack = ScorePresentation.stackCard(maxWidth.value, LocalDensity.current.fontScale)
             val grade: @Composable () -> Unit = {
                 Text(
-                    ScorePresentation.displayScore(item), style = MaterialTheme.typography.headlineSmall,
+                    AppLocale.localizedScoreText(ScorePresentation.displayScore(item), english), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = when (status) {
                         ScorePhase.FAILED -> colors.error
@@ -217,14 +223,14 @@ internal fun ScoreCourseCard(
                 )
             }
             val title: @Composable (Modifier) -> Unit = { m ->
-                Text(item.courseName.ifBlank { "未命名课程" }, modifier = m,
+                Text(item.courseName.ifBlank { L("未命名课程", "Untitled Course") }, modifier = m,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             val badges: @Composable () -> Unit = {
                 if (status != ScorePhase.PASSED) MetricPill(status.label,
                     if (status == ScorePhase.FAILED) colors.errorContainer else colors.surfaceContainerHigh,
                     if (status == ScorePhase.FAILED) colors.onErrorContainer else colors.onSurfaceVariant)
-                if (recordCount > 1) MetricPill("$recordCount 条记录合并", colors.secondaryContainer, colors.onSecondaryContainer)
+                if (recordCount > 1) MetricPill(L("$recordCount 条记录合并", "$recordCount merged"), colors.secondaryContainer, colors.onSecondaryContainer)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (stack) {
@@ -246,8 +252,9 @@ internal fun ScoreCourseCard(
                     }
                 }
                 Text(
-                    listOf(GpaCalculator.semesterLabel(item.year,item.term),item.property.trim(),
-                        "${ScorePresentation.credit(item.credit)} 学分")
+                    listOf(GpaCalculator.semesterLabel(item.year,item.term),
+                        AppLocale.localizedCourseProperty(item.property.trim(), english),
+                        L("${ScorePresentation.credit(item.credit)} 学分", "${ScorePresentation.credit(item.credit)} cr"))
                         .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant

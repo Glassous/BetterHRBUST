@@ -10,9 +10,9 @@
   <div v-else class="library-header-preview pointer-events-none select-none">
     <div class="flex items-center justify-between gap-2">
       <span class="library-header-label">
-        {{ item.id === 'greeting' ? '顶部概览文字' : '课程表预告' }}
+        {{ item.id === 'greeting' ? t('dashLib.headerGreeting') : t('dashLib.headerCourses') }}
       </span>
-      <span class="library-header-tag">可拖回顶部</span>
+      <span class="library-header-tag">{{ t('dashLib.dragBackTop') }}</span>
     </div>
 
     <template v-if="item.id === 'greeting'">
@@ -22,7 +22,7 @@
       </template>
       <template v-else>
         <p class="library-header-sub">{{ headerPreview.greeting }}</p>
-        <h4 class="library-header-title">概览</h4>
+        <h4 class="library-header-title">{{ t('tab.dashboard') }}</h4>
       </template>
       <div class="library-header-meta">
         <span class="num-tabular">{{ headerPreview.dateText }}</span>
@@ -37,7 +37,7 @@
         <span v-if="headerPreview.courseSubtitle" class="library-header-pill">
           {{ headerPreview.courseSubtitle }}
         </span>
-        <span>点击追加 · 长按拖入顶部</span>
+        <span>{{ t('dashLib.tapOrDragHint') }}</span>
       </div>
     </template>
   </div>
@@ -45,6 +45,9 @@
 
 <script setup>
 import DashboardCardContent from './DashboardCardContent.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineProps({
   item: {

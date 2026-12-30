@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -121,10 +124,12 @@ internal fun TimetableDayAgenda(
         ) ?: 1
     }
 
-    val dateLabel = remember(date, day) {
-        val dayText = DayNames.getOrNull(day - 1).orEmpty()
+    val english = isEnglish()
+    val dateLabel = remember(date, day, english) {
+        val dayText = AppLocale.weekdayShort(day, english)
         if (date != null) {
-            "${date.format(AgendaMonthDayFormatter)} · $dayText"
+            if (english) "${date.format(DateTimeFormatter.ISO_LOCAL_DATE)} · $dayText"
+            else "${date.format(AgendaMonthDayFormatter)} · $dayText"
         } else {
             dayText
         }
@@ -178,13 +183,13 @@ internal fun TimetableDayAgenda(
                         iconSize = 30.dp
                     )
                     Text(
-                        text = if (isToday) "今天没有安排课程" else "这一天没有安排课程",
+                        text = if (isToday) L("今天没有安排课程", "No classes today") else L("这一天没有安排课程", "No classes on this day"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "可以添加实验课或个人日程。",
+                        text = L("可以添加实验课或个人日程。", "You can add a lab or personal event."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,7 +214,7 @@ internal fun TimetableDayAgenda(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "添加实验 / 个人日程",
+                                text = L("添加实验 / 个人日程", "Add Lab / Event"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -275,7 +280,7 @@ private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, sho
                 Text(dateLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (today) {
                     Surface(shape = AppShapes.Pill, color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text("今天", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                        Text(L("今天", "Today"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                     }
@@ -291,7 +296,7 @@ private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, sho
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Default.Add, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(15.dp))
-                Text("添加", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                Text(L("添加", "Add"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
@@ -324,9 +329,9 @@ private fun DayAgendaTimelineRow(
     onLongClick: (() -> Unit)? = null
 ) {
     val contextLabel = when {
-        cell.isExam -> "考试"
-        cell.customStartTime.isNotBlank() || cell.customTimeText.isNotBlank() -> "实际时段"
-        else -> "第${cell.sectionIndex}大节"
+        cell.isExam -> L("考试", "Exam")
+        cell.customStartTime.isNotBlank() || cell.customTimeText.isNotBlank() -> L("实际时段", "Custom")
+        else -> L("第${cell.sectionIndex}大节", "Block ${cell.sectionIndex}")
     }
     val timeColor = when (timeStatus) {
         DayAgendaPolicy.Phase.ONGOING -> MaterialTheme.colorScheme.primary
@@ -346,8 +351,8 @@ private fun DayAgendaTimelineRow(
             horizontalAlignment = if (inline) Alignment.Start else Alignment.End,
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val timeLabel = when {
-                range == null && inline -> "时间待定"
-                range == null -> "时间\n待定"
+                range == null && inline -> L("时间待定", "TBA")
+                range == null -> L("时间\n待定", "TBA")
                 inline -> "${range.startLabel}–${range.endLabel}"
                 else -> range.startLabel
             }
@@ -427,7 +432,7 @@ private fun MovedOutAgendaCard(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "已调出至 ${cell.movedToLabel}",
+                    text = L("已调出至 ${cell.movedToLabel}", "Moved to ${cell.movedToLabel}"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -441,7 +446,7 @@ private fun MovedOutAgendaCard(
             )
         }
         Text(
-            text = "管理",
+            text = L("管理", "Manage"),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary
@@ -490,14 +495,14 @@ private fun ActiveAgendaCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val badgeText = when {
-            cell.isCancelled -> "已取消"
-            timeStatus == DayAgendaPolicy.Phase.ONGOING -> if (cell.isExam) "考试中" else "上课中"
-            timeStatus == DayAgendaPolicy.Phase.UPCOMING -> if (cell.isExam) "即将开考" else "即将开始"
-            timeStatus == DayAgendaPolicy.Phase.FINISHED -> "已结束"
-            cell.customCategory == "lab" -> "实验"
-            cell.isCustomCourse -> "自定"
-            cell.isRescheduled -> "调课"
-            !active -> "非本周"
+            cell.isCancelled -> L("已取消", "Cancelled")
+            timeStatus == DayAgendaPolicy.Phase.ONGOING -> if (cell.isExam) L("考试中", "In Exam") else L("上课中", "Now")
+            timeStatus == DayAgendaPolicy.Phase.UPCOMING -> if (cell.isExam) L("即将开考", "Next") else L("即将开始", "Next")
+            timeStatus == DayAgendaPolicy.Phase.FINISHED -> L("已结束", "Ended")
+            cell.customCategory == "lab" -> L("实验", "Lab")
+            cell.isCustomCourse -> L("自定", "Custom")
+            cell.isRescheduled -> L("调课", "Moved")
+            !active -> L("非本周", "Other wk")
             else -> ""
         }
         @Composable fun Title(modifier: Modifier = Modifier) {
@@ -528,7 +533,7 @@ private fun ActiveAgendaCard(
         }
 
         // Exams have an exam property, not a teacher. Location is the most useful field.
-        val place = cell.location.ifBlank { if (cell.isExam) "考场待定" else "地点待定" }
+        val place = cell.location.ifBlank { if (cell.isExam) L("考场待定", "Room TBA") else L("地点待定", "Room TBA") }
         val teacher = cell.teacher.takeIf { !cell.isExam && it.isNotBlank() }
         val stackInfo = layout.stackInfo || place.length > 14 || (teacher?.length ?: 0) > 8
         @Composable fun Info(icon: ImageVector, text: String, modifier: Modifier = Modifier) {

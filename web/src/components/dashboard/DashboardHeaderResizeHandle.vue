@@ -5,8 +5,8 @@
       :class="{ 'is-dragging': dragging, 'is-armed': armed }"
       role="separator"
       aria-orientation="horizontal"
-      aria-label="长按拖动调整顶部图片高度"
-      title="长按后上下拖动调整顶部图片高度"
+      :aria-label="t('dashLib.resizeAria')"
+      :title="t('dashLib.resizeTitle')"
       tabindex="0"
       @pointerdown="onPointerDown"
       @keydown="onKeydown"
@@ -20,13 +20,16 @@
           <path d="M2.5 4.5 6 8l3.5-3.5" />
         </svg>
       </span>
-      <span class="resize-hint">{{ dragging ? '拖动调整高度' : '长按拖动调整高度' }}</span>
+      <span class="resize-hint">{{ dragging ? t('dashLib.resizeDragging') : t('dashLib.resizeIdle') }}</span>
     </div>
   </div>
 </template>
 
 <script setup>
 import { onBeforeUnmount, ref } from 'vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const HOLD_MS = 380;
 const MOVE_SLOP = 6;

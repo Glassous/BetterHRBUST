@@ -1,7 +1,7 @@
 <template>
   <span
     role="status"
-    :aria-label="label"
+    :aria-label="label || t('common.loading')"
     :class="['inline-flex items-center justify-center shrink-0', sizeClass, customClass]"
   >
     <span :class="['inline-flex w-full h-full', indeterminate ? 'm3-loader-spin' : '']">
@@ -21,6 +21,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { morphPath } from '@/utils/materialShapes.js';
 import { prefersReducedMotion, springValue } from '@/utils/motion.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 /**
  * M3E 加载指示器
@@ -37,7 +40,7 @@ const props = defineProps({
   },
   label: {
     type: String,
-    default: '加载中'
+    default: ''
   },
   // 传值进入确定态
   progress: {

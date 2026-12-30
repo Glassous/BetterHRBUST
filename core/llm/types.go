@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/i18n"
 )
 
 // Role 取值。
@@ -183,35 +185,46 @@ type Error struct {
 // Error 实现 error。
 func (e *Error) Error() string { return e.Message }
 
-// classify 把 HTTP 状态码映射成错误类型与中文说明。
+// classify 把 HTTP 状态码映射成错误类型与本地化说明（默认简体中文，兼容旧调用）。
 func classify(status int, body string) *Error {
-	summary := summarizeBody(body)
+	return classifyForLocale(status, body, i18n.ZhCN)
+}
+
+// classifyForLocale 把 HTTP 状态码映射成指定语言的错误类型与说明。
+func classifyForLocale(status int, body, locale string) *Error {
+	summary := summarizeBodyForLocale(body, locale)
 	base := &Error{Status: status}
+	st := itoa(status)
 	switch {
 	case status == 401 || status == 403:
 		base.Kind = ErrorAuth
-		base.Message = "API Key 无效或无权限（HTTP " + itoa(status) + "）：" + summary
+		base.Message = i18n.T(locale, "errors.authFailed", "status", st, "detail", summary)
 	case status == 404:
 		base.Kind = ErrorEndpoint
-		base.Message = "接口路径不存在（HTTP 404）：请确认 base_url 是否需要以 /v1 结尾。" + summary
+		base.Message = i18n.T(locale, "errors.endpointNotFound", "status", st, "detail", summary)
 	case status == 429:
 		base.Kind = ErrorRateLimit
-		base.Message = "请求过于频繁或额度不足（HTTP 429）：" + summary
+		base.Message = i18n.T(locale, "errors.rateLimited", "status", st, "detail", summary)
 	case status >= 500:
 		base.Kind = ErrorUnknown
-		base.Message = "服务端错误（HTTP " + itoa(status) + "）：" + summary
+		base.Message = i18n.T(locale, "errors.serverError", "status", st, "detail", summary)
 	default:
 		base.Kind = ErrorUnknown
-		base.Message = "请求失败（HTTP " + itoa(status) + "）：" + summary
+		base.Message = i18n.T(locale, "errors.requestFailed", "status", st, "detail", summary)
 	}
 	return base
 }
 
-// summarizeBody 截断错误响应体，避免把整页 HTML 塞进界面。
+// summarizeBody 截断错误响应体（默认简体中文，兼容旧调用）。
 func summarizeBody(body string) string {
+	return summarizeBodyForLocale(body, i18n.ZhCN)
+}
+
+// summarizeBodyForLocale 截断错误响应体，避免把整页 HTML 塞进界面。
+func summarizeBodyForLocale(body, locale string) string {
 	text := strings.TrimSpace(body)
 	if text == "" {
-		return "服务端未返回内容"
+		return i18n.T(locale, "errors.emptyResponse")
 	}
 	if len(text) > 400 {
 		return text[:400] + "…"
@@ -242,7 +255,7 @@ func itoa(value int) string {
 // idleTimeout 是"多久没有收到任何数据就判定卡住"。
 const idleTimeout = 60 * time.Second
 
-// DefaultSystemPrompt 是对话的系统提示。
+// DefaultSystemPrompt 是对话的默认系统提示（简体中文）。
 //
 // 明确三件事：数据来自本地缓存、统计口径以工具结果为准、不得编造。
 const DefaultSystemPrompt = `你是 BetterHRBUST 的教务助手，运行在用户自己的终端里。
@@ -256,6 +269,32 @@ const DefaultSystemPrompt = `你是 BetterHRBUST 的教务助手，运行在用�
 - 教学公告没有发布日期，不要编造日期。
 
 回答风格：
-- 中文，简洁，先给结论再给依据。
-- 涉及列表时用 Markdown 表格或短列表，便于在终端阅读。
+- 默认使用简体中文回复；如果用户使用其他语言提问，请使用用户提问的语言回复。
+- 简洁，先给结论再给依据。
+- 涉及列表时用 Markdown 表格或短列表，便于阅读。
 - 需要多个数据源时，可以连续调用多个工具，但同一轮不要重复调用相同参数。`
+
+// SystemPromptForLocale returns the system prompt whose default reply language
+// matches the resolved app locale while instructing the model to mirror the
+// language used by the user.
+func SystemPromptForLocale(locale string) string {
+	if i18n.ResolveTag(locale) == i18n.En {
+		return `You are the BetterHRBUST academic assistant running locally in the user's client.
+
+Factual boundaries (must follow):
+- Only read data via the provided tools; do not give specific numbers without calling a tool.
+- All data comes from the user's local BetterHRBUST cache and may not be up to date. Include lastSyncText returned by the tool; when offline, note that it is from the last synced cache.
+- Sensitive enrollment fields (ID number, phone, email, address) are masked; keep them masked and never attempt to infer them.
+- GPA, earned credits, failed courses, degree eligibility, postgraduate recommendation, and academic warnings must follow the stats returned by the tools; do not recompute raw records as official conclusions.
+- When a tool returns ok=false or readiness is not ready, state that honestly and guide the user to sign in or refresh; never fabricate data.
+- Academic notices do not include publish dates; do not invent dates.
+
+Response style:
+- Default to replying in English. If the user asks in another language (e.g. Simplified Chinese), reply in the language the user used.
+- Keep raw course names, teacher names, building/room codes, and notice titles in their original text without machine translation.
+- Be concise: lead with the conclusion, then provide supporting details.
+- Use Markdown tables or short lists when presenting multiple items.
+- You may call multiple tools in sequence when needed, but do not repeat the same call with identical arguments in the same round.`
+	}
+	return DefaultSystemPrompt
+}

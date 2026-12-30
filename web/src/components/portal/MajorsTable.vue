@@ -1,25 +1,25 @@
 <template>
   <div class="space-y-3.5">
     <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12.5px]">
-      <span class="text-[var(--md-sys-color-on-surface-variant)]">共 {{ summary.total }} 个专业</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ t('majors.totalCount', { n: summary.total }) }}</span>
       <span class="text-[var(--app-color-on-surface-muted)]">·</span>
-      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ summary.honors }} 个专业建设成果</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ t('majors.honorsCount', { n: summary.honors }) }}</span>
       <span class="text-[var(--app-color-on-surface-muted)]">·</span>
-      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ summary.disciplines }} 个学科门类</span>
+      <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ t('majors.disciplinesCount', { n: summary.disciplines }) }}</span>
     </div>
 
     <div class="majors-wrap">
       <table class="majors-table">
         <thead>
           <tr>
-            <th class="w-[40px]">序号</th>
-            <th class="w-[84px]">学院名称</th>
-            <th class="w-[86px]">专业代码</th>
-            <th class="min-w-[160px]">专业名称</th>
-            <th class="w-[100px]">专业建设成果</th>
-            <th class="w-[104px]">类别</th>
-            <th class="w-[56px]">学科</th>
-            <th class="w-[62px]">获批时间</th>
+            <th class="w-[40px]">{{ t('majors.colIndex') }}</th>
+            <th class="w-[84px]">{{ t('majors.colCollege') }}</th>
+            <th class="w-[86px]">{{ t('majors.colCode') }}</th>
+            <th class="min-w-[160px]">{{ t('majors.colName') }}</th>
+            <th class="w-[100px]">{{ t('majors.colHonors') }}</th>
+            <th class="w-[104px]">{{ t('majors.colCategory') }}</th>
+            <th class="w-[56px]">{{ t('majors.colDiscipline') }}</th>
+            <th class="w-[62px]">{{ t('majors.colApproved') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -47,17 +47,17 @@
         </tbody>
         <tfoot>
           <tr>
-            <td colspan="2">合计</td>
+            <td colspan="2">{{ t('majors.totalLabel') }}</td>
             <td class="num">{{ summary.total }}</td>
             <td colspan="2" class="num">{{ summary.honors }}</td>
-            <td colspan="3">{{ summary.disciplines }} 个学科门类</td>
+            <td colspan="3">{{ t('majors.disciplinesCount', { n: summary.disciplines }) }}</td>
           </tr>
         </tfoot>
       </table>
     </div>
 
     <div class="legend">
-      <p class="mb-2 text-[11.5px] text-[var(--app-color-on-surface-muted)]">专业建设成果图例</p>
+      <p class="mb-2 text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ t('majors.legendTitle') }}</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5">
         <span
           v-for="item in HONOR_LEGEND"
@@ -74,6 +74,9 @@
 <script setup>
 import { computed } from 'vue';
 import { MAJORS_2025, HONOR_LEGEND, MAJORS_SUMMARY } from '@/data/majors2025.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const summary = MAJORS_SUMMARY;
 

@@ -18,6 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -56,13 +57,18 @@ type listKeys struct {
 }
 
 func defaultListKeys() listKeys {
+	return listKeysForLocale(i18n.ZhCN)
+}
+
+func listKeysForLocale(locale string) listKeys {
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	return listKeys{
-		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移")),
-		Down:     key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移")),
-		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g", "首项")),
-		Bottom:   key.NewBinding(key.WithKeys("G", "end"), key.WithHelp("G", "末项")),
-		PageUp:   key.NewBinding(key.WithKeys("ctrl+b", "pgup"), key.WithHelp("pgup", "上翻")),
-		PageDown: key.NewBinding(key.WithKeys("ctrl+f", "pgdown"), key.WithHelp("pgdn", "下翻")),
+		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up"))),
+		Down:     key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down"))),
+		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g", t("首项", "Top"))),
+		Bottom:   key.NewBinding(key.WithKeys("G", "end"), key.WithHelp("G", t("末项", "Bottom"))),
+		PageUp:   key.NewBinding(key.WithKeys("ctrl+b", "pgup"), key.WithHelp("pgup", t("上翻", "PgUp"))),
+		PageDown: key.NewBinding(key.WithKeys("ctrl+f", "pgdown"), key.WithHelp("pgdn", t("下翻", "PgDn"))),
 	}
 }
 
@@ -246,11 +252,16 @@ func exportIcsCmd(filename, content string) tea.Cmd {
 
 // Unknown measurement is neither a failed threshold nor a confirmed pass.
 func measuredQualification(available, qualified bool) string {
-	if !available {
-		return "待出分"
-	}
-	return qualify(qualified)
+	return measuredQualificationLocale(i18n.ZhCN, available, qualified)
 }
+
+func measuredQualificationLocale(locale string, available, qualified bool) string {
+	if !available {
+		return i18n.Text(locale, "待出分", "Pending")
+	}
+	return i18n.Qualify(locale, qualified)
+}
+
 func measuredQualificationLevel(available, qualified bool) string {
 	if !available {
 		return ""
@@ -269,9 +280,43 @@ func recommendLevel(stats academic.RecommendStats) string {
 	}
 }
 
-func recommendDetail(stats academic.RecommendStats) string {
-	if stats.Policy != nil {
-		return stats.RetakeText() + " · 计算机2024起"
+func recommendStatusLabel(locale string, stats academic.RecommendStats) string {
+	if !i18n.IsEn(locale) {
+		return stats.StatusLabel()
 	}
-	return stats.RetakeText() + " · 必修记录"
+	switch stats.Status {
+	case "met":
+		return "Met"
+	case "unmet":
+		return "Not Met"
+	default:
+		return "Pending"
+	}
+}
+
+func recommendDetail(stats academic.RecommendStats) string {
+	return recommendDetailLocale(i18n.ZhCN, stats)
+}
+
+func recommendDetailLocale(locale string, stats academic.RecommendStats) string {
+	if stats.Policy != nil {
+		return stats.RetakeText() + i18n.Text(locale, " · 计算机2024起", " · CS 2024+")
+	}
+	return stats.RetakeText() + i18n.Text(locale, " · 必修记录", " · Required")
+}
+
+func riskBadgeLabel(locale, level, fallback string) string {
+	if !i18n.IsEn(locale) {
+		return fallback
+	}
+	switch level {
+	case "expel":
+		return "Dismissal"
+	case "downgrade":
+		return "Probation"
+	case "none":
+		return "Normal"
+	default:
+		return fallback
+	}
 }

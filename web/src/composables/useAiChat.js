@@ -13,7 +13,10 @@ import { aiReadiness, loadAiConfig, providerHost, resetAiConfig, saveAiConfig } 
 import { applyTimetableProposal, buildToolset } from '@/services/ai/tools.js';
 import { createSession } from '@/services/ai/session.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
+import { useI18n } from '@/composables/useI18n.js';
 import { storageGetItem, storageSetItem } from '@/services/storage.js';
+
+const { t, locale } = useI18n();
 
 const SESSIONS_KEY = 'better_hrbust_ai_sessions';
 const MAX_SAVED_SESSIONS = 30;
@@ -94,7 +97,7 @@ function appendText(text) {
 /** 推理内容只放一条"思考中…"占位，不展示原文（也不进入历史） */
 function markReasoning() {
   if (reasoningEntryId.value) return;
-  const entry = pushEntry('notice', '思考中…', { reasoning: true });
+  const entry = pushEntry('notice', t('ai.thinking'), { reasoning: true });
   reasoningEntryId.value = entry.id;
 }
 
@@ -166,12 +169,14 @@ function persistActiveSession() {
 
 function ensureSession() {
   const config = view.value?.config || {};
-  const signature = `${config.send_profile ? '1' : '0'}:${config.max_tool_rounds}`;
+  const lang = locale.value;
+  const signature = `${config.send_profile ? '1' : '0'}:${config.max_tool_rounds}:${lang}`;
   if (session && signature === toolsetSignature) return session;
   const toolset = buildToolset({ sendProfile: !!config.send_profile });
   session = createSession({
     view: view.value,
     toolset,
+    locale: lang,
     maxToolRounds: Number(config.max_tool_rounds) || 8
   });
   if (activeSessionId.value) {
@@ -264,7 +269,7 @@ async function send() {
   input.value = '';
   pendingImage.value = '';
   lastError.value = '';
-  pushEntry('user', prompt || '请分析这张图片', {
+  pushEntry('user', prompt || t('ai.analyzeImage'), {
     hadImage: !!imageDataUrl,
     imagePreview: imageDataUrl || undefined
   });

@@ -55,7 +55,7 @@
             <template v-else>
               <p class="text-[13.5px] font-semibold text-white/[0.86]">{{ greeting }}</p>
               <h2 class="text-[30px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
-                概览
+                {{ t('tab.dashboard') }}
               </h2>
             </template>
 
@@ -78,8 +78,8 @@
             <button
               type="button"
               class="absolute -right-3 -top-3 z-20 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] shadow-[var(--md-sys-elevation-level2)] transition-transform active:scale-90"
-              aria-label="移除顶部概览文字"
-              title="移除顶部概览文字"
+              :aria-label="t('scenic.removeGreetingAria')"
+              :title="t('scenic.removeGreetingAria')"
               @pointerdown.stop
               @click.stop="$emit('remove-greeting')"
             >
@@ -93,7 +93,7 @@
             <button
               type="button"
               class="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#0C182B]/[0.46] px-3 py-1.5 text-white transition-colors hover:bg-[#0C182B]/[0.62] disabled:cursor-wait disabled:opacity-80"
-              :aria-label="syncing ? '正在同步教务数据' : '刷新同步教务数据'"
+              :aria-label="syncing ? t('scenic.syncingAria') : t('scenic.refreshAria')"
               :disabled="syncing"
               @click="handleRefresh"
             >
@@ -106,7 +106,7 @@
           </template>
           <template v-else>
             <span v-if="hasCachedData" class="text-[11.5px] font-medium text-white/[0.68] num-tabular">
-              离线缓存 · {{ lastSyncText }}
+              {{ t('scenic.offlineCache', { time: lastSyncText }) }}
             </span>
             <button
               type="button"
@@ -114,7 +114,7 @@
               @click="handleNavigate('login')"
             >
               <Icon name="key" customClass="h-3.5 w-3.5" />
-              登录教务
+              {{ t('scenic.loginPortal') }}
             </button>
           </template>
           <slot name="hero-actions" />
@@ -136,7 +136,7 @@
         class="relative z-10 w-full cursor-pointer px-6 pb-6 pt-2 text-left text-white transition-colors duration-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
         :class="editable ? 'pointer-events-none' : ''"
         :aria-disabled="editable ? 'true' : undefined"
-        aria-label="课程焦点，点击进入课程表"
+        :aria-label="t('scenic.courseFocusAria')"
         @click="handleNavigate('timetable')"
       >
       <div class="space-y-3">
@@ -209,7 +209,7 @@
               </div>
             </div>
             <p v-if="displayCourses.length > 3" class="pt-1.5 text-[12px] text-white/[0.68]">
-              还有 {{ displayCourses.length - 3 }} 节课程 · 点击查看完整课表
+              {{ t('scenic.moreCoursesHint', { n: displayCourses.length - 3 }) }}
             </p>
           </div>
         </template>
@@ -233,7 +233,7 @@
                 v-if="!isHolidayEgg"
                 class="rounded-[var(--app-shape-badge)] bg-white/[0.14] px-2.5 py-0.5 text-[11px] font-medium text-white/[0.86]"
               >
-                今日课程焦点
+                {{ t('dashboard.todayFocus') }}
               </span>
             </div>
             <p class="mt-1 text-[13px] leading-relaxed text-white/[0.86]">{{ emptySubtitle }}</p>
@@ -243,11 +243,11 @@
         <div class="flex shrink-0 items-center gap-2">
           <button type="button" :class="[scenicPillClass, 'bg-white/[0.12]']" @click="handleNavigate('classroom')">
             <Icon name="classroom" customClass="h-[15px] w-[15px]" />
-            自习教室
+            {{ t('scenic.studyRoomsBtn') }}
           </button>
           <button type="button" :class="[scenicPillClass, 'bg-white/[0.22]']" @click="handleNavigate('timetable')">
             <Icon name="timetable" customClass="h-[15px] w-[15px]" />
-            完整课表
+            {{ t('scenic.fullTimetableBtn') }}
           </button>
         </div>
       </div>
@@ -260,8 +260,8 @@
         <button
           type="button"
           class="absolute right-4 top-2 z-20 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] shadow-[var(--md-sys-elevation-level2)] transition-transform active:scale-90"
-          aria-label="移除课程表预告"
-          title="移除课程表预告"
+          :aria-label="t('scenic.removeCoursesAria')"
+          :title="t('scenic.removeCoursesAria')"
           @pointerdown.stop
           @click.stop="$emit('remove-courses')"
         >
@@ -280,6 +280,9 @@ import { useTheme } from '@/composables/useTheme.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useManualRefresh } from '@/composables/useManualRefresh.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeekday, formatWeek } = useI18n();
 import { cssColor } from '@/utils/scenic/color.js';
 import { harbinCelestialAt, harbinParts } from '@/utils/scenic/astronomy.js';
 import {
@@ -398,8 +401,6 @@ const FESTIVAL_IMAGES = {
   christmas: holidayChristmasImg
 };
 
-const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
 const { isDark } = useTheme();
 const { isLoggedIn, offlineMode, userProfile, currentWeek } = useSession();
 const { hasCachedData } = useAcademicData();
@@ -411,21 +412,23 @@ const first = computed(() => displayCourses.value[0] || null);
 const greeting = computed(() => {
   const hour = props.now.getHours();
   let text;
-  if (hour < 6) text = '夜深了';
-  else if (hour < 11) text = '早安';
-  else if (hour < 14) text = '中午好';
-  else if (hour < 18) text = '下午好';
-  else text = '晚上好';
+  if (hour < 6) text = t('dashboard.greetingNight');
+  else if (hour < 11) text = t('dashboard.greetingMorning');
+  else if (hour < 14) text = t('dashboard.greetingNoon');
+  else if (hour < 18) text = t('dashboard.greetingAfternoon');
+  else text = t('dashboard.greetingEvening');
   const name = String(userProfile.realName || '').trim();
-  return name ? `${text}，${name}` : text;
+  return name ? t('dashboard.greetingWithName', { base: text, name }) : text;
 });
 
 const dateText = computed(() => {
   const date = props.now;
-  return `${date.getMonth() + 1}月${date.getDate()}日  ${WEEKDAY_NAMES[date.getDay()]}`;
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${mm}-${dd}  ${formatWeekday(date.getDay() || 7)}`;
 });
 
-const weekText = computed(() => (props.isHoliday ? '假期中' : `第 ${currentWeek.value} 周`));
+const weekText = computed(() => (props.isHoliday ? t('week.holiday') : formatWeek(currentWeek.value)));
 
 const syncDotColor = computed(() => {
   if (syncing.value) return '#93C5FD';
@@ -434,7 +437,7 @@ const syncDotColor = computed(() => {
 });
 
 const syncCaption = computed(() =>
-  syncing.value ? '正在同步教务数据…' : `上次同步 ${lastSyncText.value}`
+  syncing.value ? t('scenic.syncingAria') : t('dashboard.lastSync', { time: lastSyncText.value })
 );
 
 function slotTextOf(course) {
@@ -451,19 +454,19 @@ const firstSlot = computed(() => slotTextOf(first.value));
 const courseTag = computed(() => {
   const course = first.value;
   if (!course) return '';
-  if (course.isExam) return '考试';
+  if (course.isExam) return t('classroom.legendExam');
   if (course.isCustomCourse || course.category === 'lab' || course.category === 'custom') {
-    return course.category === 'custom' ? '自定' : '实验';
+    return course.category === 'custom' ? t('scenic.tagCustom') : t('scenic.tagLab');
   }
-  if (course.isRescheduled) return '调课';
+  if (course.isRescheduled) return t('timetable.moveCourse');
   return '';
 });
 
 const focusLabel = computed(() => {
   if (!props.plan) return '';
-  if (props.plan.isToday) return '今日课程焦点';
-  if (props.plan.isTomorrow) return '明日课程预告';
-  return '后续课程预告';
+  if (props.plan.isToday) return t('dashboard.todayFocus');
+  if (props.plan.isTomorrow) return t('scenic.tomorrowFocus');
+  return t('scenic.upcomingFocus');
 });
 
 const courseAccent = computed(() => {
@@ -472,17 +475,17 @@ const courseAccent = computed(() => {
 });
 
 const emptyTitle = computed(() => {
-  if (props.isHolidayEgg || props.isHoliday || props.semesterFinished) return '假期快乐';
-  return '今日课程已全部结束';
+  if (props.isHolidayEgg || props.isHoliday || props.semesterFinished) return t('dashboard.happyHoliday');
+  return t('dashboard.noMoreToday');
 });
 
 const emptySubtitle = computed(() => {
   if (props.isHolidayEgg) {
-    return props.vacationTheme === 'winter' ? '去享受寒假吧' : '去享受暑假吧';
+    return props.vacationTheme === 'winter' ? t('timetable.enjoyWinter') : t('timetable.enjoySummer');
   }
-  if (props.isHoliday) return '当前不在教学周内，可前往课表或成绩页核对下学期安排';
-  if (props.semesterFinished) return '本学期课程已全部结束，祝你假期快乐！';
-  return '放松一下，或提前浏览本周课表与空教室自习';
+  if (props.isHoliday) return t('scenic.holidayHint');
+  if (props.semesterFinished) return t('scenic.semesterFinishedHint');
+  return t('scenic.doneTodayHint');
 });
 
 const scenicPillClass = 'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/[0.28] px-3.5 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-white/[0.24] active:scale-[0.97]';

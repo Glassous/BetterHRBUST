@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -29,13 +30,18 @@ type Doctor struct {
 	}
 }
 
+func (s *Doctor) applyLocale() {
+	locale := s.deps.Locale()
+	s.ScreenTitle = i18n.Text(locale, "诊断", "Doctor")
+	s.keys.Rerun = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", i18n.Text(locale, "重新检查", "Re-check")))
+}
+
 // NewDoctor 构造诊断页。
 func NewDoctor(deps ui.Deps) ui.Screen {
 	screen := &Doctor{deps: deps}
 	screen.ScreenID = ui.ScreenDoctor
-	screen.ScreenTitle = "诊断"
 	screen.state = components.State{Loading: true}
-	screen.keys.Rerun = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "重新检查"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -61,6 +67,10 @@ type doctorPayload struct {
 // Update 处理消息。
 func (s *Doctor) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenDoctor {
 			return s, nil
@@ -93,7 +103,7 @@ func (s *Doctor) Keys() []key.Binding {
 // View 渲染诊断页。
 func (s *Doctor) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在检查本地数据…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在检查本地数据…", "Checking local data…")); handled {
 		return content
 	}
 
@@ -130,6 +140,8 @@ func (s *Doctor) View() string {
 
 // renderHeader 渲染诊断摘要带。
 func (s *Doctor) renderHeader(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	summary := s.check.Summary
 	inner := maxInt(20, width-4)
 	columns := components.ColumnWidths(inner, []int{1, 1, 1, 1})
@@ -144,15 +156,15 @@ func (s *Doctor) renderHeader(th theme.Theme, width, height int) string {
 	}
 
 	body := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("通过", fmt.Sprintf("%d", summary.OK), "检查项", "ok")},
-		components.Part{Width: columns[1], Content: cell("注意", fmt.Sprintf("%d", summary.Warn), "建议处理", warnIf(summary.Warn > 0))},
-		components.Part{Width: columns[2], Content: cell("失败", fmt.Sprintf("%d", summary.Fail), "需要修复", failIf(summary.Fail > 0))},
-		components.Part{Width: columns[3], Content: cell("状态", readinessLabel(s.data.Readiness), "缓存可用性", levelOfReadiness(s.data.Readiness))},
+		components.Part{Width: columns[0], Content: cell(t("通过", "Pass"), fmt.Sprintf("%d", summary.OK), t("检查项", "Checks"), "ok")},
+		components.Part{Width: columns[1], Content: cell(t("注意", "Warn"), fmt.Sprintf("%d", summary.Warn), t("建议处理", "Review"), warnIf(summary.Warn > 0))},
+		components.Part{Width: columns[2], Content: cell(t("失败", "Fail"), fmt.Sprintf("%d", summary.Fail), t("需要修复", "Action"), failIf(summary.Fail > 0))},
+		components.Part{Width: columns[3], Content: cell(t("状态", "Status"), i18n.ReadinessLabel(locale, s.data.Readiness, readinessLabel(s.data.Readiness)), t("缓存可用性", "Cache state"), levelOfReadiness(s.data.Readiness))},
 	)
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Doctor,
-		Title:    "数据健康",
+		Title:    t("数据健康", "Data Health"),
 		Subtitle: s.data.Version,
 		Body:     body,
 		Level:    levelOfReadiness(s.data.Readiness),
@@ -163,10 +175,12 @@ func (s *Doctor) renderHeader(th theme.Theme, width, height int) string {
 
 // renderChecks 渲染检查项。
 func (s *Doctor) renderChecks(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if len(s.check.Checks) == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Doctor, Title: "检查结果",
-			Body: th.SubtleStyle().Render("没有检查项"), Width: width, Height: height,
+			Icon: th.Glyphs.Icons.Doctor, Title: t("检查结果", "Check Results"),
+			Body: th.SubtleStyle().Render(t("没有检查项", "No checks")), Width: width, Height: height,
 		}.Render(th)
 	}
 
@@ -199,8 +213,8 @@ func (s *Doctor) renderChecks(th theme.Theme, width, height int) string {
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Doctor,
-		Title:    "检查结果",
-		Subtitle: fmt.Sprintf("%d 项", len(s.check.Checks)),
+		Title:    t("检查结果", "Check Results"),
+		Subtitle: i18n.Textf(locale, "%d 项", "%d items", len(s.check.Checks)),
 		Body:     strings.Join(lines, "\n"),
 		Width:    width,
 		Height:   height,
@@ -209,10 +223,12 @@ func (s *Doctor) renderChecks(th theme.Theme, width, height int) string {
 
 // renderPaths 渲染路径与文件信息。
 func (s *Doctor) renderPaths(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(12, width-4)
 	storage := s.data.StoragePath
 	if !s.data.StorageExists {
-		storage += "（不存在）"
+		storage += t("（不存在）", " (missing)")
 	}
 	line := func(label, value string) string {
 		return th.SubtleStyle().Render(components.PadRight(label, 8)) +
@@ -220,24 +236,24 @@ func (s *Doctor) renderPaths(th theme.Theme, width, height int) string {
 	}
 
 	lines := []string{
-		line("数据目录", s.data.DataDir),
-		line("缓存文件", storage),
-		line("文件大小", humanSize(s.data.StorageSize)),
-		line("上次同步", s.deps.SyncText),
-		line("校历", boolLabel(s.data.CalendarOK, "可用", "解析失败")),
+		line(t("数据目录", "Data Dir"), s.data.DataDir),
+		line(t("缓存文件", "Cache"), storage),
+		line(t("文件大小", "Size"), humanSize(s.data.StorageSize)),
+		line(t("上次同步", "Last Sync"), i18n.SyncTextLabel(locale, s.deps.SyncText)),
+		line(t("校历", "Calendar"), boolLabel(s.data.CalendarOK, t("可用", "OK"), t("解析失败", "Error"))),
 	}
 	if s.data.LoadError != "" {
 		lines = append(lines, th.LevelColorStyle("fail").Render(
 			components.Truncate(s.data.LoadError, inner)))
 	}
 	if len(s.data.Sidecars) > 0 {
-		lines = append(lines, line("残留文件", strings.Join(s.data.Sidecars, "、")))
+		lines = append(lines, line(t("残留文件", "Sidecars"), strings.Join(s.data.Sidecars, ", ")))
 	}
 
-	footer := "只报告，不改动任何文件"
+	footer := t("只报告，不改动任何文件", "Read-only report; no files modified")
 	return components.Card{
 		Icon:   th.Glyphs.Icons.Doctor,
-		Title:  "路径与文件",
+		Title:  t("路径与文件", "Paths & Files"),
 		Body:   strings.Join(lines, "\n"),
 		Footer: footer,
 		Width:  width,
@@ -247,12 +263,14 @@ func (s *Doctor) renderPaths(th theme.Theme, width, height int) string {
 
 // renderKeys 渲染缓存键表。
 func (s *Doctor) renderKeys(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(12, width-4)
 	lines := make([]string, 0, height)
 	for index, item := range s.data.Keys {
 		if index >= height-2 {
-			lines = append(lines, th.SubtleStyle().Render(fmt.Sprintf(
-				"…… 另有 %d 个键", len(s.data.Keys)-index)))
+			lines = append(lines, th.SubtleStyle().Render(i18n.Textf(locale,
+				"…… 另有 %d 个键", "… %d more keys", len(s.data.Keys)-index)))
 			break
 		}
 		status := th.LevelColorStyle("fail").Render(th.Glyphs.Cross)
@@ -260,7 +278,7 @@ func (s *Doctor) renderKeys(th theme.Theme, width, height int) string {
 		if item.Present {
 			status = th.LevelColorStyle("ok").Render(th.Glyphs.Check)
 			if item.Sensitive {
-				size = "已隐藏"
+				size = t("已隐藏", "Redacted")
 			} else {
 				size = humanSize(int64(item.Bytes))
 			}
@@ -270,8 +288,8 @@ func (s *Doctor) renderKeys(th theme.Theme, width, height int) string {
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Settings,
-		Title:    "缓存键",
-		Subtitle: fmt.Sprintf("%d 个", len(s.data.Keys)),
+		Title:    t("缓存键", "Cache Keys"),
+		Subtitle: i18n.Textf(locale, "%d 个", "%d keys", len(s.data.Keys)),
 		Body:     strings.Join(lines, "\n"),
 		Width:    width,
 		Height:   height,

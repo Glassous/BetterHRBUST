@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name">BetterHRBUST</string>
+    <string name="tile_next_class_label">Next Class</string>
+    <string name="complication_next_class_label">Current / Next Class</string>
+    <string name="complication_followup_class_label">Following Class</string>
+    <string name="complication_next_exam_label">Next Exam</string>
+    <string name="watch_face_label">BetterHRBUST Schedule</string>
+</resources>

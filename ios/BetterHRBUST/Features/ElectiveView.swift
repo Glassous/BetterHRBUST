@@ -57,26 +57,26 @@ struct ElectiveView: View {
                     switch meta.state {
                     case .timeout:
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("选课通道暂不可用（超时或并发上限）").font(.headline).foregroundStyle(.red)
-                            Text(meta.message.isEmpty ? "选课超时或者达到最大在线人数！" : meta.message)
+                            Text(L10n.t("选课通道暂不可用（超时或并发上限）", "Registration temporarily unavailable (timeout or capacity limit)")).font(.headline).foregroundStyle(.red)
+                            Text(meta.message.isEmpty ? L10n.t("选课超时或者达到最大在线人数！", "Registration timed out or reached max online users!") : meta.message)
                                 .font(.subheadline)
-                            Text("请点击右上角刷新重试（将经模块入口重新初始化）。")
+                            Text(L10n.t("请点击右上角刷新重试（将经模块入口重新初始化）。", "Tap refresh in the top-right corner to re-initialize."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     case .closed:
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("当前选课未开放").font(.headline)
-                            Text(meta.message.isEmpty ? "现在不能选课！" : meta.message)
+                            Text(L10n.t("当前选课未开放", "Registration Closed")).font(.headline)
+                            Text(meta.message.isEmpty ? L10n.t("现在不能选课！", "Course registration is not open right now.") : meta.message)
                                 .font(.subheadline)
                                 .foregroundStyle(.orange)
-                            Text("窗口关闭期间可打开教务原站或稍后刷新重试。")
+                            Text(L10n.t("窗口关闭期间可打开教务原站或稍后刷新重试。", "You can open the Academic Portal directly or refresh later."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     case .open:
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("选课开放中", systemImage: "checkmark.circle.fill")
+                            Label(L10n.t("选课开放中", "Registration Open"), systemImage: "checkmark.circle.fill")
                                 .font(.headline)
                                 .foregroundStyle(AppTheme.emerald)
                             if let msg = overview?.messages, !msg.startTime.isEmpty {
@@ -89,11 +89,11 @@ struct ElectiveView: View {
                             }
                         }
                     case .sessionExpired:
-                        Text(meta.message.isEmpty ? "教务会话已失效，请重新登录" : meta.message)
+                        Text(meta.message.isEmpty ? L10n.t("教务会话已失效，请重新登录", "Academic Portal session expired. Please sign in again.") : meta.message)
                             .foregroundStyle(.red)
                     }
                 } else {
-                    Text(loading ? "正在检测选课窗口..." : "点击右上角刷新选课状态")
+                    Text(loading ? L10n.t("正在检测选课窗口...", "Checking registration window...") : L10n.t("点击右上角刷新选课状态", "Tap refresh to check registration status"))
                         .foregroundStyle(.secondary)
                 }
                 if !banner.isEmpty {
@@ -105,20 +105,20 @@ struct ElectiveView: View {
             }
 
             Section {
-                Picker("视图", selection: $selectedTab) {
-                    Text("待选").tag(0)
-                    Text("已选").tag(1)
-                    Text("课组").tag(2)
+                Picker(L10n.t("视图", "View"), selection: $selectedTab) {
+                    Text(L10n.t("待选", "Available")).tag(0)
+                    Text(L10n.t("已选", "Enrolled")).tag(1)
+                    Text(L10n.t("课组", "Groups")).tag(2)
                 }
                 .pickerStyle(.segmented)
             }
 
             if selectedTab == 0 {
-                Section("筛选") {
+                Section(L10n.t("筛选", "Filter")) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(["全部", "A", "B", "C", "D", "E"], id: \.self) { g in
-                                Button(g == "全部" ? "全部" : "\(g)类") {
+                                Button(g == "全部" ? L10n.t("全部", "All") : (L10n.isEnglish ? "Group \(g)" : "\(g)类")) {
                                     groupFilter = g
                                 }
                                 .buttonStyle(.bordered)
@@ -127,19 +127,19 @@ struct ElectiveView: View {
                             }
                         }
                     }
-                    Toggle("仅看有余量", isOn: $openOnly)
+                    Toggle(L10n.t("仅看有余量", "Open seats only"), isOn: $openOnly)
                 }
 
-                Section("候选课程（\(filtered.count) / \(candidates.count)）") {
+                Section(L10n.isEnglish ? "Available Courses (\(filtered.count) / \(candidates.count))" : "候选课程（\(filtered.count) / \(candidates.count)）") {
                     if filtered.isEmpty {
-                        Text(overview?.meta.state == .open ? "无匹配课程" : "当前不在选课时间内")
+                        Text(overview?.meta.state == .open ? L10n.t("无匹配课程", "No matching courses") : L10n.t("当前不在选课时间内", "Outside registration window"))
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(filtered) { course in
                             HStack(alignment: .top, spacing: 10) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(course.courseName).font(.subheadline.weight(.semibold))
-                                    Text("\(course.pcourseId) · \(course.credit, specifier: "%.1f")学分 · \(course.teachers.isEmpty ? course.teacherNames : course.teachers.joined(separator: "、"))")
+                                    Text("\(course.pcourseId) · \(L10n.creditsLabel(course.credit)) · \(course.teachers.isEmpty ? course.teacherNames : course.teachers.joined(separator: L10n.isEnglish ? ", " : "、"))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     if !course.arrangements.isEmpty {
@@ -151,14 +151,14 @@ struct ElectiveView: View {
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 6) {
                                     if let cap = capMap[course.epid] {
-                                        Text("余 \(cap.remainCapability)/\(cap.courseCapability)")
+                                        Text(L10n.isEnglish ? "\(cap.remainCapability)/\(cap.courseCapability) left" : "余 \(cap.remainCapability)/\(cap.courseCapability)")
                                             .font(.caption.monospacedDigit())
                                             .foregroundStyle(cap.remainCapability > 0 ? AppTheme.emerald : .secondary)
                                     } else {
-                                        Text("未排课").font(.caption2).foregroundStyle(.secondary)
+                                        Text(L10n.t("未排课", "Unscheduled")).font(.caption2).foregroundStyle(.secondary)
                                     }
                                     let isStaged = staged.contains { $0.epid == course.epid }
-                                    Button(isStaged ? "已暂存" : "暂存") {
+                                    Button(isStaged ? L10n.t("已暂存", "Staged") : L10n.t("暂存", "Stage")) {
                                         toggleStage(course)
                                     }
                                     .buttonStyle(.bordered)
@@ -170,21 +170,21 @@ struct ElectiveView: View {
                     }
                 }
             } else if selectedTab == 1 {
-                Section("已选课程") {
+                Section(L10n.t("已选课程", "Enrolled Courses")) {
                     let list = overview?.finished ?? []
                     if list.isEmpty {
-                        Text("暂无已选课程记录").foregroundStyle(.secondary)
+                        Text(L10n.t("暂无已选课程记录", "No enrolled courses yet")).foregroundStyle(.secondary)
                     } else {
                         ForEach(list) { item in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.courseName).font(.subheadline.weight(.medium))
-                                    Text("\(item.pcourseId) · \(item.courseProp) · \(item.credit)学分")
+                                    Text("\(item.pcourseId) · \(L10n.mapCourseProperty(item.courseProp)) · \(item.credit)\(L10n.isEnglish ? " cr" : "学分")")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if item.canDrop {
-                                    Button("退课", role: .destructive) { pendingDrop = item }
+                                    Button(L10n.t("退课", "Drop"), role: .destructive) { pendingDrop = item }
                                         .buttonStyle(.bordered).controlSize(.mini)
                                 } else {
                                     Text(item.dropLockReason).font(.caption2).foregroundStyle(.secondary)
@@ -194,15 +194,15 @@ struct ElectiveView: View {
                     }
                 }
             } else {
-                Section("通识任选修读统计") {
+                Section(L10n.t("通识任选修读统计", "Free Elective Group Progress")) {
                     let stats = overview?.courseStats ?? []
                     if stats.isEmpty {
-                        Text("暂无课组统计数据").foregroundStyle(.secondary)
+                        Text(L10n.t("暂无课组统计数据", "No group stats available")).foregroundStyle(.secondary)
                     } else {
                         ForEach(stats) { s in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(s.groupName).font(.subheadline)
-                                Text("已过 \(s.passedCredit, specifier: "%.1f") 学分 / \(s.passedAmount) 门 · 要求 \(s.reqCredit, specifier: "%.1f") 学分 / \(s.reqAmount) 门")
+                                Text(L10n.isEnglish ? String(format: "Passed %.1f cr / %d · Required %.1f cr / %d", s.passedCredit, s.passedAmount, s.reqCredit, s.reqAmount) : "已过 \(String(format: "%.1f", s.passedCredit)) 学分 / \(s.passedAmount) 门 · 要求 \(String(format: "%.1f", s.reqCredit)) 学分 / \(s.reqAmount) 门")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -211,8 +211,8 @@ struct ElectiveView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .searchable(text: $query, prompt: "搜索课程名/课程号/教师")
-        .navigationTitle("选课中心")
+        .searchable(text: $query, prompt: L10n.t("搜索课程名/课程号/教师", "Search course, code, or instructor"))
+        .navigationTitle(L10n.t("选课中心", "Course Registration"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -220,7 +220,7 @@ struct ElectiveView: View {
                     let url = overview?.meta.entryUrl ?? (app.resolvedBaseUrl() + "manager/electcourse/elective.do")
                     Task {
                         await service.ensureModuleSession()
-                        app.webTarget = WebContainerTarget(url: url, title: "教务选课原站")
+                        app.webTarget = WebContainerTarget(url: url, title: L10n.t("教务选课原站", "Registration Portal"))
                     }
                 } label: { Image(systemName: "safari") }
                 Button {
@@ -233,10 +233,10 @@ struct ElectiveView: View {
         .safeAreaInset(edge: .bottom) {
             if !staged.isEmpty {
                 HStack {
-                    Text("已暂存 \(staged.count)/\(overview?.meta.batchMaxNum ?? 1) 门")
+                    Text(L10n.isEnglish ? "Staged \(staged.count)/\(overview?.meta.batchMaxNum ?? 1)" : "已暂存 \(staged.count)/\(overview?.meta.batchMaxNum ?? 1) 门")
                         .font(.subheadline.weight(.medium))
                     Spacer()
-                    Button("核对提交") {
+                    Button(L10n.t("核对提交", "Review & Submit")) {
                         captchaInput = ""
                         showSubmitSheet = true
                         if overview?.meta.captchaRequired == true {
@@ -252,30 +252,30 @@ struct ElectiveView: View {
         .sheet(isPresented: $showSubmitSheet) {
             NavigationStack {
                 Form {
-                    Section("待提交课程") {
+                    Section(L10n.t("待提交课程", "Courses to Submit")) {
                         ForEach(staged) { c in
-                            Text("\(c.courseName)（\(c.credit, specifier: "%.1f") 学分）")
+                            Text("\(c.courseName) (\(L10n.creditsLabel(c.credit)))")
                         }
                     }
                     if overview?.meta.captchaRequired == true {
-                        Section("验证码") {
+                        Section(L10n.t("验证码", "Captcha")) {
                             HStack {
                                 if let img = captchaImage {
                                     Image(uiImage: img)
                                         .resizable().scaledToFit().frame(height: 36)
                                 }
                                 Spacer()
-                                Button("换一张") { Task { await loadCaptcha() } }
+                                Button(L10n.t("换一张", "Refresh")) { Task { await loadCaptcha() } }
                             }
-                            TextField("输入图中验证码", text: $captchaInput)
+                            TextField(L10n.t("输入图中验证码", "Enter captcha"), text: $captchaInput)
                         }
                     }
                 }
-                .navigationTitle("确认提交选课")
+                .navigationTitle(L10n.t("确认提交选课", "Confirm Submission"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { showSubmitSheet = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.t("取消", "Cancel")) { showSubmitSheet = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("单次提交") {
+                        Button(L10n.t("单次提交", "Submit")) {
                             Task { await submitAdd() }
                         }
                         .disabled(submitting)
@@ -283,16 +283,16 @@ struct ElectiveView: View {
                 }
             }
         }
-        .alert("确认退课", isPresented: Binding(get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } })) {
-            Button("确认退课", role: .destructive) {
+        .alert(L10n.t("确认退课", "Confirm Drop"), isPresented: Binding(get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } })) {
+            Button(L10n.t("确认退课", "Drop"), role: .destructive) {
                 if let item = pendingDrop {
                     pendingDrop = nil
                     Task { await submitDrop(item) }
                 }
             }
-            Button("取消", role: .cancel) { pendingDrop = nil }
+            Button(L10n.t("取消", "Cancel"), role: .cancel) { pendingDrop = nil }
         } message: {
-            Text("确定退选「\(pendingDrop?.courseName ?? "")」吗？该操作将修改教务数据。")
+            Text(L10n.isEnglish ? "Drop \"\(pendingDrop?.courseName ?? "")\"? This modifies your Academic Portal record." : "确定退选「\(pendingDrop?.courseName ?? "")」吗？该操作将修改教务数据。")
         }
         .task { await loadAll() }
     }
@@ -304,7 +304,7 @@ struct ElectiveView: View {
         }
         let maxN = overview?.meta.batchMaxNum ?? 1
         if staged.count >= maxN {
-            error = "超过单次批量上限（最多 \(maxN) 门）"
+            error = L10n.isEnglish ? "Exceeds batch limit (max \(maxN))" : "超过单次批量上限（最多 \(maxN) 门）"
             return
         }
         staged.append(course)
@@ -347,7 +347,7 @@ struct ElectiveView: View {
                 captchaCode: captchaInput,
                 needCaptcha: overview?.meta.captchaRequired ?? true
             )
-            banner = msg.isEmpty ? (status == 0 ? "提交成功" : "提交失败") : msg
+            banner = msg.isEmpty ? (status == 0 ? L10n.t("提交成功", "Submitted successfully") : L10n.t("提交失败", "Submission failed")) : msg
             showSubmitSheet = false
             if status == 0 {
                 staged.removeAll()
@@ -361,7 +361,7 @@ struct ElectiveView: View {
     private func submitDrop(_ item: ElectiveFinishedCourse) async {
         do {
             let (status, msg) = try await service.submitDrop(epid: item.epid, rollId: item.scoreId)
-            banner = msg.isEmpty ? (status == 0 ? "退课成功" : "退课失败") : msg
+            banner = msg.isEmpty ? (status == 0 ? L10n.t("退课成功", "Dropped successfully") : L10n.t("退课失败", "Drop failed")) : msg
             if status == 0 { await loadAll() }
         } catch {
             self.error = error.localizedDescription

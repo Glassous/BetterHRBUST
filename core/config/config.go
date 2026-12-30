@@ -60,6 +60,8 @@ type UISettings struct {
 	ColorSource  string `json:"color_source,omitempty"`
 	SeedColor    string `json:"seed_color,omitempty"`
 	ColorVariant string `json:"color_variant,omitempty"`
+	// Language 为界面语言偏好（"system" / "zh-CN" / "en"），留空表示跟随系统，兼容旧配置。
+	Language string `json:"language,omitempty"`
 }
 
 // LLMSettings 是 AI 对话配置。
@@ -182,6 +184,9 @@ func merge(base, loaded Config) Config {
 	}
 	if loaded.UI.ColorVariant != "" {
 		base.UI.ColorVariant = loaded.UI.ColorVariant
+	}
+	if loaded.UI.Language != "" {
+		base.UI.Language = loaded.UI.Language
 	}
 	// 布尔字段无法区分"未设置"与"设为 false"，因此整体替换而非逐字段合并。
 	base.UI.ASCII = loaded.UI.ASCII

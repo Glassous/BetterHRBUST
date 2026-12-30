@@ -41,11 +41,11 @@ struct MineView: View {
                             .background(AppTheme.brand.opacity(0.12), in: Circle())
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                Text(app.realName.isEmpty ? "查看学籍档案" : app.realName)
+                                Text(app.realName.isEmpty ? L10n.t("查看学籍档案", "View Enrollment Record") : app.realName)
                                     .font(.headline)
                                     .foregroundStyle(.primary)
                                 if !app.profile.grade.isEmpty {
-                                    StatusPill(text: "\(app.profile.grade)级", color: AppTheme.brand)
+                                    StatusPill(text: L10n.isEnglish ? "Class of \(app.profile.grade)" : "\(app.profile.grade)级", color: AppTheme.brand)
                                 }
                             }
                             Text(profileSubtitle)
@@ -65,7 +65,7 @@ struct MineView: View {
             // 2. Academic Notices Preview
             Section {
                 if app.notices.isEmpty {
-                    Text("暂无教务通知")
+                    Text(L10n.t("暂无教务通知", "No academic notices"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
@@ -95,9 +95,9 @@ struct MineView: View {
                 }
             } header: {
                 HStack {
-                    Text("教务通知")
+                    Text(L10n.t("教务通知", "Academic Notices"))
                     Spacer()
-                    Button("全部 (\(app.notices.count))") {
+                    Button(L10n.isEnglish ? "All (\(app.notices.count))" : "全部 (\(app.notices.count))") {
                         app.openSecondary(.portalAllNotices)
                     }
                     .font(.caption.weight(.semibold))
@@ -106,28 +106,28 @@ struct MineView: View {
             }
 
             // 3. Tools
-            Section("教务工具") {
-                toolRow("教学评价助手", subtitle: "一键完成期末教学质量评价", icon: "star.bubble.fill", tint: .orange) {
+            Section(L10n.t("教务工具", "Academic Tools")) {
+                toolRow(L10n.t("教学评价助手", "Course Evaluation"), subtitle: L10n.t("一键完成期末教学质量评价", "Complete end-of-term course evaluations"), icon: "star.bubble.fill", tint: .orange) {
                     app.openSecondary(.evaluation)
                 }
-                toolRow("选课中心", subtitle: "选课查询、余量刷新与状态提醒", icon: "checklist.checked", tint: AppTheme.brand) {
+                toolRow(L10n.t("选课中心", "Course Registration"), subtitle: L10n.t("选课查询、余量刷新与状态提醒", "Search courses, refresh seats, and track status"), icon: "checklist.checked", tint: AppTheme.brand) {
                     app.openSecondary(.elective)
                 }
-                toolRow("资料查找", subtitle: "检索历年试卷与课程学习资料", icon: "folder.fill", tint: .teal) {
+                toolRow(L10n.t("资料查找", "Resource Finder"), subtitle: L10n.t("检索历年试卷与课程学习资料", "Find past exams and study materials"), icon: "folder.fill", tint: .teal) {
                     app.openSecondary(.resources)
                 }
-                toolRow("教务资料", subtitle: "资料下载、常用资料与机构制度", icon: "books.vertical.fill", tint: .indigo) {
+                toolRow(L10n.t("教务资料", "Academic Downloads"), subtitle: L10n.t("资料下载、常用资料与机构制度", "Forms, templates, and official policies"), icon: "books.vertical.fill", tint: .indigo) {
                     app.openSecondary(.portalFiles)
                 }
-                toolRow("教务源站", subtitle: "完整进入教务在线原站", icon: "globe", tint: .blue) {
-                    app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "index_new.jsp", title: "教务原站")
+                toolRow(L10n.t("教务源站", "Academic Portal"), subtitle: L10n.t("完整进入教务在线原站", "Open the full Academic Portal website"), icon: "globe", tint: .blue) {
+                    app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "index_new.jsp", title: L10n.t("教务原站", "Academic Portal"))
                 }
-                toolRow("教务原生功能", subtitle: "选课、等级考试报名、重修报名与修改密码", icon: "arrow.up.right.square.fill", tint: AppTheme.brand) {
+                toolRow(L10n.t("教务原生功能", "Portal Direct Links"), subtitle: L10n.t("选课、等级考试报名、重修报名与修改密码", "Registration, exams, retakes, and password"), icon: "arrow.up.right.square.fill", tint: AppTheme.brand) {
                     app.openSecondary(.nativeEntries)
                 }
                 toolRow(
-                    "AI 模型设置",
-                    subtitle: app.aiKeyConfigured ? "已配置 \(app.aiSettings.model) · 用于 AI 助手对话" : "未配置 · 填入 DeepSeek API Key 后开启在线对话",
+                    L10n.t("AI 模型设置", "AI Model Settings"),
+                    subtitle: app.aiKeyConfigured ? (L10n.isEnglish ? "Configured \(app.aiSettings.model) · Used for AI chat" : "已配置 \(app.aiSettings.model) · 用于 AI 助手对话") : L10n.t("未配置 · 填入 DeepSeek API Key 后开启在线对话", "Not configured · Add a DeepSeek API Key to chat online"),
                     icon: "sparkles",
                     tint: .purple
                 ) {
@@ -135,52 +135,61 @@ struct MineView: View {
                 }
             }
 
-            // 4. Appearance
-            Section("外观与提醒") {
-                Picker("深浅色主题", selection: $app.appearance) {
+            // 4. Appearance & Language
+            Section(L10n.t("外观与语言", "Appearance & Language")) {
+                Picker(L10n.t("深浅色主题", "Theme"), selection: $app.appearance) {
                     ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                toolRow(
+                    L10n.t("语言", "Language"),
+                    subtitle: app.languagePreference.menuLabel,
+                    icon: "globe",
+                    tint: .blue
+                ) {
+                    app.openSecondary(.language)
+                }
+                .accessibilityIdentifier("language-settings-row")
                 Toggle(isOn: $app.powerSaving) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("节能模式")
-                        Text("关闭高级材质效果").font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.t("节能模式", "Power Saving Mode"))
+                        Text(L10n.t("关闭高级材质效果", "Disable translucent visual effects")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
 
             // 5. Account & Data
-            Section("账号与数据") {
+            Section(L10n.t("账号与数据", "Account & Data")) {
                 Button {
                     showClearCache = true
                 } label: {
-                    labelRow("清理离线缓存", subtitle: "课表、成绩和考试等缓存保存在本机", icon: "trash", tint: .orange)
+                    labelRow(L10n.t("清理离线缓存", "Clear Offline Cache"), subtitle: L10n.t("课表、成绩和考试等缓存保存在本机", "Schedule, grades, and exams cached on device"), icon: "trash", tint: .orange)
                 }
-                toolRow("意见反馈", subtitle: "提交使用中遇到的问题、建议或数据偏差", icon: "bubble.left.and.exclamationmark.bubble.right.fill", tint: .teal) {
+                toolRow(L10n.t("意见反馈", "Feedback"), subtitle: L10n.t("提交使用中遇到的问题、建议或数据偏差", "Report bugs, suggestions, or data issues"), icon: "bubble.left.and.exclamationmark.bubble.right.fill", tint: .teal) {
                     app.openSecondary(.feedback)
                 }
-                toolRow("校外访问（aTrust）", subtitle: connectionSubtitle, icon: "lock.shield.fill", tint: atrust.status.connected ? AppTheme.emerald : .blue) {
+                toolRow(L10n.t("校外访问（aTrust）", "Off-Campus aTrust VPN"), subtitle: connectionSubtitle, icon: "lock.shield.fill", tint: atrust.status.connected ? AppTheme.emerald : .blue) {
                     showATrust = true
                 }
                 Button {
                     app.isLoggedIn = false
                     app.sessionExpired = true
                 } label: {
-                    labelRow("重新登录", subtitle: "重新认证教务会话", icon: "arrow.triangle.2.circlepath", tint: AppTheme.brand)
+                    labelRow(L10n.t("重新登录", "Sign In Again"), subtitle: L10n.t("重新认证教务会话", "Re-authenticate your portal session"), icon: "arrow.triangle.2.circlepath", tint: AppTheme.brand)
                 }
                 Button(role: .destructive) {
                     showLogout = true
                 } label: {
-                    labelRow("退出登录", subtitle: "清除会话并返回登录页", icon: "rectangle.portrait.and.arrow.right", tint: .red)
+                    labelRow(L10n.t("退出登录", "Sign Out"), subtitle: L10n.t("清除会话并返回登录页", "Clear session and return to sign-in"), icon: "rectangle.portrait.and.arrow.right", tint: .red)
                 }
             }
 
             // 6. About & Update
-            Section("关于与更新") {
+            Section(L10n.t("关于与更新", "About & Updates")) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("版本更新")
-                        Text("当前版本 v\(currentVersion)")
+                        Text(L10n.t("版本更新", "App Updates"))
+                        Text(L10n.isEnglish ? "Current version v\(currentVersion)" : "当前版本 v\(currentVersion)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -188,7 +197,7 @@ struct MineView: View {
                     if checkingUpdate {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button(updateStatus.isEmpty ? "检查更新" : updateStatus) {
+                        Button(updateStatus.isEmpty ? L10n.t("检查更新", "Check for Updates") : updateStatus) {
                             Task { await performUpdateCheck() }
                         }
                         .font(.subheadline.weight(.medium))
@@ -202,15 +211,15 @@ struct MineView: View {
                         TintedCard(tint: .orange, padding: 12, cornerRadius: 14) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("发现新版本 \(info.version)")
+                                    Text(L10n.isEnglish ? "New version \(info.version)" : "发现新版本 \(info.version)")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                    Text("点击查看更新说明")
+                                    Text(L10n.t("点击查看更新说明", "Tap to view release notes"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text("查看").font(.caption.weight(.bold)).foregroundStyle(.orange)
+                                Text(L10n.t("查看", "View")).font(.caption.weight(.bold)).foregroundStyle(.orange)
                             }
                         }
                     }
@@ -218,11 +227,11 @@ struct MineView: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 }
 
-                toolRow("功能导览", subtitle: "快速了解应用主要功能", icon: "map.fill", tint: .blue) {
+                toolRow(L10n.t("功能导览", "Feature Tour"), subtitle: L10n.t("快速了解应用主要功能", "Quick tour of key features"), icon: "map.fill", tint: .blue) {
                     app.showGuide = true
                     app.guideStep = 0
                 }
-                toolRow("开源清单与许可声明", subtitle: "MIT License · 查看第三方开源组件与协议", icon: "doc.text.fill", tint: .secondary) {
+                toolRow(L10n.t("开源清单与许可声明", "Open Source Licenses"), subtitle: L10n.t("MIT License · 查看第三方开源组件与协议", "MIT License · Third-party libraries and notices"), icon: "doc.text.fill", tint: .secondary) {
                     app.openSecondary(.licenses)
                 }
             }
@@ -231,7 +240,7 @@ struct MineView: View {
         .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("我的")
+        .navigationTitle(L10n.t("我的", "Profile"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await app.syncAll(manual: true)
@@ -247,17 +256,17 @@ struct MineView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .accessibilityLabel("手动刷新教务数据")
+                .accessibilityLabel(L10n.t("手动刷新教务数据", "Manual Refresh"))
             }
         }
-        .alert("退出登录", isPresented: $showLogout) {
-            Button("确定退出", role: .destructive) { Task { await app.logout() } }
-            Button("取消", role: .cancel) {}
+        .alert(L10n.t("退出登录", "Sign Out"), isPresented: $showLogout) {
+            Button(L10n.t("确定退出", "Sign Out"), role: .destructive) { Task { await app.logout() } }
+            Button(L10n.t("取消", "Cancel"), role: .cancel) {}
         } message: {
-            Text("确定退出当前账号并返回登录页？")
+            Text(L10n.t("确定退出当前账号并返回登录页？", "Sign out of this account and return to the sign-in screen?"))
         }
-        .alert("清理离线缓存", isPresented: $showClearCache) {
-            Button("清理", role: .destructive) {
+        .alert(L10n.t("清理离线缓存", "Clear Offline Cache"), isPresented: $showClearCache) {
+            Button(L10n.t("清理", "Clear"), role: .destructive) {
                 app.clearGradeForecastSource()
                 CacheStore.clearAcademic()
                 app.clearExamHistory()
@@ -265,9 +274,9 @@ struct MineView: View {
                 if app.isDemoMode { app.enterDemo(skipGuide: true) }
                 #endif
             }
-            Button("取消", role: .cancel) {}
+            Button(L10n.t("取消", "Cancel"), role: .cancel) {}
         } message: {
-            Text("将清理本机保存的课表、成绩、考试和通知缓存。")
+            Text(L10n.t("将清理本机保存的课表、成绩、考试和通知缓存。", "Clears cached schedule, grades, exams, and notices stored on this device."))
         }
         .sheet(isPresented: $showATrust) {
             ATrustSettingsSheet()
@@ -290,18 +299,18 @@ struct MineView: View {
     private var profileSubtitle: String {
         let base = app.profile.studentNumber.ifEmpty(app.username)
         let tail = app.profile.major.ifEmpty(app.profile.college)
-        if base.isEmpty && tail.isEmpty { return "点击查看详细学籍信息" }
+        if base.isEmpty && tail.isEmpty { return L10n.t("点击查看详细学籍信息", "Tap to view enrollment details") }
         return [base, tail].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private var connectionSubtitle: String {
         switch app.connectionMode {
         case .direct:
-            return "校园网直连 · 校外可切换 aTrust"
+            return L10n.t("校园网直连 · 校外可切换 aTrust", "Campus Direct · Switch to aTrust off-campus")
         case .atrust:
-            return atrust.status.connected ? "校外 aTrust · 已连接" : "校外 aTrust · 未连接，点击管理"
+            return atrust.status.connected ? L10n.t("校外 aTrust · 已连接", "Off-Campus aTrust VPN · Connected") : L10n.t("校外 aTrust · 未连接，点击管理", "Off-Campus aTrust VPN · Disconnected")
         case .custom:
-            return "自定义地址 · \(app.customBaseUrl)"
+            return L10n.isEnglish ? "Custom URL · \(app.customBaseUrl)" : "自定义地址 · \(app.customBaseUrl)"
         }
     }
 
@@ -337,10 +346,10 @@ struct MineView: View {
         defer { checkingUpdate = false }
         await app.checkUpdate()
         if let info = app.updateInfo, !info.version.isEmpty {
-            updateStatus = "发现 \(info.version)"
+            updateStatus = L10n.isEnglish ? "Found \(info.version)" : "发现 \(info.version)"
             showUpdateDialog = true
         } else {
-            updateStatus = "已是最新"
+            updateStatus = L10n.t("已是最新", "Up to date")
         }
     }
 }
@@ -355,18 +364,18 @@ struct ATrustSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("当前状态") {
-                    LabeledContent("连接模式", value: app.connectionMode.title)
-                    LabeledContent("aTrust 通道", value: atrust.status.connected ? "已连接" : "未连接")
+                Section(L10n.t("当前状态", "Current Status")) {
+                    LabeledContent(L10n.t("连接模式", "Connection Mode"), value: app.connectionMode.title)
+                    LabeledContent(L10n.t("aTrust 通道", "aTrust Tunnel"), value: atrust.status.connected ? L10n.t("已连接", "Connected") : L10n.t("未连接", "Disconnected"))
                     if !atrust.status.message.isEmpty {
                         Text(atrust.status.message)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("操作") {
+                Section(L10n.t("操作", "Actions")) {
                     if !atrust.status.connected {
-                        Button("连接 aTrust（内置浏览器）") {
+                        Button(L10n.t("连接 aTrust（内置浏览器）", "Connect aTrust (In-App Browser)")) {
                             showBrowser = true
                         }
                     }
@@ -378,28 +387,28 @@ struct ATrustSettingsSheet: View {
                         }
                     } label: {
                         HStack {
-                            Text(checking ? "正在检测…" : "检测在线状态")
+                            Text(checking ? L10n.t("正在检测…", "Checking…") : L10n.t("检测在线状态", "Check Connection"))
                             Spacer()
                             if checking { ProgressView().controlSize(.small) }
                         }
                     }
                     if atrust.status.connected {
-                        Button("断开 aTrust", role: .destructive) {
+                        Button(L10n.t("断开 aTrust", "Disconnect aTrust"), role: .destructive) {
                             Task { await atrust.logout() }
                         }
                     }
-                    Button("前往登录页连接 / 切换") {
+                    Button(L10n.t("前往登录页连接 / 切换", "Go to Sign-In to Switch")) {
                         dismiss()
                         app.connectionMode = .atrust
                         app.isLoggedIn = false
                     }
                 }
             }
-            .navigationTitle("校外访问（aTrust）")
+            .navigationTitle(L10n.t("校外访问（aTrust）", "Off-Campus aTrust VPN"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(L10n.t("完成", "Done")) { dismiss() }
                 }
             }
             .sheet(isPresented: $showBrowser) {
@@ -424,19 +433,19 @@ struct UpdateSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("发现新版本 \(info.version)").font(.title3.bold())
-                            Text("当前版本 v\(currentVersion)").font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.isEnglish ? "New Version \(info.version)" : "发现新版本 \(info.version)").font(.title3.bold())
+                            Text(L10n.isEnglish ? "Current version v\(currentVersion)" : "当前版本 v\(currentVersion)").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        StatusPill(text: "可更新", color: AppTheme.emerald)
+                        StatusPill(text: L10n.t("可更新", "Update"), color: AppTheme.emerald)
                     }
                     Divider()
-                    Text(info.notes.isEmpty ? "该版本未提供更新说明，可前往 Release 页面查看详情。" : info.notes)
+                    Text(info.notes.isEmpty ? L10n.t("该版本未提供更新说明，可前往 Release 页面查看详情。", "No release notes provided. Visit the Release page for details.") : info.notes)
                         .font(.body)
                         .textSelection(.enabled)
                     if let url = URL(string: info.htmlUrl) {
                         Link(destination: url) {
-                            Label("前往下载 / Release 页面", systemImage: "arrow.down.circle.fill")
+                            Label(L10n.t("前往下载 / Release 页面", "Open Download / Release Page"), systemImage: "arrow.down.circle.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -446,15 +455,53 @@ struct UpdateSheet: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle("版本更新")
+            .navigationTitle(L10n.t("版本更新", "App Update"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("稍后") { dismiss() }
+                    Button(L10n.t("稍后", "Later")) { dismiss() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .adaptiveSheetSizing(.form)
+    }
+}
+
+struct LanguageSettingsView: View {
+    @EnvironmentObject var app: AppState
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(AppLanguage.allCases) { option in
+                    Button {
+                        app.setLanguage(option)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(option.menuLabel)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if app.languagePreference == option {
+                                Image(systemName: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppTheme.brand)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.menuLabel)
+                    .accessibilityAddTraits(app.languagePreference == option ? .isSelected : [])
+                    .accessibilityIdentifier("language-option-\(option.rawValue)")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 32, regularBottom: 28)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(L10n.t("语言", "Language"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

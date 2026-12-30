@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.feature.portal
 
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.ui.components.DetailSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,7 @@ internal fun PortalArticleSheet(
     onDismiss: () -> Unit,
     onOpenExternal: (String) -> Unit
 ) {
-    DetailSurface(inPane, "正文", onDismiss, color = defaultTonalCardColor()) { sheetMetrics, handleTopInset ->
+    DetailSurface(inPane, L("正文", "Article"), onDismiss, color = defaultTonalCardColor()) { sheetMetrics, handleTopInset ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -69,12 +70,12 @@ internal fun PortalArticleSheet(
 
             if (article != null) {
                 MetricPill(
-                    text = article.date.ifBlank { "教务处门户" },
+                    text = article.date.ifBlank { L("教务处门户", "Academic Portal") },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    text = article.title.ifBlank { "文章详情" },
+                    text = article.title.ifBlank { L("文章详情", "Article Details") },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -82,14 +83,14 @@ internal fun PortalArticleSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (article.views.isNotBlank()) {
                         Text(
-                            text = "浏览次数 ${article.views}",
+                            text = L("浏览次数 ${article.views}", "Views: ${article.views}"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                     }
                     Text(
-                        text = "内容来自教务处官网",
+                        text = L("内容来自教务处官网", "From HRBUST Academic Affairs"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -99,7 +100,7 @@ internal fun PortalArticleSheet(
 
             when {
                 loading -> Text(
-                    text = "正在读取正文…",
+                    text = L("正在读取正文…", "Loading article…"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 20.dp)
@@ -119,7 +120,7 @@ internal fun PortalArticleSheet(
                         color = MaterialTheme.colorScheme.error
                     )
                     TextButton(onClick = onRetry) {
-                        Text(text = "重新加载", style = MaterialTheme.typography.labelLarge)
+                        Text(text = L("重新加载", "Reload"), style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -143,7 +144,7 @@ internal fun PortalArticleSheet(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "附件（${article.attachments.size}）",
+                                text = L("附件（${article.attachments.size}）", "Attachments (${article.attachments.size})"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -187,7 +188,7 @@ internal fun PortalArticleSheet(
                     }
                     if (article.blocks.isEmpty() && article.note.isBlank() && article.attachments.isEmpty()) {
                         Text(
-                            text = "该文章正文无法在应用内解析，请打开原文查看。",
+                            text = L("该文章正文无法在应用内解析，请打开原文查看。", "Unable to render this article in-app. Open the original page instead."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -206,14 +207,14 @@ internal fun PortalArticleSheet(
                             .size(15.dp)
                     )
                     Text(
-                        text = if (article.external) "在浏览器打开原文" else "在浏览器打开教务处页面",
+                        text = if (article.external) L("在浏览器打开原文", "Open Original in Browser") else L("在浏览器打开教务处页面", "Open Portal Page in Browser"),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
 
             Text(
-                text = "门户内容为公开信息，具体以教务处官网为准。",
+                text = L("门户内容为公开信息，具体以教务处官网为准。", "Public portal content. Refer to the official website for authoritative details."),
                 style = MaterialTheme.typography.labelSmall.copy(lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

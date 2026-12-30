@@ -116,6 +116,8 @@ data class AppPreferences(
     val firstRunSyncReport: String = "",
     /** 教务接入根地址：空串表示校园网直连，支持校外 aTrust WebProxy 与自定义地址。 */
     val academicBaseUrl: String = "",
+    /** 应用界面语言偏好："system"（跟随系统，默认）/ "zh-CN" / "en"。 */
+    val appLanguage: String = "system",
 ) {
     /** 当前接入模式标识：`"direct"` / `"atrust"` / `"custom"`。 */
     val connectionMode: String
@@ -222,6 +224,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_FIRST_RUN_SYNC_ACCEPTED = booleanPreferencesKey("first_run_sync_accepted")
         private val KEY_FIRST_RUN_GUIDE_STEP = intPreferencesKey("first_run_guide_step")
         private val KEY_ACADEMIC_BASE_URL = stringPreferencesKey("academic_base_url")
+        private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
 
         /**
          * 解析已保存凭证中属于 [username] 的密码。
@@ -311,7 +314,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             firstRunGuideStep = prefs[KEY_FIRST_RUN_GUIDE_STEP],
             firstRunSyncAccepted = prefs[KEY_FIRST_RUN_SYNC_ACCEPTED] ?: false,
             firstRunSyncReport = prefs[KEY_FIRST_RUN_SYNC_REPORT].orEmpty(),
-            academicBaseUrl = prefs[KEY_ACADEMIC_BASE_URL].orEmpty()
+            academicBaseUrl = prefs[KEY_ACADEMIC_BASE_URL].orEmpty(),
+            appLanguage = prefs[KEY_APP_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "system"
         ).also { latest = it }
     }
 
@@ -806,6 +810,14 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
                 prefs[KEY_ACADEMIC_BASE_URL] =
                     com.glassous.betterhrbust.core.network.AcademicHttpClient.normalizeBaseUrl(trimmed)
             }
+        }
+    }
+
+    /** 保存应用语言偏好："system"（跟随系统）/ "zh-CN" / "en"。 */
+    suspend fun setAppLanguage(code: String) {
+        val normalized = code.trim().ifBlank { "system" }
+        store.edit { prefs ->
+            prefs[KEY_APP_LANGUAGE] = normalized
         }
     }
 

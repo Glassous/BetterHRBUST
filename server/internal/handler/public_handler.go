@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/response"
 	"github.com/Glassous/BetterHRBUST/server/internal/service"
 )
@@ -33,7 +34,7 @@ func NewPublicHandler(feedback *service.FeedbackService, healthCheck func(ctx co
 func (h *PublicHandler) SubmitFeedback(c *gin.Context) {
 	var input service.FeedbackSubmitInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "提交内容格式不正确")
+		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, i18n.T(i18n.FromContext(c), "public.invalid_feedback_format"))
 		return
 	}
 
@@ -55,7 +56,7 @@ func (h *PublicHandler) Health(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 		defer cancel()
 		if err := h.healthCheck(ctx); err != nil {
-			c.JSON(http.StatusServiceUnavailable, response.Body{Code: response.CodeInternal, Message: "依赖服务不可用"})
+			c.JSON(http.StatusServiceUnavailable, response.Body{Code: response.CodeInternal, Message: i18n.T(i18n.FromContext(c), "public.dependency_unavailable")})
 			return
 		}
 	}
@@ -64,17 +65,18 @@ func (h *PublicHandler) Health(c *gin.Context) {
 
 // writeFeedbackError 将业务错误映射为统一响应。
 func writeFeedbackError(c *gin.Context, err error) {
+	locale := i18n.FromContext(c)
 	switch {
 	case errors.Is(err, service.ErrContentTooShort):
-		response.Fail(c, http.StatusBadRequest, response.CodeContentTooShort, "反馈内容太短，请至少填写 5 个字")
+		response.Fail(c, http.StatusBadRequest, response.CodeContentTooShort, i18n.T(locale, "public.feedback_too_short"))
 	case errors.Is(err, service.ErrContentTooLong):
-		response.Fail(c, http.StatusBadRequest, response.CodeContentTooLong, "反馈内容过长，请控制在 2000 字以内")
+		response.Fail(c, http.StatusBadRequest, response.CodeContentTooLong, i18n.T(locale, "public.feedback_too_long"))
 	case errors.Is(err, service.ErrContactTooLong):
-		response.Fail(c, http.StatusBadRequest, response.CodeFieldTooLong, "联系方式过长，请控制在 128 字以内")
+		response.Fail(c, http.StatusBadRequest, response.CodeFieldTooLong, i18n.T(locale, "public.contact_too_long"))
 	case errors.Is(err, service.ErrSignatureTooLong):
-		response.Fail(c, http.StatusBadRequest, response.CodeFieldTooLong, "姓名过长，请控制在 64 字以内")
+		response.Fail(c, http.StatusBadRequest, response.CodeFieldTooLong, i18n.T(locale, "public.signature_too_long"))
 	default:
 		log.Printf("[feedback] 写入失败: %v", err)
-		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "提交失败，请稍后重试")
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(locale, "public.submit_failed"))
 	}
 }

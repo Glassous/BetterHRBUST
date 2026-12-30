@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -38,6 +41,7 @@ fun ElectiveScreen(
     onBack: () -> Unit,
     onOpenWeb: (url: String, title: String) -> Unit = { _, _ -> }
 ) {
+    val english = isEnglish()
     val repo = remember { ElectiveRepository(BetterHrbustApp.instance.httpClient) }
     val scope = rememberCoroutineScope()
     val cardColor = defaultTonalCardColor()
@@ -136,22 +140,22 @@ fun ElectiveScreen(
         LiquidGlassAlertDialog(
             onDismissRequest = { if (!submitting) showSubmitDialog = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            title = { Text("确认提交选课") },
+            title = { Text(L("确认提交选课", "Confirm Course Registration")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    staged.forEach { Text("· ${it.courseName}（${it.credit} 学分）", style = MaterialTheme.typography.bodySmall) }
+                    staged.forEach { Text(L("· ${it.courseName}（${it.credit} 学分）", "· ${it.courseName} (${it.credit} cr)"), style = MaterialTheme.typography.bodySmall) }
                     if (meta?.captchaRequired == true) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (captchaBitmap != null) {
                                 Image(
                                     bitmap = captchaBitmap!!,
-                                    contentDescription = "选课验证码",
+                                    contentDescription = L("选课验证码", "Captcha"),
                                     modifier = Modifier.height(42.dp).widthIn(min = 100.dp).clickable { reloadCaptcha() }
                                 )
                             } else {
-                                Text("加载验证码中...", style = MaterialTheme.typography.bodySmall)
+                                Text(L("加载验证码中...", "Loading captcha..."), style = MaterialTheme.typography.bodySmall)
                             }
-                            TextButton(onClick = { reloadCaptcha() }) { Text("换一张") }
+                            TextButton(onClick = { reloadCaptcha() }) { Text(L("换一张", "Refresh")) }
                         }
                         OutlinedTextField(
                             value = captchaInput,
@@ -159,7 +163,7 @@ fun ElectiveScreen(
                                 captchaInput = it
                                 if (dialogError.isNotEmpty()) dialogError = ""
                             },
-                            label = { Text("请输入图中验证码") },
+                            label = { Text(L("请输入图中验证码", "Enter captcha")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -174,7 +178,7 @@ fun ElectiveScreen(
                     enabled = !submitting,
                     onClick = {
                         if (meta?.captchaRequired == true && captchaInput.trim().isEmpty()) {
-                            dialogError = "请先输入验证码"
+                            dialogError = if (english) "Please enter the captcha" else "请先输入验证码"
                             return@Button
                         }
                         scope.launch {
@@ -183,7 +187,7 @@ fun ElectiveScreen(
                             runCatching {
                                 repo.submitAdd(staged.map { it.epid }, captchaInput, meta?.captchaRequired == true)
                             }.onSuccess { res ->
-                                val summary = res.message.ifBlank { if (res.status == 0) "提交成功" else "提交失败" }
+                                val summary = res.message.ifBlank { if (res.status == 0) (if (english) "Submitted" else "提交成功") else (if (english) "Failed" else "提交失败") }
                                 if (res.captchaInvalid) {
                                     dialogError = summary
                                     captchaInput = ""
@@ -199,15 +203,15 @@ fun ElectiveScreen(
                                     }
                                 }
                             }.onFailure {
-                                dialogError = it.message ?: "提交失败，请重试"
+                                dialogError = it.message ?: if (english) "Submission failed. Retry." else "提交失败，请重试"
                             }
                             submitting = false
                         }
                     }
-                ) { Text(if (submitting) "提交中..." else "单次提交") }
+                ) { Text(if (submitting) L("提交中...", "Submitting...") else L("单次提交", "Submit")) }
             },
             dismissButton = {
-                TextButton(enabled = !submitting, onClick = { showSubmitDialog = false }) { Text("取消") }
+                TextButton(enabled = !submitting, onClick = { showSubmitDialog = false }) { Text(L("取消", "Cancel")) }
             }
         )
     }
@@ -216,24 +220,24 @@ fun ElectiveScreen(
         LiquidGlassAlertDialog(
             onDismissRequest = { pendingDrop = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            title = { Text("确认退课") },
-            text = { Text("确定退选「${item.courseName}」吗？该操作将修改教务选课记录。") },
+            title = { Text(L("确认退课", "Confirm Drop")) },
+            text = { Text(L("确定退选「${item.courseName}」吗？该操作将修改教务选课记录。", "Drop \"${item.courseName}\"? This modifies your official registration.")) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDrop = null
                     scope.launch {
                         runCatching { repo.submitDrop(item.epid, item.scoreId) }
                             .onSuccess {
-                                banner = it.message.ifBlank { if (it.status == 0) "退课成功" else "退课失败" }
+                                banner = it.message.ifBlank { if (it.status == 0) (if (english) "Dropped" else "退课成功") else (if (english) "Drop failed" else "退课失败") }
                                 if (it.status == 0) loadAll()
                             }
                             .onFailure {
-                                error = it.message ?: "退课失败，请重试"
+                                error = it.message ?: if (english) "Drop failed. Retry." else "退课失败，请重试"
                             }
                     }
-                }) { Text("确认退课", color = MaterialTheme.colorScheme.error) }
+                }) { Text(L("确认退课", "Drop"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDrop = null }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { pendingDrop = null }) { Text(L("取消", "Cancel")) } }
         )
     }
 
@@ -242,21 +246,21 @@ fun ElectiveScreen(
             ?: "${BetterHrbustApp.instance.httpClient.currentBaseUrl()}manager/electcourse/elective.do"
         scope.launch {
             runCatching { repo.ensureModuleSession() }
-            onOpenWeb(targetUrl, "教务选课原站")
+            onOpenWeb(targetUrl, if (english) "Course Registration" else "教务选课原站")
         }
     }
 
     PageBackdropBox(
         topBar = {
             FixedPageTopBar(
-                title = "选课中心",
+                title = L("选课中心", "Course Registration"),
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { openNativeElective() }) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "原站打开")
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = L("原站打开", "Open Portal"))
                     }
                     IconButton(enabled = !loading, onClick = { loadAll() }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
+                        Icon(Icons.Outlined.Refresh, contentDescription = L("刷新", "Refresh"))
                     }
                 }
             )
@@ -275,29 +279,29 @@ fun ElectiveScreen(
                     TonalSurfaceCard(shape = AppShapes.Card, containerColor = cardColor, contentPadding = PaddingValues(16.dp)) {
                         when (meta?.state) {
                             ElectiveState.TIMEOUT -> {
-                                Text("选课通道暂不可用（超时或并发上限）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                                Text(L("选课通道暂不可用（超时或并发上限）", "Registration unavailable (timeout or full)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                                 Spacer(Modifier.height(4.dp))
-                                Text(meta.message.ifBlank { "选课超时或者达到最大在线人数！" }, style = MaterialTheme.typography.bodyMedium)
+                                Text(meta.message.ifBlank { L("选课超时或者达到最大在线人数！", "Request timed out or server is at capacity.") }, style = MaterialTheme.typography.bodyMedium)
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilledTonalButton(enabled = !loading, onClick = { loadAll(viaModule = true) }) {
-                                        Text("重试")
+                                        Text(L("重试", "Retry"))
                                     }
                                     OutlinedButton(onClick = { openNativeElective() }) {
-                                        Text("打开原站")
+                                        Text(L("打开原站", "Open Portal"))
                                     }
                                 }
                             }
                             ElectiveState.CLOSED -> {
-                                Text("当前选课未开放", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(L("当前选课未开放", "Registration closed"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(meta.message.ifBlank { "现在不能选课！" }, style = MaterialTheme.typography.bodyMedium)
+                                Text(meta.message.ifBlank { L("现在不能选课！", "Course registration is not open right now.") }, style = MaterialTheme.typography.bodyMedium)
                                 Spacer(Modifier.height(4.dp))
-                                Text("你仍可在「全校开课」浏览开课目录。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(L("你仍可在「全校开课」浏览开课目录。", "You can still browse the catalog tab."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             ElectiveState.OPEN -> {
                                 Text(
-                                    text = if (meta.canAdd) "选课开放中" else "选课开放中（当前不可加选）",
+                                    text = if (meta.canAdd) L("选课开放中", "Registration open") else L("选课开放中（当前不可加选）", "Open (adding disabled)"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -310,9 +314,9 @@ fun ElectiveScreen(
                                 }
                             }
                             ElectiveState.SESSION_EXPIRED -> {
-                                Text("教务会话已失效：${meta.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                                Text(L("教务会话已失效：${meta.message}", "Session expired: ${meta.message}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                             }
-                            null -> Text(if (loading) "正在检测选课窗口..." else "点击右上角刷新选课状态")
+                            null -> Text(if (loading) L("正在检测选课窗口...", "Checking registration window...") else L("点击右上角刷新选课状态", "Tap refresh to check status"))
                         }
                         if (banner.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
@@ -327,7 +331,7 @@ fun ElectiveScreen(
 
                 item {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val labels = listOf("待选", "已选", "课组", "全校")
+                        val labels = if (english) listOf("Available", "Enrolled", "Groups", "Catalog") else listOf("待选", "已选", "课组", "全校")
                         labels.forEachIndexed { idx, label ->
                             SegmentedButton(
                                 selected = selectedTab == idx,
@@ -351,7 +355,7 @@ fun ElectiveScreen(
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                label = { Text("搜索课程名/教师/课程号") },
+                                label = { Text(L("搜索课程名/教师/课程号", "Search course / teacher / code")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -366,15 +370,15 @@ fun ElectiveScreen(
                                     FilterChip(
                                         selected = groupFilter == g,
                                         onClick = { groupFilter = g },
-                                        label = { Text(if (g == "全部") "全部" else g) }
+                                        label = { Text(if (g == "全部") L("全部", "All") else g) }
                                     )
                                 }
                             }
                         }
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                FilterChip(selected = openOnly, onClick = { openOnly = !openOnly }, label = { Text("仅看有余量") })
-                                Text("${filtered.size} / ${candidates.size} 门", style = MaterialTheme.typography.labelMedium)
+                                FilterChip(selected = openOnly, onClick = { openOnly = !openOnly }, label = { Text(L("仅看有余量", "Open seats only")) })
+                                Text("${filtered.size} / ${candidates.size}", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                         items(filtered, key = { it.epid }) { course ->
@@ -385,7 +389,7 @@ fun ElectiveScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(course.courseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "${course.pcourseId} · ${course.credit}学分 · ${course.teachers.joinToString("、").ifBlank { course.teacherNames.ifBlank { "教师待定" } }}",
+                                            "${course.pcourseId} · ${course.credit}" + L("学分", " cr") + " · ${course.teachers.joinToString(", ").ifBlank { course.teacherNames.ifBlank { L("教师待定", "TBA") } }}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -401,7 +405,7 @@ fun ElectiveScreen(
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = if (cap != null) "余 ${cap.remainCapability}/${cap.courseCapability}" else "未排课/未开",
+                                            text = if (cap != null) L("余 ${cap.remainCapability}/${cap.courseCapability}", "${cap.remainCapability}/${cap.courseCapability} left") else L("未排课/未开", "Closed"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if ((cap?.remainCapability ?: 0) > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -415,12 +419,12 @@ fun ElectiveScreen(
                                                 } else {
                                                     val maxN = meta?.batchMaxNum ?: 1
                                                     if (staged.size >= maxN) {
-                                                        error = "超过单次批量上限（最多 $maxN 门）"
+                                                        error = if (english) "Batch limit reached (max $maxN)" else "超过单次批量上限（最多 $maxN 门）"
                                                         staged
                                                     } else staged + course
                                                 }
                                             }
-                                        ) { Text(if (isStaged) "已暂存" else "暂存") }
+                                        ) { Text(if (isStaged) L("已暂存", "Staged") else L("暂存", "Stage")) }
                                     }
                                 }
                             }
@@ -430,18 +434,18 @@ fun ElectiveScreen(
                     1 -> {
                         val list = overview?.finished.orEmpty()
                         if (list.isEmpty()) {
-                            item { Text("暂无已选课程记录", style = MaterialTheme.typography.bodyMedium) }
+                            item { Text(L("暂无已选课程记录", "No enrolled courses"), style = MaterialTheme.typography.bodyMedium) }
                         } else {
                             items(list, key = { it.epid }) { item ->
                                 TonalSurfaceCard(shape = AppShapes.InnerCard, containerColor = cardColor, contentPadding = PaddingValues(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(item.courseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text("${item.pcourseId} · ${item.courseProp} · ${item.credit}学分", style = MaterialTheme.typography.bodySmall)
+                                            Text("${item.pcourseId} · ${AppLocale.localizedCourseProperty(item.courseProp, english)} · ${item.credit}" + L("学分", " cr"), style = MaterialTheme.typography.bodySmall)
                                         }
                                         if (item.canDrop) {
                                             TextButton(onClick = { pendingDrop = item }) {
-                                                Text("退课", color = MaterialTheme.colorScheme.error)
+                                                Text(L("退课", "Drop"), color = MaterialTheme.colorScheme.error)
                                             }
                                         } else {
                                             Text(item.dropLockReason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -455,13 +459,13 @@ fun ElectiveScreen(
                     2 -> {
                         val stats = overview?.courseStats.orEmpty()
                         if (stats.isEmpty()) {
-                            item { Text("暂无课组统计数据", style = MaterialTheme.typography.bodyMedium) }
+                            item { Text(L("暂无课组统计数据", "No group stats available"), style = MaterialTheme.typography.bodyMedium) }
                         } else {
                             items(stats, key = { it.groupId }) { s ->
                                 TonalSurfaceCard(shape = AppShapes.InnerCard, containerColor = cardColor, contentPadding = PaddingValues(14.dp)) {
                                     Text(s.groupName, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "已过 ${s.passedCredit} 学分 / ${s.passedAmount} 门 · 要求 ${s.reqCredit} 学分 / ${s.reqAmount} 门",
+                                        L("已过 ${s.passedCredit} 学分 / ${s.passedAmount} 门 · 要求 ${s.reqCredit} 学分 / ${s.reqAmount} 门", "Passed ${s.passedCredit} cr / ${s.passedAmount} · Req ${s.reqCredit} cr / ${s.reqAmount}"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -476,7 +480,7 @@ fun ElectiveScreen(
                                 OutlinedTextField(
                                     value = catalogQuery,
                                     onValueChange = { catalogQuery = it },
-                                    label = { Text("课程号或课程名") },
+                                    label = { Text(L("课程号或课程名", "Course code or name")) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -484,16 +488,16 @@ fun ElectiveScreen(
                                     scope.launch {
                                         runCatching { repo.searchCatalog(depId = "1", keyword = catalogQuery) }
                                             .onSuccess { catalog = it }
-                                            .onFailure { error = it.message ?: "检索失败" }
+                                            .onFailure { error = it.message ?: if (english) "Search failed" else "检索失败" }
                                     }
-                                }) { Text("查") }
+                                }) { Text(L("查", "Go")) }
                             }
                         }
                         items(catalog?.items.orEmpty()) { it ->
                             TonalSurfaceCard(shape = AppShapes.InnerCard, containerColor = cardColor, contentPadding = PaddingValues(12.dp)) {
-                                Text("${it.courseName}（${it.courseCode}·序${it.seq}）", style = MaterialTheme.typography.titleSmall)
+                                Text("${it.courseName} (${it.courseCode}·#${it.seq})", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "${it.department} · ${it.campus} · ${it.property} · ${it.credit}学分 · ${it.amount}/${it.capacity}",
+                                    "${it.department} · ${it.campus} · ${AppLocale.localizedCourseProperty(it.property, english)} · ${it.credit}" + L("学分", " cr") + " · ${it.amount}/${it.capacity}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -518,7 +522,7 @@ fun ElectiveScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            "已暂存 ${staged.size}/${meta?.batchMaxNum ?: 1} 门",
+                            L("已暂存 ${staged.size}/${meta?.batchMaxNum ?: 1} 门", "Staged ${staged.size}/${meta?.batchMaxNum ?: 1}"),
                             color = MaterialTheme.colorScheme.inverseOnSurface,
                             style = MaterialTheme.typography.labelLarge
                         )
@@ -527,7 +531,7 @@ fun ElectiveScreen(
                             dialogError = ""
                             showSubmitDialog = true
                             if (meta?.captchaRequired == true) reloadCaptcha()
-                        }) { Text("核对提交") }
+                        }) { Text(L("核对提交", "Review & Submit")) }
                     }
                 }
             }

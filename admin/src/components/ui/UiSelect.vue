@@ -15,7 +15,7 @@
       @click="togglePanel"
     >
       <span class="truncate" :class="selectedLabel ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-500'">
-        {{ selectedLabel || placeholder }}
+        {{ selectedLabel || placeholder || t('common.selectPlaceholder') }}
       </span>
       <Icon
         name="chevron-down"
@@ -65,7 +65,7 @@
         </button>
 
         <div v-if="items.length === 0" class="px-2.5 py-2 text-xs text-zinc-400 dark:text-zinc-500">
-          暂无可选项
+          {{ t('common.noOptions') }}
         </div>
       </div>
     </Transition>
@@ -75,6 +75,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   modelValue: {
@@ -88,7 +91,7 @@ const props = defineProps({
   },
   placeholder: {
     type: String,
-    default: '请选择'
+    default: ''
   },
   ariaLabel: {
     type: String,

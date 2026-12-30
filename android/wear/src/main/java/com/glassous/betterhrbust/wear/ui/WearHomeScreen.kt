@@ -58,6 +58,11 @@ fun WearHomeScreen(
     val listState = rememberScalingLazyListState()
     val displaySnapshot = WatchScheduleEvaluator.snapshotForDisplay(snapshot, nowEpochMs)
     val nextStatus = WatchScheduleEvaluator.evaluateNextClass(displaySnapshot, nowEpochMs)
+    val english = when (snapshot?.locale) {
+        "en" -> true
+        "zh-CN" -> false
+        else -> java.util.Locale.getDefault().language.equals("en", ignoreCase = true)
+    }
 
     AppScaffold(
         timeText = { TimeText() }
@@ -77,18 +82,19 @@ fun WearHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "header") {
-                    HeaderStatusRow(snapshot = displaySnapshot)
+                    HeaderStatusRow(snapshot = displaySnapshot, english = english)
                 }
 
                 item(key = "next_card") {
-                    NextClassHeroCard(status = nextStatus)
+                    NextClassHeroCard(status = nextStatus, english = english)
                 }
 
                 if (displaySnapshot != null && displaySnapshot.today.isNotEmpty()) {
                     item(key = "today_header") {
                         ListHeader {
+                            val count = displaySnapshot.today.count { !it.cancelled }
                             Text(
-                                text = "今日课程（${displaySnapshot.today.count { !it.cancelled }}）",
+                                text = if (english) "Today ($count)" else "今日课程（$count）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -100,7 +106,8 @@ fun WearHomeScreen(
                         CourseRowCard(
                             course = course,
                             ongoing = WatchScheduleEvaluator.isCourseOngoing(course, nowEpochMs),
-                            ended = WatchScheduleEvaluator.isCourseEnded(course, nowEpochMs)
+                            ended = WatchScheduleEvaluator.isCourseEnded(course, nowEpochMs),
+                            english = english
                         )
                     }
                 }
@@ -108,8 +115,9 @@ fun WearHomeScreen(
                 if (displaySnapshot != null && displaySnapshot.tomorrow.isNotEmpty()) {
                     item(key = "tomorrow_header") {
                         ListHeader {
+                            val count = displaySnapshot.tomorrow.count { !it.cancelled }
                             Text(
-                                text = "明日预告（${displaySnapshot.tomorrow.count { !it.cancelled }}）",
+                                text = if (english) "Tomorrow ($count)" else "明日预告（$count）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -121,7 +129,8 @@ fun WearHomeScreen(
                         CourseRowCard(
                             course = course,
                             ongoing = false,
-                            ended = false
+                            ended = false,
+                            english = english
                         )
                     }
                 }
@@ -130,7 +139,7 @@ fun WearHomeScreen(
                     item(key = "exams_header") {
                         ListHeader {
                             Text(
-                                text = "近期考试（${displaySnapshot.upcomingExams.size}）",
+                                text = if (english) "Exams (${displaySnapshot.upcomingExams.size})" else "近期考试（${displaySnapshot.upcomingExams.size}）",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -144,7 +153,7 @@ fun WearHomeScreen(
                         items = displaySnapshot.upcomingExams.take(5),
                         key = { "exam_${it.courseName}_${it.timeText}" }
                     ) { exam ->
-                        ExamRowCard(exam = exam)
+                        ExamRowCard(exam = exam, english = english)
                     }
                 }
 
@@ -176,7 +185,11 @@ fun WearHomeScreen(
                             modifier = Modifier.fillMaxWidth(0.88f)
                         ) {
                             Text(
-                                text = if (isSyncing) "正在请求同步..." else "从手机刷新",
+                                text = if (english) {
+                                    if (isSyncing) "Syncing..." else "Refresh from Phone"
+                                } else {
+                                    if (isSyncing) "正在请求同步..." else "从手机刷新"
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
@@ -201,12 +214,14 @@ fun WearHomeScreen(
 }
 
 @Composable
-private fun HeaderStatusRow(snapshot: WatchSnapshot?) {
-    val weekLabel = snapshot?.teachingWeek?.let { "第${it}周" } ?: "BetterHRBUST"
+private fun HeaderStatusRow(snapshot: WatchSnapshot?, english: Boolean) {
+    val weekLabel = snapshot?.teachingWeek?.let {
+        if (english) "Week $it" else "第${it}周"
+    } ?: "BetterHRBUST"
     val syncLabel = snapshot?.updatedAtEpochMs?.takeIf { it > 0L }?.let { ms ->
         val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime()
-        "同步 ${SyncTimeFormatter.format(t)}"
-    } ?: "未同步"
+        if (english) "Synced ${SyncTimeFormatter.format(t)}" else "同步 ${SyncTimeFormatter.format(t)}"
+    } ?: if (english) "Not synced" else "未同步"
 
     Row(
         modifier = Modifier
@@ -232,7 +247,7 @@ private fun HeaderStatusRow(snapshot: WatchSnapshot?) {
 }
 
 @Composable
-private fun NextClassHeroCard(status: NextClassStatus) {
+private fun NextClassHeroCard(status: NextClassStatus, english: Boolean) {
     val containerColor = when (status) {
         is NextClassStatus.Ongoing -> MaterialTheme.colorScheme.primaryContainer
         is NextClassStatus.Upcoming -> MaterialTheme.colorScheme.surfaceContainer
@@ -248,7 +263,11 @@ private fun NextClassHeroCard(status: NextClassStatus) {
             is NextClassStatus.Ongoing -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatusBadge(
-                        text = "上课中 · 剩${WatchScheduleEvaluator.formatMinutesCompact(status.remainingMinutes)}",
+                        text = if (english) {
+                            "In progress · ${WatchScheduleEvaluator.formatMinutesCompact(status.remainingMinutes)} left"
+                        } else {
+                            "上课中 · 剩${WatchScheduleEvaluator.formatMinutesCompact(status.remainingMinutes)}"
+                        },
                         background = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                         content = MaterialTheme.colorScheme.primary
                     )
@@ -280,7 +299,11 @@ private fun NextClassHeroCard(status: NextClassStatus) {
             is NextClassStatus.Upcoming -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatusBadge(
-                        text = "下一节 · ${WatchScheduleEvaluator.formatMinutesCompact(status.minutesUntilStart)}后",
+                        text = if (english) {
+                            "Next · in ${WatchScheduleEvaluator.formatMinutesCompact(status.minutesUntilStart)}"
+                        } else {
+                            "下一节 · ${WatchScheduleEvaluator.formatMinutesCompact(status.minutesUntilStart)}后"
+                        },
                         background = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                         content = MaterialTheme.colorScheme.secondary
                     )
@@ -305,7 +328,7 @@ private fun NextClassHeroCard(status: NextClassStatus) {
             is NextClassStatus.FinishedToday -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "今日课程已结束",
+                        text = if (english) "Done for today" else "今日课程已结束",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -313,11 +336,12 @@ private fun NextClassHeroCard(status: NextClassStatus) {
                     val tmr = status.tomorrowFirst
                     Text(
                         text = if (tmr != null) {
-                            "明天首节：${WatchScheduleEvaluator.startTimeText(tmr)} ${tmr.name}"
+                            if (english) "Tomorrow: ${WatchScheduleEvaluator.startTimeText(tmr)} ${tmr.name}"
+                            else "明天首节：${WatchScheduleEvaluator.startTimeText(tmr)} ${tmr.name}"
                         } else if (status.tomorrowUnknown) {
-                            "明天课表待同步"
+                            if (english) "Tomorrow's schedule pending sync" else "明天课表待同步"
                         } else {
-                            "明天暂时无课"
+                            if (english) "No classes tomorrow" else "明天暂时无课"
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -368,7 +392,8 @@ private fun NextClassHeroCard(status: NextClassStatus) {
 private fun CourseRowCard(
     course: WatchCourse,
     ongoing: Boolean,
-    ended: Boolean
+    ended: Boolean,
+    english: Boolean
 ) {
     val alpha = when {
         course.cancelled -> 0.5f
@@ -400,10 +425,10 @@ private fun CourseRowCard(
                     color = if (ongoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val badge = when {
-                    course.cancelled -> "停课"
-                    ongoing -> "上课中"
+                    course.cancelled -> if (english) "Cancelled" else "停课"
+                    ongoing -> if (english) "Now" else "上课中"
                     course.tag.isNotBlank() -> course.tag
-                    ended -> "已结束"
+                    ended -> if (english) "Ended" else "已结束"
                     else -> ""
                 }
                 if (badge.isNotBlank()) {
@@ -435,7 +460,7 @@ private fun CourseRowCard(
 }
 
 @Composable
-private fun ExamRowCard(exam: WatchExam) {
+private fun ExamRowCard(exam: WatchExam, english: Boolean) {
     Card(
         onClick = {},
         modifier = Modifier.fillMaxWidth(),
@@ -458,9 +483,9 @@ private fun ExamRowCard(exam: WatchExam) {
                 )
                 exam.countdownDays?.let { days ->
                     val label = when {
-                        days < 0 -> "已结束"
-                        days == 0 -> "今天"
-                        else -> "${days}天后"
+                        days < 0 -> if (english) "Ended" else "已结束"
+                        days == 0 -> if (english) "Today" else "今天"
+                        else -> if (english) "${days}d" else "${days}天后"
                     }
                     Text(
                         text = label,

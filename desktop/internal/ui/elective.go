@@ -20,14 +20,14 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 	es := &s.Elective
 
 	pageContainer(c, &s.ElectiveScroll, func() {
-		theme.SectionHeader(c, "选课中心", "支持开窗实时选课预检、冲突检测与闭窗态（「现在不能选课！」）友好降级")
+		theme.SectionHeader(c, s.T("desktop.elective.title"), s.T("desktop.elective.subtitle"))
 		if campusLoginRequired(c, s, "elective-login") {
 			return
 		}
 
 		// 顶栏状态与动作
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-			if md3e.Button(c.Key("elective-refresh"), "刷新状态", md3e.ButtonOptions{
+			if md3e.Button(c.Key("elective-refresh"), s.T("desktop.elective.refresh"), md3e.ButtonOptions{
 				Variant:     md3e.ButtonFilled,
 				LeadingIcon: symbols.Refresh.Draw,
 				Disabled:    es.Loading,
@@ -35,7 +35,7 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 				s.FetchElectiveAll()
 			}
 			if es.Overview != nil && es.Overview.Meta.State == campus.ElectiveStateOpen {
-				if md3e.Button(c.Key("elective-refresh-cap"), "刷新余量", md3e.ButtonOptions{
+				if md3e.Button(c.Key("elective-refresh-cap"), s.T("desktop.elective.refreshCap"), md3e.ButtonOptions{
 					Variant:  md3e.ButtonTonal,
 					Disabled: es.RefreshingCap,
 				}).Clicked() {
@@ -43,7 +43,7 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 				}
 			}
 			if len(es.Staged) > 0 {
-				if md3e.Button(c.Key("elective-open-submit"), fmt.Sprintf("核对并提交 (%d)", len(es.Staged)), md3e.ButtonOptions{
+				if md3e.Button(c.Key("elective-open-submit"), s.T("desktop.elective.reviewSubmit", "n", fmt.Sprintf("%d", len(es.Staged))), md3e.ButtonOptions{
 					Variant: md3e.ButtonFilled,
 				}).Clicked() {
 					es.CaptchaInput = ""
@@ -56,13 +56,13 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 		})
 
 		if es.Loading {
-			md3e.LinearWavyProgress(c.Key("elective-busy"), -1, md3e.ProgressOptions{Label: "正在加载选课数据…"})
+			md3e.LinearWavyProgress(c.Key("elective-busy"), -1, md3e.ProgressOptions{Label: s.T("desktop.elective.loading")})
 		}
 		if es.Banner != "" {
-			theme.FeedbackBanner(c, "elective-banner", theme.StatusSuccess, "提示", es.Banner)
+			theme.FeedbackBanner(c, "elective-banner", theme.StatusSuccess, s.T("desktop.common.notice"), es.Banner)
 		}
 		if es.Error != "" {
-			theme.FeedbackBanner(c, "elective-err", theme.StatusDanger, "提示", es.Error)
+			theme.FeedbackBanner(c, "elective-err", theme.StatusDanger, s.T("desktop.common.notice"), es.Error)
 		}
 
 		if es.Overview != nil {
@@ -70,26 +70,26 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 			if meta.State == campus.ElectiveStateTimeout {
 				msg := meta.Message
 				if msg == "" {
-					msg = "选课超时或者达到最大在线人数！"
+					msg = s.T("desktop.elective.timeoutMsg")
 				}
-				theme.FeedbackBanner(c, "elective-timeout", theme.StatusDanger, "选课通道暂不可用（超时或并发上限）", msg+"（可点击「刷新状态」重新走模块入口初始化）")
+				theme.FeedbackBanner(c, "elective-timeout", theme.StatusDanger, s.T("desktop.elective.timeoutTitle"), msg+s.T("desktop.elective.timeoutHint"))
 			} else if meta.State == campus.ElectiveStateClosed {
 				msg := meta.Message
 				if msg == "" {
-					msg = "现在不能选课！"
+					msg = s.T("desktop.elective.closedMsg")
 				}
-				theme.FeedbackBanner(c, "elective-closed", theme.StatusWarning, "当前选课未开放", msg+"（可切换至「全校开课」浏览目录）")
+				theme.FeedbackBanner(c, "elective-closed", theme.StatusWarning, s.T("desktop.elective.closedTitle"), msg+s.T("desktop.elective.closedHint"))
 			} else if meta.State == campus.ElectiveStateOpen {
-				subtitle := "选课开放中"
+				subtitle := s.T("desktop.elective.openTitle")
 				if es.Overview.Messages.StartTime != "" {
-					subtitle = fmt.Sprintf("时间窗：%s ~ %s · %s", es.Overview.Messages.StartTime, es.Overview.Messages.EndTime, es.Overview.Messages.RuleMemo)
+					subtitle = s.T("desktop.elective.windowFmt", "start", es.Overview.Messages.StartTime, "end", es.Overview.Messages.EndTime, "memo", es.Overview.Messages.RuleMemo)
 				}
-				theme.FeedbackBanner(c, "elective-open", theme.StatusSuccess, "选课开放中", subtitle)
+				theme.FeedbackBanner(c, "elective-open", theme.StatusSuccess, s.T("desktop.elective.openTitle"), subtitle)
 			}
 		}
 
 		// Tab 切换
-		tabLabels := []string{"待选课程", "已选课程", "课组与规则", "全校开课"}
+		tabLabels := []string{s.T("desktop.elective.tabAvail"), s.T("desktop.elective.tabSelected"), s.T("desktop.elective.tabStats"), s.T("desktop.elective.tabCatalog")}
 		ui.Row(c).Gap(8).Wrap().Children(func() {
 			for idx, label := range tabLabels {
 				variant := md3e.ButtonOutlined
@@ -123,13 +123,13 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 	// 提交确认弹窗
 	if es.SubmitOpen {
 		theme.AlertDialog(c.Key("elective-submit-dialog"), &es.SubmitOpen, md3e.AlertDialogOptions{
-			Headline:       "确认提交选课",
+			Headline:       s.T("desktop.elective.submitTitle"),
 			DismissOnScrim: !es.Submitting,
 			Width:          440,
 			Content: func() ui.Element {
 				return ui.Column(c).FillWidth().Gap(10).Children(func() {
 					for _, st := range es.Staged {
-						md3e.BodyText(c, fmt.Sprintf("· %s（%.1f 学分）", st.CourseName, st.Credit), md3e.TextOptions{})
+						md3e.BodyText(c, s.T("desktop.elective.stagedLine", "name", st.CourseName, "credit", fmt.Sprintf("%.1f", st.Credit)), md3e.TextOptions{})
 					}
 					if es.Overview != nil && es.Overview.Meta.CaptchaRequired {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -138,23 +138,23 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 									Width: 120, Height: 36, Fit: ui.Contain,
 								})
 							}
-							if md3e.Button(c.Key("elective-cap-refresh"), "换一张", md3e.ButtonOptions{
+							if md3e.Button(c.Key("elective-cap-refresh"), s.T("desktop.elective.changeCap"), md3e.ButtonOptions{
 								Variant: md3e.ButtonText, Size: tokens.SizeXS,
 							}).Clicked() {
 								s.RefreshElectiveCaptcha()
 							}
 						})
 						md3e.TextField(c.Key("elective-cap-input"), &es.CaptchaInput, md3e.TextFieldOptions{
-							Label: "验证码", Variant: md3e.TextFieldOutlined,
+							Label: s.T("desktop.elective.captchaLabel"), Variant: md3e.TextFieldOutlined,
 						}).FillWidth()
 					}
 					ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-						if md3e.Button(c.Key("elective-cap-cancel"), "取消", md3e.ButtonOptions{
+						if md3e.Button(c.Key("elective-cap-cancel"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 							Variant: md3e.ButtonText, Disabled: es.Submitting,
 						}).Clicked() {
 							es.SubmitOpen = false
 						}
-						if md3e.Button(c.Key("elective-cap-confirm"), "单次提交", md3e.ButtonOptions{
+						if md3e.Button(c.Key("elective-cap-confirm"), s.T("desktop.elective.submitOnce"), md3e.ButtonOptions{
 							Variant: md3e.ButtonFilled, Disabled: es.Submitting,
 						}).Clicked() {
 							s.SubmitElectiveStaged()
@@ -170,18 +170,18 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 		open := true
 		target := *es.DropTarget
 		theme.AlertDialog(c.Key("elective-drop-dialog"), &open, md3e.AlertDialogOptions{
-			Headline:       "确认退课",
-			SupportingText: fmt.Sprintf("确定退选「%s」吗？该操作将修改教务选课记录。", target.CourseName),
+			Headline:       s.T("desktop.elective.dropTitle"),
+			SupportingText: s.T("desktop.elective.dropBody", "name", target.CourseName),
 			DismissOnScrim: true,
 			Width:          400,
 			Content: func() ui.Element {
 				return ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-					if md3e.Button(c.Key("elective-drop-no"), "取消", md3e.ButtonOptions{
+					if md3e.Button(c.Key("elective-drop-no"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 						Variant: md3e.ButtonText,
 					}).Clicked() {
 						es.DropTarget = nil
 					}
-					if md3e.Button(c.Key("elective-drop-yes"), "确认退课", md3e.ButtonOptions{
+					if md3e.Button(c.Key("elective-drop-yes"), s.T("desktop.elective.dropTitle"), md3e.ButtonOptions{
 						Variant: md3e.ButtonFilled,
 					}).Clicked() {
 						s.DropElectiveCourse(target)
@@ -198,18 +198,18 @@ func buildElectiveView(c *ui.Context, s *app.State) {
 func buildElectiveAvailableTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	es := &s.Elective
 	if es.Overview == nil || es.Overview.Meta.State != campus.ElectiveStateOpen {
-		md3e.BodyText(c, "当前选课窗口未开放，请切换「全校开课」查看开课目录。", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+		md3e.BodyText(c, s.T("desktop.elective.notOpenHint"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 		return
 	}
 	md3e.TextField(c.Key("elective-search"), &es.Query, md3e.TextFieldOptions{
-		Label: "搜索课程名/课程号/教师", Variant: md3e.TextFieldOutlined,
+		Label: s.T("desktop.elective.searchLabel"), Variant: md3e.TextFieldOutlined,
 	}).FillWidth()
 
 	ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
 		for _, g := range []string{"", "A", "B", "C", "D", "E"} {
-			lbl := "全部课组"
+			lbl := s.T("desktop.elective.allGroups")
 			if g != "" {
-				lbl = g + "类"
+				lbl = s.T("desktop.elective.groupFmt", "g", g)
 			}
 			v := md3e.ButtonOutlined
 			if es.GroupFilter == g {
@@ -223,14 +223,14 @@ func buildElectiveAvailableTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 		if es.OpenOnly {
 			openV = md3e.ButtonTonal
 		}
-		if md3e.Button(c.Key("elective-open-only"), "仅余量", md3e.ButtonOptions{Variant: openV, Size: tokens.SizeXS}).Clicked() {
+		if md3e.Button(c.Key("elective-open-only"), s.T("desktop.elective.openOnly"), md3e.ButtonOptions{Variant: openV, Size: tokens.SizeXS}).Clicked() {
 			es.OpenOnly = !es.OpenOnly
 		}
 		confV := md3e.ButtonOutlined
 		if es.HideConflict {
 			confV = md3e.ButtonTonal
 		}
-		if md3e.Button(c.Key("elective-hide-conf"), "隐藏冲突", md3e.ButtonOptions{Variant: confV, Size: tokens.SizeXS}).Clicked() {
+		if md3e.Button(c.Key("elective-hide-conf"), s.T("desktop.elective.hideConflict"), md3e.ButtonOptions{Variant: confV, Size: tokens.SizeXS}).Clicked() {
 			es.HideConflict = !es.HideConflict
 		}
 	})
@@ -277,21 +277,21 @@ func buildElectiveAvailableTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 				if teachers == "" {
 					teachers = item.TeacherNames
 				}
-				md3e.BodyText(c, fmt.Sprintf("%s · %.1f学分 · %s · %s", item.PCourseID, item.Credit, teachers, item.AreaName),
+				md3e.BodyText(c, s.T("desktop.elective.courseMeta", "id", item.PCourseID, "credit", fmt.Sprintf("%.1f", item.Credit), "teachers", teachers, "area", item.AreaName),
 					md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant, MaxLines: 1})
 				if len(conflicts) > 0 {
-					md3e.LabelText(c, fmt.Sprintf("⚠ 冲突 %d 处：%s", len(conflicts), conflicts[0].OtherName),
+					md3e.LabelText(c, s.T("desktop.elective.conflictFmt", "n", fmt.Sprintf("%d", len(conflicts)), "other", conflicts[0].OtherName),
 						md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.Error})
 				}
 			})
-			capText := "未排课"
+			capText := s.T("desktop.elective.unscheduled")
 			if hasCap {
-				capText = fmt.Sprintf("余 %d/%d", capInfo.RemainCapability, capInfo.CourseCapability)
+				capText = s.T("desktop.elective.remainFmt", "rem", fmt.Sprintf("%d", capInfo.RemainCapability), "cap", fmt.Sprintf("%d", capInfo.CourseCapability))
 			}
 			md3e.LabelText(c, capText, md3e.TextOptions{Role: tokens.LabelMedium, TabularNums: true, Color: cs.OnSurfaceVariant})
-			btnText := "暂存"
+			btnText := s.T("desktop.elective.stage")
 			if isStaged {
-				btnText = "已暂存"
+				btnText = s.T("desktop.elective.staged")
 			}
 			if md3e.Button(c.Key("elective-stage-"+item.EPID), btnText, md3e.ButtonOptions{
 				Variant:  md3e.ButtonTonal,
@@ -303,13 +303,13 @@ func buildElectiveAvailableTab(c *ui.Context, s *app.State, cs tokens.ColorSchem
 		})
 	}
 	if shown == 0 {
-		md3e.BodyText(c, "没有符合筛选条件的可选课程。", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+		md3e.BodyText(c, s.T("desktop.elective.noAvail"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 	}
 }
 
 func buildElectiveSelectedTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	if s.Elective.Overview == nil || len(s.Elective.Overview.Finished.Courses) == 0 {
-		md3e.BodyText(c, "当前暂无已选课程记录。", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+		md3e.BodyText(c, s.T("desktop.elective.noSelected"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 		return
 	}
 	for _, f := range s.Elective.Overview.Finished.Courses {
@@ -318,11 +318,11 @@ func buildElectiveSelectedTab(c *ui.Context, s *app.State, cs tokens.ColorScheme
 			Background(cs.SurfaceContainerLow).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				md3e.TitleText(c, item.CourseName, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-				md3e.BodyText(c, fmt.Sprintf("%s · %s · %s学分", item.PCourseID, item.CourseProp, item.Credit),
+				md3e.BodyText(c, s.T("desktop.elective.selMeta", "id", item.PCourseID, "prop", app.CourseTypeLabel(s.Locale(), item.CourseProp), "credit", item.Credit),
 					md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 			})
 			if item.CanDrop {
-				if md3e.Button(c.Key("elective-drop-"+item.EPID), "退课", md3e.ButtonOptions{
+				if md3e.Button(c.Key("elective-drop-"+item.EPID), s.T("desktop.elective.dropBtn"), md3e.ButtonOptions{
 					Variant: md3e.ButtonText, Size: tokens.SizeXS,
 				}).Clicked() {
 					copyItem := item
@@ -337,13 +337,15 @@ func buildElectiveSelectedTab(c *ui.Context, s *app.State, cs tokens.ColorScheme
 
 func buildElectiveStatsTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	if s.Elective.Overview == nil || len(s.Elective.Overview.CourseStats) == 0 {
-		md3e.BodyText(c, "暂无课组修读统计数据。", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+		md3e.BodyText(c, s.T("desktop.elective.noStats"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 		return
 	}
 	for _, st := range s.Elective.Overview.CourseStats {
 		ui.Column(c).FillWidth().Padding(12).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Background(cs.SurfaceContainerLow).Gap(2).Children(func() {
 			md3e.TitleText(c, st.CourseGroupName, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-			md3e.BodyText(c, fmt.Sprintf("已过 %.1f 学分 / %d 门 · 要求 %.1f 学分 / %d 门", st.PassedCredit, st.PassedAmount, st.ReqCredit, st.ReqAmount),
+			md3e.BodyText(c, s.T("desktop.elective.statsMeta",
+				"pc", fmt.Sprintf("%.1f", st.PassedCredit), "pa", fmt.Sprintf("%d", st.PassedAmount),
+				"rc", fmt.Sprintf("%.1f", st.ReqCredit), "ra", fmt.Sprintf("%d", st.ReqAmount)),
 				md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 		})
 	}
@@ -353,9 +355,9 @@ func buildElectiveCatalogTab(c *ui.Context, s *app.State, cs tokens.ColorScheme)
 	es := &s.Elective
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		md3e.TextField(c.Key("elective-cat-query"), &es.CatalogQuery, md3e.TextFieldOptions{
-			Label: "课程号或课程名", Variant: md3e.TextFieldOutlined,
+			Label: s.T("desktop.elective.catLabel"), Variant: md3e.TextFieldOutlined,
 		}).Grow(1)
-		if md3e.Button(c.Key("elective-cat-search"), "查询", md3e.ButtonOptions{
+		if md3e.Button(c.Key("elective-cat-search"), s.T("desktop.common.search"), md3e.ButtonOptions{
 			Variant: md3e.ButtonFilled, Disabled: es.CatalogLoading,
 		}).Clicked() {
 			s.SearchElectiveCatalog(1)
@@ -365,8 +367,8 @@ func buildElectiveCatalogTab(c *ui.Context, s *app.State, cs tokens.ColorScheme)
 		ui.Row(c.Key(fmt.Sprintf("elective-cat-%d", idx))).FillWidth().Padding(10).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).
 			Background(cs.SurfaceContainerLow).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				md3e.TitleText(c, fmt.Sprintf("%s（%s·序%s）", it.CourseName, it.CourseCode, it.Seq), md3e.TextOptions{Role: tokens.TitleSmall})
-				md3e.BodyText(c, fmt.Sprintf("%s · %s · %s · %s学分", it.Department, it.Campus, it.Property, it.Credit),
+				md3e.TitleText(c, s.T("desktop.elective.catTitle", "name", it.CourseName, "code", it.CourseCode, "seq", it.Seq), md3e.TextOptions{Role: tokens.TitleSmall})
+				md3e.BodyText(c, s.T("desktop.elective.catMeta", "dept", it.Department, "campus", it.Campus, "prop", app.CourseTypeLabel(s.Locale(), it.Property), "credit", it.Credit),
 					md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 			})
 			md3e.LabelText(c, it.Amount+"/"+it.Capacity, md3e.TextOptions{Role: tokens.LabelMedium, TabularNums: true})
@@ -374,13 +376,13 @@ func buildElectiveCatalogTab(c *ui.Context, s *app.State, cs tokens.ColorScheme)
 	}
 	if es.Catalog.TotalPages > 1 {
 		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).AlignItems(ui.Center).Children(func() {
-			if md3e.Button(c.Key("elective-cat-prev"), "上一页", md3e.ButtonOptions{
+			if md3e.Button(c.Key("elective-cat-prev"), s.T("desktop.common.prev"), md3e.ButtonOptions{
 				Variant: md3e.ButtonOutlined, Size: tokens.SizeXS, Disabled: es.Catalog.Page <= 1,
 			}).Clicked() {
 				s.SearchElectiveCatalog(es.Catalog.Page - 1)
 			}
-			md3e.LabelText(c, fmt.Sprintf("%d / %d（共 %d 条）", es.Catalog.Page, es.Catalog.TotalPages, es.Catalog.Total), md3e.TextOptions{TabularNums: true})
-			if md3e.Button(c.Key("elective-cat-next"), "下一页", md3e.ButtonOptions{
+			md3e.LabelText(c, s.T("desktop.elective.pageFmt", "page", fmt.Sprintf("%d", es.Catalog.Page), "totalPages", fmt.Sprintf("%d", es.Catalog.TotalPages), "total", fmt.Sprintf("%d", es.Catalog.Total)), md3e.TextOptions{TabularNums: true})
+			if md3e.Button(c.Key("elective-cat-next"), s.T("desktop.common.next"), md3e.ButtonOptions{
 				Variant: md3e.ButtonOutlined, Size: tokens.SizeXS, Disabled: es.Catalog.Page >= es.Catalog.TotalPages,
 			}).Clicked() {
 				s.SearchElectiveCatalog(es.Catalog.Page + 1)

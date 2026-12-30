@@ -10,9 +10,29 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/core/store"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 )
 
+var cliLocale = ""
+
+func clit(zh, en string) string {
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
+	return i18n.Text(loc, zh, en)
+}
+
+func clitf(zh, en string, args ...any) string {
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
+	return i18n.Textf(loc, zh, en, args...)
+}
+
 func runTextCommand(out, errOut *Printer, opts Options, service *query.Service, dataDir string, settings config.Config) int {
+	cliLocale = i18n.EffectiveLocale(settings.UI.Language)
 	command := opts.Command
 	if command == "sync" {
 		return runSyncCommand(out, errOut, service, dataDir, settings, false)
@@ -59,15 +79,15 @@ func runTextCommand(out, errOut *Printer, opts Options, service *query.Service, 
 		renderCheckText(out, data)
 		return exitCodeForCheck(data, opts.Query.Strict)
 	default:
-		errOut.Line("未知命令：" + command)
+		errOut.Line(clit("未知命令：", "Unknown command: ") + command)
 		return store.ExitError
 	}
 }
 
 func reportTextBlocked(errOut *Printer, readiness store.Readiness) int {
-	errOut.Line("无法查询：")
+	errOut.Line(clit("无法查询：", "Cannot query:"))
 	errOut.Line("  " + readiness.Message)
-	errOut.Line("提示：执行 `BetterHRBUSTCLI doctor` 可查看数据文件与路径诊断。")
+	errOut.Line(clit("提示：执行 `BetterHRBUSTCLI doctor` 可查看数据文件与路径诊断。", "Tip: run `BetterHRBUSTCLI doctor` to inspect data files and paths."))
 	return readiness.ExitCode()
 }
 
@@ -76,65 +96,77 @@ func renderHeader(out *Printer, title string) {
 }
 
 func renderFooter(out *Printer, service *query.Service) {
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
 	out.Blank()
-	out.Line("数据同步时间：" + service.LastSyncText())
+	out.Line(clit("数据同步时间：", "Synced at: ") + i18n.SyncTextLabel(loc, service.LastSyncText()))
 	if service.Offline() {
-		out.Line("提示：当前为离线缓存（登录状态已失效），可运行 `BetterHRBUSTCLI tui` 或在图形界面重新登录刷新。")
+		out.Line(clit(
+			"提示：当前为离线缓存（登录状态已失效），可运行 `BetterHRBUSTCLI tui` 或在图形界面重新登录刷新。",
+			"Note: offline cache (session expired). Run `BetterHRBUSTCLI tui` or Desktop to sign in and refresh.",
+		))
 	}
 }
 
 func renderStatusText(out *Printer, data query.StatusData, readiness store.Readiness) {
-	renderHeader(out, "状态")
-	loginState := "未登录"
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
+	renderHeader(out, clit("状态", "Status"))
+	loginState := clit("未登录", "Not signed in")
 	if data.LoggedIn {
 		acct := data.Account
 		if acct == "" {
-			acct = "未知"
+			acct = clit("未知", "unknown")
 		}
-		loginState = fmt.Sprintf("已登录（账号 %s）", acct)
+		loginState = clitf("已登录（账号 %s）", "Signed in (%s)", acct)
 	} else if data.SessionExpired && data.HasData {
-		loginState = "离线缓存（登录状态已失效，仍可查询）"
+		loginState = clit("离线缓存（登录状态已失效，仍可查询）", "Offline cache (session expired, still queryable)")
 	}
 
-	storageState := "不存在"
+	storageState := clit("不存在", "missing")
 	if data.StorageExists {
-		storageState = "存在，" + formatBytes(data.StorageSize)
+		storageState = clit("存在，", "present, ") + formatBytes(data.StorageSize)
 	}
-	loginAt := "未记录"
+	loginAt := clit("未记录", "Not recorded")
 	if data.LastLoginAt > 0 {
 		loginAt = academic.FormatTimestamp(int64(data.LastLoginAt), time.Local)
 	}
 
 	KV(out, []Pair{
-		{Label: "版本", Value: data.Version},
-		{Label: "数据目录", Value: data.DataDir},
-		{Label: "数据文件", Value: fmt.Sprintf("%s（%s）", data.StoragePath, storageState)},
-		{Label: "登录状态", Value: loginState},
-		{Label: "上次登录", Value: loginAt},
-		{Label: "本地数据", Value: fmt.Sprintf(
+		{Label: clit("版本", "Version"), Value: data.Version},
+		{Label: clit("数据目录", "Data dir"), Value: data.DataDir},
+		{Label: clit("数据文件", "Storage"), Value: fmt.Sprintf("%s (%s)", data.StoragePath, storageState)},
+		{Label: clit("登录状态", "Session"), Value: loginState},
+		{Label: clit("上次登录", "Last login"), Value: loginAt},
+		{Label: clit("本地数据", "Local data"), Value: clitf(
 			"成绩 %d 条 · 考试 %d 条 · 课表 %d 格 · 课组 %d 个 · 公告 %d 条 · 课程 %d 门",
+			"%d grades · %d exams · %d cells · %d groups · %d notices · %d courses",
 			data.Counts.Scores, data.Counts.Exams, data.Counts.TimetableCells,
 			data.Counts.PlanGroups, data.Counts.Notices, data.Counts.Courses,
 		)},
-		{Label: "上次同步", Value: data.LastSyncText},
+		{Label: clit("上次同步", "Last sync"), Value: i18n.SyncTextLabel(loc, data.LastSyncText)},
 	}, 10)
 
 	out.Blank()
 	if readiness.OK() {
-		out.Line("可以查询。执行 `BetterHRBUSTCLI summary` 查看概览。")
+		out.Line(clit("可以查询。执行 `BetterHRBUSTCLI summary` 查看概览。", "Ready. Run `BetterHRBUSTCLI summary` for an overview."))
 	} else {
 		out.Line(readiness.Message)
 	}
 }
 
 func renderSummaryText(out *Printer, service *query.Service, data query.SummaryData) {
-	renderHeader(out, "概览")
+	renderHeader(out, clit("概览", "Summary"))
 	who := strings.TrimSpace(data.Profile.RealName)
 	if who == "" {
 		who = data.Profile.StudentNumber
 	}
 	if who == "" {
-		who = "未知用户"
+		who = clit("未知用户", "Unknown user")
 	}
 	major := strings.TrimSpace(strings.Join(nonEmpty(data.Profile.College, data.Profile.Major), " · "))
 	identity := who + gradeSuffix(data.Profile.Grade)
@@ -142,60 +174,63 @@ func renderSummaryText(out *Printer, service *query.Service, data query.SummaryD
 		identity += " · " + major
 	}
 	KV(out, []Pair{
-		{Label: "学生", Value: identity},
-		{Label: "学期", Value: formatSemesterLine(data.Date, data.Semester)},
-	}, 6)
+		{Label: clit("学生", "Student"), Value: identity},
+		{Label: clit("学期", "Term"), Value: formatSemesterLine(data.Date, data.Semester)},
+	}, 7)
 
 	out.Blank()
-	dayTitle := fmt.Sprintf("指定日期（%s）课程", data.Date)
+	dayTitle := clitf("指定日期（%s）课程", "Classes on %s", data.Date)
 	if data.IsToday {
-		dayTitle = "今日剩余课程"
+		dayTitle = clit("今日剩余课程", "Remaining classes today")
 	}
-	out.Line(dayTitle + "：")
+	out.Line(dayTitle + clit("：", ":"))
 	if len(data.TodayCourses) == 0 {
 		if data.Semester.Holiday {
-			out.Line("  假期或未开学，无排课。")
+			out.Line(clit("  假期或未开学，无排课。", "  Holiday or between terms — no classes."))
 		} else {
-			out.Line("  无课程安排。")
+			out.Line(clit("  无课程安排。", "  No classes scheduled."))
 		}
 	} else {
-		table := NewTable("节次", "时间", "课程", "地点", "教师").
+		table := NewTable(clit("节次", "Slot"), clit("时间", "Time"), clit("课程", "Course"), clit("地点", "Location"), clit("教师", "Teacher")).
 			Indent(2).MaxWidth(2, 26).MaxWidth(3, 18).MaxWidth(4, 12)
 		for _, cell := range data.TodayCourses {
 			slotText := slotLabel(cell, false)
-			table.Push(slotText, cellClock(cell, false), fallback(cell.CourseName, "未命名"), fallback(cell.Location, "-"), fallback(cell.Teacher, "-"))
+			table.Push(slotText, cellClock(cell, false), fallback(cell.CourseName, clit("未命名", "Untitled")), fallback(cell.Location, "-"), fallback(cell.Teacher, "-"))
 		}
 		table.Render(out)
 	}
 
 	out.Blank()
-	out.Line("学业统计（必修课口径，已去重补考/重修）：")
+	out.Line(clit("学业统计（必修课口径，已去重补考/重修）：", "Academic metrics (required courses, retakes merged):"))
 	KV(out, []Pair{
-		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %s 分（已出分 %d/%d 门必修）", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
-		{Label: "学分情况", Value: fmt.Sprintf("已获 %s / 应修 %s 学分 · 挂科 %d 门（%s 学分）",
+		{Label: clit("GPA / 加权", "GPA / Avg"), Value: clitf("%s / %s 分（已出分 %d/%d 门必修）", "%s / %s (%d/%d required graded)", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
+		{Label: clit("学分情况", "Credits"), Value: clitf("已获 %s / 应修 %s 学分 · 挂科 %d 门（%s 学分）", "Earned %s / %s · Failed %d (%s cr)",
 			academic.FormatCredits(data.Stats.EarnedCredits),
 			academic.FormatCredits(data.Stats.TotalCredits),
 			data.Stats.FailedCount,
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
-		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
-		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）",
+		{Label: clit("推免成绩条件", "Recommendation"), Value: recommendText(data.Stats.Recommend)},
+		{Label: clit("学位自检", "Degree GPA"), Value: clitf("学位绩点 %s（>= %.1f %s）", "%s (>= %.1f %s)",
 			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2),
 			data.Stats.Degree.Threshold,
 			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
 		)},
-		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
-		{Label: "风险预警", Value: fallback(data.Stats.Risk.Label, "正常")},
-	}, 12)
+		{Label: clit("风险预警", "Risk"), Value: fallback(data.Stats.Risk.Label, clit("正常", "Normal"))},
+	}, 14)
 
 	out.Blank()
-	out.Line("近期考试：")
+	out.Line(clit("近期考试：", "Upcoming exams:"))
 	if len(data.UpcomingExams) == 0 {
-		out.Line("  近期无考试安排。")
+		out.Line(clit("  近期无考试安排。", "  No upcoming exams."))
 	} else {
-		table := NewTable("状态", "课程", "时间", "考场").Indent(2).MaxWidth(1, 24).MaxWidth(3, 20)
+		loc := cliLocale
+		if loc == "" {
+			loc = i18n.EffectiveLocale("")
+		}
+		table := NewTable(clit("状态", "Status"), clit("课程", "Course"), clit("时间", "Time"), clit("考场", "Room")).Indent(2).MaxWidth(1, 24).MaxWidth(3, 20)
 		for _, item := range data.UpcomingExams {
-			table.Push(item.Status, item.Exam.CourseName, fallback(item.Exam.Time, "待定"), fallback(item.Exam.Location, "-"))
+			table.Push(i18n.ExamStatusLabel(loc, item.Status), item.Exam.CourseName, fallback(item.Exam.Time, clit("待定", "TBA")), fallback(item.Exam.Location, "-"))
 		}
 		table.Render(out)
 	}
@@ -204,16 +239,20 @@ func renderSummaryText(out *Printer, service *query.Service, data query.SummaryD
 }
 
 func renderTimetableText(out *Printer, service *query.Service, data query.TimetableData) {
-	scope := "大节"
-	if data.Base {
-		scope = "小节"
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
 	}
-	title := fmt.Sprintf("课程表（第 %d/%d 周 · %s）", data.Week, data.TeachingWeeks, scope)
+	scope := clit("大节", "Block")
+	if data.Base {
+		scope = clit("小节", "Period")
+	}
+	title := clitf("课程表（第 %d/%d 周 · %s）", "Timetable (Week %d/%d · %s)", data.Week, data.TeachingWeeks, scope)
 	if data.Holiday && data.CurrentWeek == 0 {
-		title = fmt.Sprintf("课程表（第 %d 周 · %s · 当前不在教学周）", data.Week, scope)
+		title = clitf("课程表（第 %d 周 · %s · 当前不在教学周）", "Timetable (Week %d · %s · Outside teaching weeks)", data.Week, scope)
 	}
 	if data.CourseFilter != nil {
-		title += " · 筛选：" + *data.CourseFilter
+		title += clit(" · 筛选：", " · Filter: ") + *data.CourseFilter
 	}
 	renderHeader(out, title)
 
@@ -222,38 +261,38 @@ func renderTimetableText(out *Printer, service *query.Service, data query.Timeta
 		if data.SingleDay || len(day.Courses) > 0 {
 			hasAny = true
 			out.Blank()
-			heading := day.Weekday
+			heading := i18n.WeekdayShortFromZh(loc, day.Weekday)
 			if day.Date != "" {
 				heading += " " + day.Date
 			}
-			out.Line(heading + "：")
+			out.Line(heading + clit("：", ":"))
 			if len(day.Courses) == 0 {
-				out.Line("  无排课。")
+				out.Line(clit("  无排课。", "  No classes."))
 				continue
 			}
-			table := NewTable("节次", "时间", "课程", "地点", "教师", "周次").
+			table := NewTable(clit("节次", "Slot"), clit("时间", "Time"), clit("课程", "Course"), clit("地点", "Location"), clit("教师", "Teacher"), clit("周次", "Weeks")).
 				Indent(2).MaxWidth(2, 24).MaxWidth(3, 18).MaxWidth(4, 12).MaxWidth(5, 16)
 			for _, cell := range day.Courses {
 				note := fallback(cell.Location, "-")
 				if cell.IsRescheduled {
-					note += " [调入]"
+					note += clit(" [调入]", " [moved]")
 				} else if cell.IsCustom {
-					note += " [自定义]"
+					note += clit(" [自定义]", " [custom]")
 				}
-				table.Push(slotLabel(cell, data.Base), cellClock(cell, data.Base), fallback(cell.CourseName, "未命名"), note, fallback(cell.Teacher, "-"), fallback(cell.Weeks, "-"))
+				table.Push(slotLabel(cell, data.Base), cellClock(cell, data.Base), fallback(cell.CourseName, clit("未命名", "Untitled")), note, fallback(cell.Teacher, "-"), fallback(cell.Weeks, "-"))
 			}
 			table.Render(out)
 		}
 	}
 	if !hasAny {
 		out.Blank()
-		out.Line("本查询范围内无排课。")
+		out.Line(clit("本查询范围内无排课。", "No classes in this range."))
 	}
 
 	if len(data.Unarranged) > 0 {
 		out.Blank()
-		out.Line("未安排时间的课程：")
-		table := NewTable("课程", "教师", "合班/备注", "周次").Indent(2).MaxWidth(0, 26).MaxWidth(2, 24)
+		out.Line(clit("未安排时间的课程：", "Unscheduled courses:"))
+		table := NewTable(clit("课程", "Course"), clit("教师", "Teacher"), clit("合班/备注", "Class/Note"), clit("周次", "Weeks")).Indent(2).MaxWidth(0, 26).MaxWidth(2, 24)
 		for _, item := range data.Unarranged {
 			table.Push(item.CourseName, fallback(item.Teacher, "-"), fallback(item.MergeClass, "-"), fallback(item.Weeks, "-"))
 		}
@@ -263,70 +302,74 @@ func renderTimetableText(out *Printer, service *query.Service, data query.Timeta
 }
 
 func renderScoresText(out *Printer, service *query.Service, data query.ScoresData) {
-	renderHeader(out, "成绩与 GPA")
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
+	renderHeader(out, clit("成绩与 GPA", "Grades & GPA"))
 	KV(out, []Pair{
-		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %s 分（已出分 %d/%d 门必修）", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
-		{Label: "学分 / 挂科", Value: fmt.Sprintf("已获 %s / %s 学分（%.1f%%）· 挂科 %d 门（%s 学分）",
+		{Label: clit("GPA / 加权", "GPA / Avg"), Value: clitf("%s / %s 分（已出分 %d/%d 门必修）", "%s / %s (%d/%d required graded)", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
+		{Label: clit("学分 / 挂科", "Credits / Failed"), Value: clitf("已获 %s / %s 学分（%.1f%%）· 挂科 %d 门（%s 学分）", "Earned %s / %s cr (%.1f%%) · Failed %d (%s cr)",
 			academic.FormatCredits(data.Stats.EarnedCredits),
 			academic.FormatCredits(data.Stats.TotalCredits),
 			data.Stats.EarnedRatio*100,
 			data.Stats.FailedCount,
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
-		{Label: "推免成绩条件", Value: recommendText(data.Stats.Recommend)},
-		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）",
+		{Label: clit("推免成绩条件", "Recommendation"), Value: recommendText(data.Stats.Recommend)},
+		{Label: clit("学位自检", "Degree GPA"), Value: clitf("学位绩点 %s（>= %.1f %s）", "%s (>= %.1f %s)",
 			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2), data.Stats.Degree.Threshold,
 			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
 		)},
-	}, 12)
+	}, 16)
 
 	var activeFilters []string
 	if data.Filters.Year != nil {
-		activeFilters = append(activeFilters, "学年="+*data.Filters.Year)
+		activeFilters = append(activeFilters, clit("学年=", "year=")+*data.Filters.Year)
 	}
 	if data.Filters.Term != nil {
-		activeFilters = append(activeFilters, "学期="+*data.Filters.Term)
+		activeFilters = append(activeFilters, clit("学期=", "term=")+*data.Filters.Term)
 	}
 	if data.Filters.Course != nil {
-		activeFilters = append(activeFilters, "课程="+*data.Filters.Course)
+		activeFilters = append(activeFilters, clit("课程=", "course=")+*data.Filters.Course)
 	}
 	if data.Filters.Property != nil {
-		activeFilters = append(activeFilters, "属性="+*data.Filters.Property)
+		activeFilters = append(activeFilters, clit("属性=", "attr=")+*data.Filters.Property)
 	}
 	if data.Filters.Failed {
-		activeFilters = append(activeFilters, "仅挂科")
+		activeFilters = append(activeFilters, clit("仅挂科", "failed-only"))
 	}
 	if data.Filters.Merged {
-		activeFilters = append(activeFilters, "去重合并")
+		activeFilters = append(activeFilters, clit("去重合并", "merged"))
 	}
 	if len(activeFilters) > 0 {
-		out.Line("筛选条件：" + strings.Join(activeFilters, " · "))
+		out.Line(clit("筛选条件：", "Filters: ") + strings.Join(activeFilters, " · "))
 	}
 
 	out.Blank()
 	if data.Filters.Merged {
 		if len(data.Courses) == 0 {
-			out.Line("没有符合条件的课程成绩。")
+			out.Line(clit("没有符合条件的课程成绩。", "No matching course grades."))
 		} else {
-			table := NewTable("学年", "学期", "课程", "属性", "学分", "成绩", "结果", "修读次数").
+			table := NewTable(clit("学年", "Year"), clit("学期", "Term"), clit("课程", "Course"), clit("属性", "Attr"), clit("学分", "Credits"), clit("成绩", "Score"), clit("结果", "Result"), clit("修读次数", "Attempts")).
 				RightAlign(4, 5, 7).MaxWidth(2, 28)
 			for _, item := range data.Courses {
 				r := item.Record
-				table.Push(r.Year, r.Term, r.CourseName, fallback(r.Property, "-"),
-					academic.FormatCredits(r.Credit), academic.FormatScore(r.Score),
+				table.Push(r.Year, r.Term, r.CourseName, i18n.CourseAttrLabel(loc, fallback(r.Property, "-")),
+					academic.FormatCredits(r.Credit), i18n.GradeLabel(loc, academic.FormatScore(r.Score)),
 					scoreOutcome(r), fmt.Sprintf("%d", item.RecordCount))
 			}
 			table.Render(out)
 		}
 	} else {
 		if len(data.Scores) == 0 {
-			out.Line("没有符合条件的成绩记录。")
+			out.Line(clit("没有符合条件的成绩记录。", "No matching grade records."))
 		} else {
-			table := NewTable("学年", "学期", "课程", "属性", "学分", "成绩", "性质", "结果").
+			table := NewTable(clit("学年", "Year"), clit("学期", "Term"), clit("课程", "Course"), clit("属性", "Attr"), clit("学分", "Credits"), clit("成绩", "Score"), clit("性质", "Type"), clit("结果", "Result")).
 				RightAlign(4, 5).MaxWidth(2, 28)
 			for _, r := range data.Scores {
-				table.Push(r.Year, r.Term, r.CourseName, fallback(r.Property, "-"),
-					academic.FormatCredits(r.Credit), academic.FormatScore(r.Score),
+				table.Push(r.Year, r.Term, r.CourseName, i18n.CourseAttrLabel(loc, fallback(r.Property, "-")),
+					academic.FormatCredits(r.Credit), i18n.GradeLabel(loc, academic.FormatScore(r.Score)),
 					fallback(r.ExamType, "-"), scoreOutcome(r))
 			}
 			table.Render(out)
@@ -336,22 +379,26 @@ func renderScoresText(out *Printer, service *query.Service, data query.ScoresDat
 }
 
 func renderExamsText(out *Printer, service *query.Service, data query.ExamsData) {
-	title := fmt.Sprintf("考试日程（基准 %s · 近 %d 天）", data.Date, data.Days)
+	loc := cliLocale
+	if loc == "" {
+		loc = i18n.EffectiveLocale("")
+	}
+	title := clitf("考试日程（基准 %s · 近 %d 天）", "Exams (base %s · next %d days)", data.Date, data.Days)
 	if data.All {
-		title = fmt.Sprintf("全部考试日程（基准 %s · 共 %d 场）", data.Date, data.Total)
+		title = clitf("全部考试日程（基准 %s · 共 %d 场）", "All Exams (base %s · %d total)", data.Date, data.Total)
 	}
 	if data.CourseFilter != nil {
-		title += " · 筛选：" + *data.CourseFilter
+		title += clit(" · 筛选：", " · Filter: ") + *data.CourseFilter
 	}
 	renderHeader(out, title)
 	out.Blank()
 
 	if len(data.Exams) == 0 {
-		out.Line("当前范围内没有考试安排。加 `--all` 可查看全部已缓存考试。")
+		out.Line(clit("当前范围内没有考试安排。加 `--all` 可查看全部已缓存考试。", "No exams in this range. Pass `--all` to view all cached exams."))
 	} else {
-		table := NewTable("状态", "课程", "时间", "考场", "性质").MaxWidth(1, 26).MaxWidth(3, 22)
+		table := NewTable(clit("状态", "Status"), clit("课程", "Course"), clit("时间", "Time"), clit("考场", "Room"), clit("性质", "Type")).MaxWidth(1, 26).MaxWidth(3, 22)
 		for _, item := range data.Exams {
-			table.Push(item.Status, item.Exam.CourseName, fallback(item.Exam.Time, "待定"),
+			table.Push(i18n.ExamStatusLabel(loc, item.Status), item.Exam.CourseName, fallback(item.Exam.Time, clit("待定", "TBA")),
 				fallback(item.Exam.Location, "-"), fallback(item.Exam.Property, "-"))
 		}
 		table.Render(out)
@@ -360,20 +407,20 @@ func renderExamsText(out *Printer, service *query.Service, data query.ExamsData)
 }
 
 func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
-	renderHeader(out, "培养方案与学分进度")
+	renderHeader(out, clit("培养方案与学分进度", "Curriculum & Credit Progress"))
 	KV(out, []Pair{
-		{Label: "总学分进度", Value: fmt.Sprintf("[%s] %d%%（%s / %s 学分）",
+		{Label: clit("总学分进度", "Total credits"), Value: clitf("[%s] %d%%（%s / %s 学分）", "[%s] %d%% (%s / %s cr)",
 			ProgressBar(data.Progress.EarnedTotal, data.Progress.RequiredTotal, 20),
 			data.Progress.CompletionPercent,
 			academic.FormatCredits(data.Progress.EarnedTotal),
 			academic.FormatCredits(data.Progress.RequiredTotal),
 		)},
-	}, 12)
+	}, 13)
 
 	if len(data.Progress.Categories) > 0 {
 		out.Blank()
-		out.Line("分类汇总：")
-		table := NewTable("分类", "已修学分", "要求学分", "进度").Indent(2).RightAlign(1, 2)
+		out.Line(clit("分类汇总：", "Summary by category:"))
+		table := NewTable(clit("分类", "Category"), clit("已修学分", "Earned"), clit("要求学分", "Required"), clit("进度", "Progress")).Indent(2).RightAlign(1, 2)
 		for _, cat := range data.Progress.Categories {
 			table.Push(cat.Name, academic.FormatCredits(cat.Earned), academic.FormatCredits(cat.Required),
 				ProgressBar(cat.Earned, cat.Required, 12))
@@ -384,11 +431,11 @@ func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
 	out.Blank()
 	groups := data.CourseGroups()
 	if len(groups) == 0 {
-		out.Line("未匹配到培养方案课组。")
+		out.Line(clit("未匹配到培养方案课组。", "No matching course groups."))
 	} else {
-		table := NewTable("课组", "方案要求", "按已公布成绩核对").MaxWidth(0, 28)
+		table := NewTable(clit("课组", "Course Group"), clit("方案要求", "Required"), clit("按已公布成绩核对", "Check vs Published Grades")).MaxWidth(0, 28)
 		for _, g := range groups {
-			note := "暂无已公布成绩可核对"
+			note := clit("暂无已公布成绩可核对", "No published grades to check")
 			if checked, ok := data.GroupGaps[academic.PlanGroupKey(g)]; ok {
 				note = checked.Label()
 			}
@@ -400,28 +447,32 @@ func renderPlanText(out *Printer, service *query.Service, data query.PlanData) {
 }
 
 func renderNoticesText(out *Printer, service *query.Service, data query.NoticesData) {
-	renderHeader(out, "教学公告")
+	renderHeader(out, clit("教学公告", "Academic Notices"))
 	var meta []string
 	if data.Week != nil {
-		meta = append(meta, academic.WeekLabel(*data.Week))
+		loc := cliLocale
+		if loc == "" {
+			loc = i18n.EffectiveLocale("")
+		}
+		meta = append(meta, i18n.WeekLabel(loc, *data.Week))
 	}
 	if data.Query != nil {
-		meta = append(meta, "关键字="+*data.Query)
+		meta = append(meta, clit("关键字=", "query=")+*data.Query)
 	}
 	if len(meta) > 0 {
-		out.Line("筛选：" + strings.Join(meta, " · "))
+		out.Line(clit("筛选：", "Filter: ") + strings.Join(meta, " · "))
 	}
 	out.Blank()
 
 	if len(data.Notices) == 0 {
 		if data.Empty {
-			out.Line("该筛选范围内确认无公告。")
+			out.Line(clit("该筛选范围内确认无公告。", "No notices in this range."))
 		} else {
-			out.Line("暂无已缓存的教学公告。")
+			out.Line(clit("暂无已缓存的教学公告。", "No cached notices."))
 		}
 	} else {
 		for idx, item := range data.Notices {
-			out.Line(fmt.Sprintf("%d. %s", idx+1, fallback(item.Title, "无标题")))
+			out.Line(fmt.Sprintf("%d. %s", idx+1, fallback(item.Title, clit("无标题", "Untitled"))))
 			content := academic.CollapseWhitespace(item.Content)
 			if content != "" {
 				for _, line := range Wrap(content, 76) {
@@ -437,27 +488,28 @@ func renderNoticesText(out *Printer, service *query.Service, data query.NoticesD
 }
 
 func renderProfileText(out *Printer, service *query.Service, data query.ProfileData) {
-	renderHeader(out, "学籍档案（敏感字段已打码）")
+	renderHeader(out, clit("学籍档案（敏感字段已打码）", "Enrollment Record (sensitive fields redacted)"))
 	p := data.Profile
+	na := clit("未记录", "Not recorded")
 	KV(out, []Pair{
-		{Label: "姓名", Value: fallback(p.RealName, "未记录")},
-		{Label: "学号", Value: fallback(p.StudentNumber, "未记录")},
-		{Label: "学院", Value: fallback(p.College, "未记录")},
-		{Label: "专业", Value: fallback(strings.Join(nonEmpty(p.Major, p.Direction), " / "), "未记录")},
-		{Label: "年级/班级", Value: fallback(strings.Join(nonEmpty(p.Grade, p.ClassName), " · "), "未记录")},
-		{Label: "培养层次", Value: fallback(p.StudentType, "未记录")},
-		{Label: "学籍状态", Value: fallback(p.Status, "未记录")},
-		{Label: "身份证号", Value: fallback(p.IDCard, "未记录")},
-		{Label: "手机号", Value: fallback(p.Phone, "未记录")},
-		{Label: "邮箱", Value: fallback(p.Email, "未记录")},
-		{Label: "地址", Value: fallback(p.Address, "未记录")},
-		{Label: "邮编", Value: fallback(p.PostalCode, "未记录")},
+		{Label: clit("姓名", "Name"), Value: fallback(p.RealName, na)},
+		{Label: clit("学号", "Student ID"), Value: fallback(p.StudentNumber, na)},
+		{Label: clit("学院", "College"), Value: fallback(p.College, na)},
+		{Label: clit("专业", "Major"), Value: fallback(strings.Join(nonEmpty(p.Major, p.Direction), " / "), na)},
+		{Label: clit("年级/班级", "Grade/Class"), Value: fallback(strings.Join(nonEmpty(p.Grade, p.ClassName), " · "), na)},
+		{Label: clit("培养层次", "Level"), Value: fallback(p.StudentType, na)},
+		{Label: clit("学籍状态", "Status"), Value: fallback(p.Status, na)},
+		{Label: clit("身份证号", "ID Card"), Value: fallback(p.IDCard, na)},
+		{Label: clit("手机号", "Phone"), Value: fallback(p.Phone, na)},
+		{Label: clit("邮箱", "Email"), Value: fallback(p.Email, na)},
+		{Label: clit("地址", "Address"), Value: fallback(p.Address, na)},
+		{Label: clit("邮编", "Postal"), Value: fallback(p.PostalCode, na)},
 	}, 12)
 
 	if len(p.Changes) > 0 {
 		out.Blank()
-		out.Line("学籍异动记录：")
-		table := NewTable("日期", "类型", "原因", "备注").Indent(2).MaxWidth(2, 24).MaxWidth(3, 24)
+		out.Line(clit("学籍异动记录：", "Status changes:"))
+		table := NewTable(clit("日期", "Date"), clit("类型", "Type"), clit("原因", "Reason"), clit("备注", "Remark")).Indent(2).MaxWidth(2, 24).MaxWidth(3, 24)
 		for _, ch := range p.Changes {
 			table.Push(fallback(ch.Date, "-"), fallback(ch.Kind, "-"), fallback(ch.Reason, "-"), fallback(ch.Remark, "-"))
 		}
@@ -467,17 +519,17 @@ func renderProfileText(out *Printer, service *query.Service, data query.ProfileD
 }
 
 func renderCoursesText(out *Printer, service *query.Service, data query.CoursesData) {
-	title := fmt.Sprintf("本学期课程名录（共 %d 门）", data.Total)
+	title := clitf("本学期课程名录（共 %d 门）", "Courses (%d total)", data.Total)
 	if data.Query != nil {
-		title += " · 筛选：" + *data.Query
+		title += clit(" · 筛选：", " · Filter: ") + *data.Query
 	}
 	renderHeader(out, title)
 	out.Blank()
 
 	if len(data.Courses) == 0 {
-		out.Line("未匹配到课程。")
+		out.Line(clit("未匹配到课程。", "No matching courses."))
 	} else {
-		table := NewTable("课程号", "课序号", "课程名称", "教师", "学分", "学时").
+		table := NewTable(clit("课程号", "Code"), clit("课序号", "Seq"), clit("课程名称", "Course"), clit("教师", "Teacher"), clit("学分", "Credits"), clit("学时", "Hours")).
 			RightAlign(4, 5).MaxWidth(2, 28).MaxWidth(3, 14)
 		for _, c := range data.Courses {
 			table.Push(fallback(c.CourseID, "-"), fallback(c.CourseSeq, "-"),
@@ -490,34 +542,34 @@ func renderCoursesText(out *Printer, service *query.Service, data query.CoursesD
 }
 
 func renderDoctorText(out *Printer, data query.DoctorData) {
-	renderHeader(out, "数据与环境诊断")
+	renderHeader(out, clit("数据与环境诊断", "Diagnostics"))
 	KV(out, []Pair{
-		{Label: "版本", Value: data.Version},
-		{Label: "数据目录", Value: data.DataDir},
-		{Label: "存储文件", Value: fmt.Sprintf("%s（存在=%v，大小=%s）", data.StoragePath, data.StorageExists, formatBytes(data.StorageSize))},
-		{Label: "读盘状态", Value: fallback(data.LoadError, "正常")},
-		{Label: "就绪判定", Value: fmt.Sprintf("%s（%s）", data.Readiness, fallback(data.ReadinessNote, "可查询"))},
-		{Label: "校历状态", Value: formatCalendarDoctor(data)},
+		{Label: clit("版本", "Version"), Value: data.Version},
+		{Label: clit("数据目录", "Data dir"), Value: data.DataDir},
+		{Label: clit("存储文件", "Storage"), Value: fmt.Sprintf("%s (exists=%v, size=%s)", data.StoragePath, data.StorageExists, formatBytes(data.StorageSize))},
+		{Label: clit("读盘状态", "Load"), Value: fallback(data.LoadError, clit("正常", "OK"))},
+		{Label: clit("就绪判定", "Readiness"), Value: fmt.Sprintf("%s (%s)", data.Readiness, fallback(data.ReadinessNote, clit("可查询", "ready")))},
+		{Label: clit("校历状态", "Calendar"), Value: formatCalendarDoctor(data)},
 	}, 10)
 
 	if len(data.Keys) > 0 {
 		out.Blank()
-		out.Line("缓存键检查（敏感键值永不展示）：")
-		table := NewTable("键名", "状态", "大小", "敏感").Indent(2).RightAlign(2)
+		out.Line(clit("缓存键检查（敏感键值永不展示）：", "Cache keys (sensitive values hidden):"))
+		table := NewTable(clit("键名", "Key"), clit("状态", "State"), clit("大小", "Size"), clit("敏感", "Sensitive")).Indent(2).RightAlign(2)
 		for _, k := range data.Keys {
-			state := "缺失"
+			state := clit("缺失", "missing")
 			sizeText := "-"
 			if k.Present {
-				state = "存在"
+				state = clit("存在", "present")
 				if k.Sensitive {
-					sizeText = "已隐藏"
+					sizeText = clit("已隐藏", "hidden")
 				} else {
 					sizeText = formatBytes(int64(k.Bytes))
 				}
 			}
-			sens := "否"
+			sens := clit("否", "no")
 			if k.Sensitive {
-				sens = "是"
+				sens = clit("是", "yes")
 			}
 			table.Push(k.Key, state, sizeText, sens)
 		}
@@ -526,9 +578,9 @@ func renderDoctorText(out *Printer, data query.DoctorData) {
 }
 
 func renderCheckText(out *Printer, data query.CheckData) {
-	renderHeader(out, fmt.Sprintf("完整性自检（通过 %d · 注意 %d · 失败 %d）", data.Summary.OK, data.Summary.Warn, data.Summary.Fail))
+	renderHeader(out, clitf("完整性自检（通过 %d · 注意 %d · 失败 %d）", "Integrity check (ok %d · warn %d · fail %d)", data.Summary.OK, data.Summary.Warn, data.Summary.Fail))
 	out.Blank()
-	table := NewTable("级别", "项目", "说明", "建议").MaxWidth(2, 36).MaxWidth(3, 36)
+	table := NewTable(clit("级别", "Level"), clit("项目", "Item"), clit("说明", "Detail"), clit("建议", "Hint")).MaxWidth(2, 36).MaxWidth(3, 36)
 	for _, item := range data.Checks {
 		table.Push(strings.ToUpper(item.Level), item.Title, fallback(item.Detail, "-"), fallback(item.Hint, "-"))
 	}
@@ -537,25 +589,25 @@ func renderCheckText(out *Printer, data query.CheckData) {
 
 func formatCalendarDoctor(data query.DoctorData) string {
 	if !data.CalendarOK {
-		return "失败：" + data.CalendarError
+		return clit("失败：", "failed: ") + data.CalendarError
 	}
 	if data.Calendar.Label != nil && data.Calendar.TeachingWeek != nil {
-		return fmt.Sprintf("正常 · %s 第 %d/%d 周", *data.Calendar.Label, *data.Calendar.TeachingWeek, derefInt(data.Calendar.TeachingWeeks))
+		return clitf("正常 · %s 第 %d/%d 周", "OK · %s Week %d/%d", *data.Calendar.Label, *data.Calendar.TeachingWeek, derefInt(data.Calendar.TeachingWeeks))
 	}
 	if data.Calendar.Label != nil {
-		return fmt.Sprintf("正常 · %s（假期）", *data.Calendar.Label)
+		return clitf("正常 · %s（假期）", "OK · %s (holiday)", *data.Calendar.Label)
 	}
-	return "正常 · 当前不在已知校历范围内"
+	return clit("正常 · 当前不在已知校历范围内", "OK · outside known calendar range")
 }
 
 func formatSemesterLine(date string, sem query.SemesterBlock) string {
 	if sem.Label != nil && sem.TeachingWeek != nil {
-		return fmt.Sprintf("%s · %s 第 %d/%d 周", date, *sem.Label, *sem.TeachingWeek, derefInt(sem.TeachingWeeks))
+		return clitf("%s · %s 第 %d/%d 周", "%s · %s Week %d/%d", date, *sem.Label, *sem.TeachingWeek, derefInt(sem.TeachingWeeks))
 	}
 	if sem.Label != nil {
-		return fmt.Sprintf("%s · %s（假期）", date, *sem.Label)
+		return clitf("%s · %s（假期）", "%s · %s (holiday)", date, *sem.Label)
 	}
-	return date + " · 非教学周"
+	return date + clit(" · 非教学周", " · Non-teaching week")
 }
 
 func slotLabel(cell model.TimetableCell, base bool) string {
@@ -563,9 +615,9 @@ func slotLabel(cell model.TimetableCell, base bool) string {
 		return cell.SectionLabel
 	}
 	if base {
-		return fmt.Sprintf("第%d小节", cell.SectionIndex)
+		return clitf("第%d小节", "P%d", cell.SectionIndex)
 	}
-	return fmt.Sprintf("第%d大节", cell.SectionIndex)
+	return clitf("第%d大节", "B%d", cell.SectionIndex)
 }
 
 func cellClock(cell model.TimetableCell, base bool) string {
@@ -586,19 +638,19 @@ func cellClock(cell model.TimetableCell, base bool) string {
 
 func scoreOutcome(r model.ScoreRecord) string {
 	if r.Pending {
-		return "待认定"
+		return clit("待认定", "Pending")
 	}
 	if r.Passed {
-		return "通过"
+		return clit("通过", "Pass")
 	}
-	return "未通过"
+	return clit("未通过", "Fail")
 }
 
 func passWord(ok bool) string {
 	if ok {
-		return "达标"
+		return clit("达标", "Met")
 	}
-	return "未达标"
+	return clit("未达标", "Not Met")
 }
 
 func gradeSuffix(grade string) string {
@@ -648,7 +700,7 @@ func derefInt(p *int) int {
 
 func measuredPassWord(available, qualified bool) string {
 	if !available {
-		return "待出分"
+		return clit("待出分", "Pending")
 	}
 	return passWord(qualified)
 }

@@ -32,6 +32,7 @@ final class AppState: ObservableObject {
     @Published var connectionMode: ConnectionMode = .direct
     @Published var customBaseUrl = ""
     @Published var appearance: AppearanceMode = .system
+    @Published var languagePreference: AppLanguage = .system
     @Published var powerSaving = false
     @Published var monetEnabled = true
     @Published var coverImage: UIImage?
@@ -145,6 +146,18 @@ final class AppState: ObservableObject {
         false
         #endif
     }
+    var effectiveLanguage: ResolvedLanguage {
+        L10n.resolve(preference: languagePreference)
+    }
+    var effectiveSwiftLocale: Locale {
+        effectiveLanguage.swiftLocale
+    }
+
+    func setLanguage(_ preference: AppLanguage) {
+        L10n.current = L10n.resolve(preference: preference)
+        languagePreference = preference
+        PreferenceStore.set(preference.rawValue, key: "app_language")
+    }
 
     init() {
         loadPreferences()
@@ -162,7 +175,7 @@ final class AppState: ObservableObject {
         http.onVpnExpired = { [weak self] in
             Task { @MainActor in
                 self?.atrust.markDisconnected()
-                self?.lastError = "校外 aTrust 会话已过期，请重新连接"
+                self?.lastError = L10n.t("校外 aTrust 会话已过期，请重新连接", "Off-Campus aTrust VPN session expired. Please reconnect.")
             }
         }
         http.atrustCookies = atrust.cookies
@@ -229,6 +242,9 @@ final class AppState: ObservableObject {
         if AcademicHttpClient.isATrustBase(customBaseUrl) { connectionMode = .atrust }
         else if !customBaseUrl.isEmpty && !AcademicHttpClient.isOfficialBase(customBaseUrl) { connectionMode = .custom }
         appearance = AppearanceMode(rawValue: PreferenceStore.string("appearance")) ?? .system
+        let rawLanguage = PreferenceStore.string("app_language")
+        languagePreference = AppLanguage(rawValue: rawLanguage) ?? .system
+        L10n.current = L10n.resolve(preference: languagePreference)
         powerSaving = PreferenceStore.bool("power_saving")
         monetEnabled = PreferenceStore.bool("monet", default: true)
         rememberPassword = PreferenceStore.bool("remember_password")
@@ -265,6 +281,7 @@ final class AppState: ObservableObject {
         PreferenceStore.set(realName, key: "real_name")
         PreferenceStore.set(studentId, key: "student_id")
         PreferenceStore.set(appearance.rawValue, key: "appearance")
+        PreferenceStore.set(languagePreference.rawValue, key: "app_language")
         PreferenceStore.set(powerSaving, key: "power_saving")
         PreferenceStore.set(monetEnabled, key: "monet")
         PreferenceStore.set(rememberPassword, key: "remember_password")
@@ -339,7 +356,7 @@ final class AppState: ObservableObject {
 
     func applyCustomBaseUrl() -> String? {
         guard let normalized = AcademicHttpClient.normalizeBaseUrlOrNull(customBaseUrl) else {
-            return "请输入合法的 http(s) 教务地址"
+            return L10n.t("请输入合法的 http(s) 教务地址", "Please enter a valid http(s) Academic Portal URL")
         }
         let priorForecastRealm = gradeForecastIdentity?.realm
             ?? CacheStore.load(GradeForecastIdentity.self, name: GradeForecastIdentity.activeFile)?.realm
@@ -540,7 +557,7 @@ final class AppState: ObservableObject {
         }
         #endif
         if connectionMode == .atrust && !atrust.status.connected {
-            lastError = "请先连接校外 aTrust，再获取教务验证码。"
+            lastError = L10n.t("请先连接校外 aTrust，再获取教务验证码。", "Connect Off-Campus aTrust VPN before fetching the captcha.")
             captchaImage = nil
             return
         }
@@ -548,14 +565,14 @@ final class AppState: ObservableObject {
             let data = try await http.downloadCaptcha()
             captchaImage = UIImage(data: data)
         } catch {
-            lastError = (error as? AcademicError)?.errorDescription ?? "暂时无法取得教务验证码，请稍后重试。"
+            lastError = (error as? AcademicError)?.errorDescription ?? L10n.t("暂时无法取得教务验证码，请稍后重试。", "Unable to fetch the captcha right now. Please try again.")
         }
     }
 
     func login(username: String, password: String, captcha: String) async -> String? {
-        if username.isEmpty || password.isEmpty { return "请输入学号和密码" }
-        if captcha.count != 4 { return "请输入 4 位验证码" }
-        if captchaImage == nil { return "请先获取验证码" }
+        if username.isEmpty || password.isEmpty { return L10n.t("请输入学号和密码", "Please enter your student ID and password") }
+        if captcha.count != 4 { return L10n.t("请输入 4 位验证码", "Please enter the 4-digit captcha") }
+        if captchaImage == nil { return L10n.t("请先获取验证码", "Please fetch the captcha first") }
         #if DEBUG
         if isDemoMode || (captcha == MockData.captcha && password == MockData.password) {
             enterDemo(skipGuide: false)
@@ -572,11 +589,11 @@ final class AppState: ObservableObject {
             let info = AcademicParsers.parsePersonalInfo(infoHtml)
             let trimmedNumber = info.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmedNumber.isEmpty {
-                return "教务个人资料页缺少账号字段，请重试登录"
+                return L10n.t("教务个人资料页缺少账号字段，请重试登录", "Student ID missing from profile page. Please sign in again.")
             }
             if trimmedNumber != username.trimmingCharacters(in: .whitespacesAndNewlines) {
                 await http.logout()
-                return "登录账号与学籍信息不一致"
+                return L10n.t("登录账号与学籍信息不一致", "Signed-in account does not match enrollment record.")
             }
             let contextHtml = try await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk)
             let context = AcademicParsers.parseStudentContext(contextHtml)
@@ -649,7 +666,7 @@ final class AppState: ObservableObject {
 
     func syncAll(manual: Bool) async {
         isSyncing = true
-        syncMessage = "正在同步教务数据"
+        syncMessage = L10n.t("正在同步教务数据", "Syncing academic data")
         defer {
             isSyncing = false
             syncMessage = ""
@@ -660,13 +677,13 @@ final class AppState: ObservableObject {
             examHistoryOwner = username
             examHistoryComplete = true
             lastSyncAt = Date()
-            if manual { showSyncBanner("同步完成（演示数据）", isError: false) }
+            if manual { showSyncBanner(L10n.t("同步完成（演示数据）", "Sync complete (demo data)"), isError: false) }
             persistCache()
             return
         }
         #endif
         if connectionMode == .atrust && !atrust.hasWebProxyToken() {
-            let msg = "校外 aTrust 未连接，请先连接 aTrust 后再同步"
+            let msg = L10n.t("校外 aTrust 未连接，请先连接 aTrust 后再同步", "Off-Campus aTrust VPN is disconnected. Connect aTrust before syncing.")
             lastError = msg
             if manual { showSyncBanner(msg, isError: true) }
             return
@@ -741,9 +758,9 @@ final class AppState: ObservableObject {
             } catch let e as AcademicError {
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
-                warnings.append("成绩")
+                warnings.append(L10n.t("成绩", "Grades"))
             } catch {
-                warnings.append("成绩")
+                warnings.append(L10n.t("成绩", "Grades"))
             }
 
             if !studentId.isEmpty && !year.isEmpty && !term.isEmpty {
@@ -753,12 +770,12 @@ final class AppState: ObservableObject {
                 } catch let e as AcademicError {
                     if case .sessionExpired = e { throw e }
                     if case .vpnExpired = e { throw e }
-                    warnings.append("课表")
+                    warnings.append(L10n.t("课表", "Schedule"))
                 } catch {
-                    warnings.append("课表")
+                    warnings.append(L10n.t("课表", "Schedule"))
                 }
             } else {
-                warnings.append("课表")
+                warnings.append(L10n.t("课表", "Schedule"))
             }
 
             guard examGeneration == examHistoryGeneration else { return }
@@ -785,11 +802,11 @@ final class AppState: ObservableObject {
                 examHistoryComplete = false
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
-                warnings.append("考试")
+                warnings.append(L10n.t("考试", "Exams"))
             } catch {
                 guard examGeneration == examHistoryGeneration else { return }
                 examHistoryComplete = false
-                warnings.append("考试")
+                warnings.append(L10n.t("考试", "Exams"))
             }
 
             do {
@@ -800,9 +817,9 @@ final class AppState: ObservableObject {
             } catch let e as AcademicError {
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
-                warnings.append("公告")
+                warnings.append(L10n.t("公告", "Notices"))
             } catch {
-                warnings.append("公告")
+                warnings.append(L10n.t("公告", "Notices"))
             }
 
             if let jump = try? await http.get("manager/studyschedule/studentSelfSchedule.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
@@ -829,9 +846,9 @@ final class AppState: ObservableObject {
             lastError = ""
             if manual {
                 if warnings.isEmpty {
-                    showSyncBanner("同步完成", isError: false)
+                    showSyncBanner(L10n.t("同步完成", "Sync Complete"), isError: false)
                 } else {
-                    showSyncBanner("同步完成（部分项未更新：\(warnings.joined(separator: "、"))）", isError: false)
+                    showSyncBanner(L10n.isEnglish ? "Sync complete (not updated: \(warnings.joined(separator: ", ")))" : "同步完成（部分项未更新：\(warnings.joined(separator: "、"))）", isError: false)
                 }
             }
             persistCache()
@@ -839,8 +856,8 @@ final class AppState: ObservableObject {
         } catch {
             if case AcademicError.sessionExpired = error as? AcademicError ?? .message("") {
                 let msg = (connectionMode == .atrust && atrust.status.connected)
-                    ? "aTrust 已连接，但教务登录已过期，请重新登录教务（输入验证码）"
-                    : "教务会话已过期，请重新登录"
+                    ? L10n.t("aTrust 已连接，但教务登录已过期，请重新登录教务（输入验证码）", "aTrust is connected, but your Academic Portal session expired. Please sign in again.")
+                    : L10n.t("教务会话已过期，请重新登录", "Academic Portal session expired. Please sign in again.")
                 lastError = msg
                 sessionExpired = true
                 showSessionBanner = true
@@ -848,7 +865,7 @@ final class AppState: ObservableObject {
             } else {
                 let msg = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
                 lastError = msg
-                if manual { showSyncBanner("同步失败：\(msg)", isError: true) }
+                if manual { showSyncBanner(L10n.isEnglish ? "Sync failed: \(msg)" : "同步失败：\(msg)", isError: true) }
             }
         }
     }
@@ -1047,7 +1064,7 @@ final class AppState: ObservableObject {
                 )
             }
         } catch {
-            lastError = "检查更新失败"
+            lastError = L10n.t("检查更新失败", "Failed to check for updates")
         }
     }
 
@@ -1186,7 +1203,7 @@ final class AppState: ObservableObject {
             reloadScopedOverrides()
             return true
         } catch {
-            lastError = "本地课表无法保存，请检查设备存储空间后重试"
+            lastError = L10n.t("本地课表无法保存，请检查设备存储空间后重试", "Unable to save local schedule. Check device storage and try again.")
             return false
         }
     }
@@ -1195,7 +1212,7 @@ final class AppState: ObservableObject {
     func updateTimetableOverrides(expected: TimetableAcademicScope?,
                                   _ mutate: (inout TimetableOverridesPayload) -> Void) -> Bool {
         guard var next = timetableArchive, next.update(expected: expected, active: timetableEditingScope, mutate) else {
-            lastError = "请同步当前账号与学期课表后重新打开编辑窗口"
+            lastError = L10n.t("请同步当前账号与学期课表后重新打开编辑窗口", "Sync this account and term schedule, then reopen the editor.")
             return false
         }
         return persistTimetableArchive(next)
@@ -1205,7 +1222,7 @@ final class AppState: ObservableObject {
     func restoreLegacyTimetableItem(_ item: TimetableLegacyItem, expected: TimetableAcademicScope?) -> Bool {
         guard var next = timetableArchive,
               next.adopt(item, expected: expected, active: timetableEditingScope) else {
-            lastError = "当前学期未确认，或该记录已恢复"
+            lastError = L10n.t("当前学期未确认，或该记录已恢复", "Current term is unconfirmed, or this record was already restored.")
             return false
         }
         return persistTimetableArchive(next)

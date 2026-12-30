@@ -5,23 +5,23 @@
       class="dashboard-library-sheet"
       :class="{ 'is-expanded': expanded, 'is-collapsed': !expanded }"
       data-dashboard-library-sheet
-      aria-label="组件库"
+      :aria-label="t('dashLib.title')"
     >
       <div
         class="library-header"
         role="button"
         tabindex="0"
         :aria-expanded="expanded ? 'true' : 'false'"
-        aria-label="组件库，点击或上拉展开"
+        :aria-label="t('dashLib.toggleAria')"
         @pointerdown="onHeaderPointerDown"
         @keydown.enter.prevent="toggle"
         @keydown.space.prevent="toggle"
       >
         <span class="library-handle" aria-hidden="true"><span class="library-handle-bar" /></span>
         <div class="library-title-row">
-          <span class="library-title">组件库</span>
+          <span class="library-title">{{ t('dashLib.title') }}</span>
           <span class="library-count">{{ removedCount }}</span>
-          <span class="library-hint">{{ expanded ? '点击追加 · 长按拖入' : '上拉或点击展开' }}</span>
+          <span class="library-hint">{{ expanded ? t('dashLib.hintExpanded') : t('dashLib.hintCollapsed') }}</span>
           <Icon
             name="chevron-up"
             customClass="library-chevron"
@@ -58,6 +58,9 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import DashboardLibraryItemPreview from './DashboardLibraryItemPreview.vue';
 
 const props = defineProps({

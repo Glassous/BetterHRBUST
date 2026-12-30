@@ -89,12 +89,13 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("BetterHRBUST")
                             .font(.headline.bold())
-                        Text("哈尔滨理工大学教务在线")
+                        Text(L10n.t("哈尔滨理工大学教务在线", "HRBUST Academic Portal"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    Picker("连接方式", selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
+                    LanguagePickerMenu(compact: true)
+                    Picker(L10n.t("连接方式", "Connection"), selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
                         ForEach(ConnectionMode.allCases) { mode in
                             Text(mode.title).tag(mode)
                         }
@@ -111,7 +112,7 @@ struct LoginView: View {
                 HStack(alignment: .top, spacing: 12) {
                     GlassCard(padding: 12, cornerRadius: 18) {
                         VStack(alignment: .leading, spacing: 8) {
-                            TextField("学号（例如 2401234567）", text: $username)
+                            TextField(L10n.t("学号（例如 2401234567）", "Student ID (e.g. 2401234567)"), text: $username)
                                 .keyboardType(.numberPad)
                                 .textContentType(.username)
                                 .padding(.horizontal, 10)
@@ -122,9 +123,9 @@ struct LoginView: View {
                             HStack {
                                 Group {
                                     if showPassword {
-                                        TextField("密码", text: $password)
+                                        TextField(L10n.t("密码", "Password"), text: $password)
                                     } else {
-                                        SecureField("密码", text: $password)
+                                        SecureField(L10n.t("密码", "Password"), text: $password)
                                     }
                                 }
                                 Button {
@@ -139,7 +140,7 @@ struct LoginView: View {
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                             HStack(spacing: 8) {
-                                TextField("4 位验证码", text: $captcha)
+                                TextField(L10n.t("4 位验证码", "4-digit Captcha"), text: $captcha)
                                     .keyboardType(.asciiCapable)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 9)
@@ -155,7 +156,7 @@ struct LoginView: View {
                                             .frame(width: 96, height: 36)
                                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     } else {
-                                        Text(app.lastError.contains("验证码") ? "重试" : "获取中…")
+                                        Text(app.lastError.contains("验证码") ? L10n.t("重试", "Retry") : L10n.t("获取中…", "Loading…"))
                                             .font(.caption2)
                                             .frame(width: 96, height: 36)
                                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -167,13 +168,13 @@ struct LoginView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .onAppear {
-                        username = app.username
-                        if app.rememberPassword { password = app.savedPassword }
+                        if username.isEmpty { username = app.username }
+                        if password.isEmpty && app.rememberPassword { password = app.savedPassword }
                     }
 
                     GlassCard(padding: 12, cornerRadius: 18) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Toggle("记住密码", isOn: $app.rememberPassword)
+                            Toggle(L10n.t("记住密码", "Remember Password"), isOn: $app.rememberPassword)
                                 .font(.caption.weight(.medium))
 
                             if !error.isEmpty {
@@ -194,7 +195,7 @@ struct LoginView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     if loading { ProgressView().tint(.white).controlSize(.small) }
-                                    Text(loading ? "登录中..." : "登录")
+                                    Text(loading ? L10n.t("登录中...", "Signing In...") : L10n.t("登录", "Sign In"))
                                         .font(.subheadline.weight(.semibold))
                                 }
                                 .frame(maxWidth: .infinity)
@@ -209,7 +210,7 @@ struct LoginView: View {
                             Button {
                                 app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
                             } label: {
-                                Text("使用演示数据进入")
+                                Text(L10n.t("使用演示数据进入", "Explore with Demo Data"))
                                     .font(.subheadline.weight(.medium))
                                     .frame(maxWidth: .infinity)
                             }
@@ -217,7 +218,7 @@ struct LoginView: View {
                             .buttonBorderShape(.capsule)
                             .accessibilityIdentifier("demo-login")
 
-                            Text("演示模式使用本地样例数据，不登录真实教务。")
+                            Text(L10n.t("演示模式使用本地样例数据，不登录真实教务。", "Demo mode uses local sample data and does not sign in."))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
@@ -239,20 +240,22 @@ struct LoginView: View {
         GeometryReader { formGeo in
             ScrollView {
                 VStack(spacing: 16) {
+                    HStack {
+                        Spacer()
+                        LanguagePickerMenu(compact: true)
+                    }
                     if includeCompactHeader {
-                        Spacer(minLength: 24)
                         header
                     } else {
-                        Spacer(minLength: 16)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("登录教务在线")
+                            Text(L10n.t("登录教务在线", "Sign In to Academic Portal"))
                                 .font(.title2.bold())
                             #if DEBUG
-                            Text("支持校园网直连、校外 aTrust 通道及演示模式体验")
+                            Text(L10n.t("支持校园网直连、校外 aTrust 通道及演示模式体验", "Supports Campus Direct, Off-Campus aTrust VPN, and Demo Mode"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             #else
-                            Text("支持校园网直连与校外 aTrust 通道")
+                            Text(L10n.t("支持校园网直连与校外 aTrust 通道", "Supports Campus Direct and Off-Campus aTrust VPN"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             #endif
@@ -268,13 +271,13 @@ struct LoginView: View {
                     Button {
                         app.enterDemo(skipGuide: ProcessInfo.processInfo.arguments.contains("-skipGuide"))
                     } label: {
-                        Text("使用演示数据进入")
+                        Text(L10n.t("使用演示数据进入", "Explore with Demo Data"))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .accessibilityIdentifier("demo-login")
-                    Text("演示模式使用本地样例数据，不会登录真实教务系统。")
+                    Text(L10n.t("演示模式使用本地样例数据，不会登录真实教务系统。", "Demo mode uses local sample data and will not sign in to the live portal."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -310,7 +313,7 @@ struct LoginView: View {
                     Text("BetterHRBUST")
                         .font(.system(size: isCompactHeight ? 30 : 38, weight: .bold))
                         .foregroundStyle(.white)
-                    Text("哈尔滨理工大学教务在线 · 原生 SwiftUI 客户端")
+                    Text(L10n.t("哈尔滨理工大学教务在线 · 原生 SwiftUI 客户端", "HRBUST Academic Portal · Native SwiftUI Client"))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.white.opacity(0.88))
                 }
@@ -318,9 +321,9 @@ struct LoginView: View {
 
                 if !isCompactHeight {
                     VStack(alignment: .leading, spacing: 8) {
-                        showcaseFeature(icon: "calendar", text: "周 / 日 / 课表多视图与临时调课")
-                        showcaseFeature(icon: "chart.bar.doc.horizontal.fill", text: "GPA、学位绩点与推免自检算法")
-                        showcaseFeature(icon: "sparkles", text: "aTrust 校外直连与本地教务 AI 助手")
+                        showcaseFeature(icon: "calendar", text: L10n.t("周 / 日 / 课表多视图与临时调课", "Week & day schedule views with rescheduling"))
+                        showcaseFeature(icon: "chart.bar.doc.horizontal.fill", text: L10n.t("GPA、学位绩点与推免自检算法", "GPA (5.0 Scale), Degree GPA & recommendation check"))
+                        showcaseFeature(icon: "sparkles", text: L10n.t("aTrust 校外直连与本地教务 AI 助手", "Off-Campus aTrust VPN & local AI assistant"))
                     }
                     .padding(14)
                     .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -353,16 +356,17 @@ struct LoginView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             Text("BetterHRBUST")
                 .font(.largeTitle.bold())
-            Text("哈尔滨理工大学教务在线")
+            Text(L10n.t("哈尔滨理工大学教务在线", "Harbin University of Science and Technology (HRBUST)"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .padding(.bottom, 4)
     }
 
     private var modePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("连接方式", selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
+            Picker(L10n.t("连接方式", "Connection Mode"), selection: Binding(get: { app.connectionMode }, set: { app.applyConnectionMode($0) })) {
                 ForEach(ConnectionMode.allCases) { mode in
                     Text(mode.title).tag(mode)
                 }
@@ -371,7 +375,7 @@ struct LoginView: View {
             .accessibilityIdentifier("connection-mode")
 
             if app.username.isEmpty && app.connectionMode == .direct && !app.sessionExpired {
-                Text("首次登录需要校园网或校外 aTrust。校内可直接登录；校外请在上方切换到「校外 aTrust」。")
+                Text(L10n.t("首次登录需要校园网或校外 aTrust。校内可直接登录；校外请在上方切换到「校外 aTrust」。", "First sign-in requires campus network or Off-Campus aTrust VPN. Switch to \"Off-Campus aTrust VPN\" above when off campus."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -381,14 +385,14 @@ struct LoginView: View {
     private var customCard: some View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("自定义教务根地址").font(.headline)
+                Text(L10n.t("自定义教务根地址", "Custom Portal Base URL")).font(.headline)
                 TextField("https://example.edu.cn/academic/", text: $customDraft)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
                     .padding(10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Button("应用地址") {
+                Button(L10n.t("应用地址", "Apply URL")) {
                     app.customBaseUrl = customDraft
                     if let message = app.applyCustomBaseUrl() { error = message }
                 }
@@ -403,19 +407,19 @@ struct LoginView: View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接")
+                    Text(atrust.status.connected ? L10n.t("校外 aTrust 已连接", "Off-Campus aTrust VPN Connected") : L10n.t("校外 aTrust 未连接", "Off-Campus aTrust VPN Disconnected"))
                         .font(.headline)
                     Spacer()
-                    StatusPill(text: atrust.status.connected ? "已连接" : "未连接", color: atrust.status.connected ? AppTheme.emerald : .orange)
+                    StatusPill(text: atrust.status.connected ? L10n.t("已连接", "Connected") : L10n.t("未连接", "Disconnected"), color: atrust.status.connected ? AppTheme.emerald : .orange)
                 }
                 Text(atrustStatusDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if atrust.status.connected {
                     HStack(spacing: 8) {
-                        Button("检测") { Task { _ = await atrust.checkOnline() } }
+                        Button(L10n.t("检测", "Check")) { Task { _ = await atrust.checkOnline() } }
                             .buttonStyle(.bordered)
-                        Button("断开") {
+                        Button(L10n.t("断开", "Disconnect")) {
                             Task {
                                 await atrust.logout()
                                 resetATrustForm()
@@ -427,21 +431,21 @@ struct LoginView: View {
                     }
                     .font(.caption.weight(.semibold))
                 } else if atrustNeedSms {
-                    Text(atrustMaskedPhone.isEmpty ? "请获取并输入统一身份认证短信验证码" : "请向绑定手机 \(atrustMaskedPhone) 获取短信验证码")
+                    Text(atrustMaskedPhone.isEmpty ? L10n.t("请获取并输入统一身份认证短信验证码", "Request and enter your SSO SMS verification code") : (L10n.isEnglish ? "Request an SMS code sent to \(atrustMaskedPhone)" : "请向绑定手机 \(atrustMaskedPhone) 获取短信验证码"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 8) {
-                        TextField("6 位短信验证码", text: $atrustSmsCode)
+                        TextField(L10n.t("6 位短信验证码", "6-digit SMS Code"), text: $atrustSmsCode)
                             .keyboardType(.numberPad)
                             .padding(10)
                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        Button("发送短信") {
+                        Button(L10n.t("发送短信", "Send SMS")) {
                             Task { await sendATrustSms() }
                         }
                         .buttonStyle(.bordered)
                         .disabled(atrustBusy)
                     }
-                    Toggle("短期内免重复短信验证", isOn: $atrustSkipReAuth)
+                    Toggle(L10n.t("短期内免重复短信验证", "Skip repeated SMS checks briefly"), isOn: $atrustSkipReAuth)
                         .font(.caption)
                     HStack(spacing: 8) {
                         Button {
@@ -449,7 +453,7 @@ struct LoginView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 if atrustBusy { ProgressView().tint(.white).controlSize(.small) }
-                                Text(atrustBusy ? "校验中…" : "完成验证")
+                                Text(atrustBusy ? L10n.t("校验中…", "Verifying…") : L10n.t("完成验证", "Verify"))
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -457,7 +461,7 @@ struct LoginView: View {
                         .buttonBorderShape(.capsule)
                         .disabled(atrustBusy || atrustSmsCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                        Button("返回") {
+                        Button(L10n.t("返回", "Back")) {
                             atrustNeedSms = false
                             atrustSmsCode = ""
                             atrustError = ""
@@ -466,7 +470,7 @@ struct LoginView: View {
                         .disabled(atrustBusy)
                     }
                 } else {
-                    TextField("统一身份认证学工号", text: $atrustUser)
+                    TextField(L10n.t("统一身份认证学工号", "SSO Student/Staff ID"), text: $atrustUser)
                         .keyboardType(.asciiCapable)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -475,9 +479,9 @@ struct LoginView: View {
                     HStack {
                         Group {
                             if atrustShowPass {
-                                TextField("统一身份认证密码", text: $atrustPass)
+                                TextField(L10n.t("统一身份认证密码", "SSO Password"), text: $atrustPass)
                             } else {
-                                SecureField("统一身份认证密码", text: $atrustPass)
+                                SecureField(L10n.t("统一身份认证密码", "SSO Password"), text: $atrustPass)
                             }
                         }
                         Button { atrustShowPass.toggle() } label: {
@@ -490,7 +494,7 @@ struct LoginView: View {
 
                     if atrustNeedCaptcha {
                         HStack(spacing: 8) {
-                            TextField("认证验证码", text: $atrustCaptcha)
+                            TextField(L10n.t("认证验证码", "SSO Captcha"), text: $atrustCaptcha)
                                 .keyboardType(.asciiCapable)
                                 .padding(10)
                                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -504,7 +508,7 @@ struct LoginView: View {
                                         .frame(width: 96, height: 38)
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 } else {
-                                    Text("刷新")
+                                    Text(L10n.t("刷新", "Refresh"))
                                         .font(.caption)
                                         .frame(width: 96, height: 38)
                                         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -519,7 +523,7 @@ struct LoginView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 if atrustBusy { ProgressView().tint(.white).controlSize(.small) }
-                                Text(atrustBusy ? "连接中…" : "连接 aTrust")
+                                Text(atrustBusy ? L10n.t("连接中…", "Connecting…") : L10n.t("连接 aTrust", "Connect aTrust"))
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -530,7 +534,7 @@ struct LoginView: View {
                         Button {
                             showBrowser = true
                         } label: {
-                            Label("浏览器", systemImage: "safari")
+                            Label(L10n.t("浏览器", "Browser"), systemImage: "safari")
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
@@ -570,7 +574,7 @@ struct LoginView: View {
         switch outcome {
         case .done:
             resetATrustForm()
-            atrustTip = "校外 aTrust 已连接"
+            atrustTip = L10n.t("校外 aTrust 已连接", "Off-Campus aTrust VPN Connected")
             await app.refreshCaptcha()
         case .needCaptcha(let data, let msg):
             atrustNeedCaptcha = true
@@ -641,7 +645,7 @@ struct LoginView: View {
     private var atrustStatusDetail: String {
         let fallback = atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接"
         if atrust.status.message == fallback {
-            return atrust.status.connected ? "教务请求将通过校外通道访问。" : "连接成功后，教务请求将通过校外通道访问。"
+            return atrust.status.connected ? L10n.t("教务请求将通过校外通道访问。", "Academic requests will route through aTrust.") : L10n.t("连接成功后，教务请求将通过校外通道访问。", "Once connected, academic requests will route through aTrust.")
         }
         return atrust.status.message
     }
@@ -649,10 +653,10 @@ struct LoginView: View {
     private var expiredCard: some View {
         TintedCard(tint: AppTheme.amber, padding: 14, cornerRadius: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Label("登录状态已失效", systemImage: "exclamationmark.triangle.fill")
+                Label(L10n.t("登录状态已失效", "Session Expired"), systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppTheme.amber)
-                Text("教务会话已过期，本地缓存仍可离线查看。重新登录后将恢复在线同步。")
+                Text(L10n.t("教务会话已过期，本地缓存仍可离线查看。重新登录后将恢复在线同步。", "Your Academic Portal session has expired. Offline Cache remains readable. Sign in again to resume syncing."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -662,7 +666,7 @@ struct LoginView: View {
     private var formCard: some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                TextField("学号（例如 2401234567）", text: $username)
+                TextField(L10n.t("学号（例如 2401234567）", "Student ID (e.g. 2401234567)"), text: $username)
                     .keyboardType(.numberPad)
                     .textContentType(.username)
                     .padding(12)
@@ -672,9 +676,9 @@ struct LoginView: View {
                 HStack {
                     Group {
                         if showPassword {
-                            TextField("密码", text: $password)
+                            TextField(L10n.t("密码", "Password"), text: $password)
                         } else {
-                            SecureField("密码", text: $password)
+                            SecureField(L10n.t("密码", "Password"), text: $password)
                         }
                     }
                     Button {
@@ -688,7 +692,7 @@ struct LoginView: View {
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 HStack(spacing: 10) {
-                    TextField("4 位验证码", text: $captcha)
+                    TextField(L10n.t("4 位验证码", "4-digit Captcha"), text: $captcha)
                         .keyboardType(.asciiCapable)
                         .padding(12)
                         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -703,7 +707,7 @@ struct LoginView: View {
                                 .frame(width: 108, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            Text(app.lastError.contains("验证码") ? "点击重试" : "获取中…")
+                            Text(app.lastError.contains("验证码") ? L10n.t("点击重试", "Tap to Retry") : L10n.t("获取中…", "Loading…"))
                                 .font(.caption)
                                 .frame(width: 108, height: 42)
                                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -712,7 +716,7 @@ struct LoginView: View {
                     .accessibilityIdentifier("captcha-image")
                 }
 
-                Toggle("记住密码（保存在 Keychain）", isOn: $app.rememberPassword)
+                Toggle(L10n.t("记住密码（保存在 Keychain）", "Remember Password (Keychain)"), isOn: $app.rememberPassword)
                     .font(.subheadline)
 
                 if !error.isEmpty {
@@ -731,7 +735,7 @@ struct LoginView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if loading { ProgressView().tint(.white).controlSize(.small) }
-                        Text(loading ? "正在登录..." : "登录")
+                        Text(loading ? L10n.t("正在登录...", "Signing In...") : L10n.t("登录", "Sign In"))
                             .font(.headline)
                     }
                     .frame(maxWidth: .infinity)
@@ -744,8 +748,8 @@ struct LoginView: View {
             }
         }
         .onAppear {
-            username = app.username
-            if app.rememberPassword { password = app.savedPassword }
+            if username.isEmpty { username = app.username }
+            if password.isEmpty && app.rememberPassword { password = app.savedPassword }
         }
     }
 
@@ -790,14 +794,14 @@ struct ATrustBrowserView: View {
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
-            .navigationTitle("浏览器登录 aTrust")
+            .navigationTitle(L10n.t("浏览器登录 aTrust", "Sign in to aTrust"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L10n.t("关闭", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(syncing ? "校验中…" : "完成同步") {
+                    Button(syncing ? L10n.t("校验中…", "Verifying…") : L10n.t("完成同步", "Done & Sync")) {
                         requestSyncTick += 1
                     }
                     .disabled(syncing)
@@ -886,7 +890,7 @@ private struct ATrustWebView: UIViewRepresentable {
                 syncCookies(auto: true)
             } else if isPortalWorkbench && !autoOpenedProxy {
                 autoOpenedProxy = true
-                DispatchQueue.main.async { self.onHint("正在自动进入教务在线获取访问通票…") }
+                DispatchQueue.main.async { self.onHint(L10n.t("正在自动进入教务在线获取访问通票…", "Opening Academic Portal to retrieve access token…")) }
                 if let target = URL(string: ATrustClient.webProxyBase) {
                     webView.load(URLRequest(url: target))
                 }
@@ -945,7 +949,7 @@ private struct ATrustWebView: UIViewRepresentable {
             guard !syncing else { return }
             syncing = true
             if !auto {
-                DispatchQueue.main.async { self.onHint("正在校验 aTrust 会话…") }
+                DispatchQueue.main.async { self.onHint(L10n.t("正在校验 aTrust 会话…", "Verifying aTrust session…")) }
             }
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] allCookies in
                 guard let self else { return }
@@ -963,12 +967,12 @@ private struct ATrustWebView: UIViewRepresentable {
                     let onWorkbench = current.contains("/portal/") && !current.contains("login") && !current.contains("shortcut.html")
                     if !auto && onWorkbench && !self.autoOpenedProxy {
                         self.autoOpenedProxy = true
-                        self.onHint("正在自动进入教务在线获取访问通票…")
+                        self.onHint(L10n.t("正在自动进入教务在线获取访问通票…", "Opening Academic Portal to retrieve access token…"))
                         if let target = URL(string: ATrustClient.webProxyBase) {
                             self.webView?.load(URLRequest(url: target))
                         }
                     } else if !auto {
-                        self.onHint("尚未检测到有效 aTrust 通票，请先完成登录")
+                        self.onHint(L10n.t("尚未检测到有效 aTrust 通票，请先完成登录", "No valid aTrust token detected yet. Please complete sign-in first."))
                     }
                 }
             }

@@ -29,19 +29,19 @@ func buildPortalView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.PortalScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TextWith(c, "教务门户", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.portal.title"), md3e.TextOptions{
 					Role:       tokens.HeadlineMedium,
 					Emphasized: true,
 					Color:      cs.OnBackground,
 				})
-				md3e.TextWith(c, "教务处公开栏目直连（无需登录，文章可弹窗阅读或跳转浏览器）", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.portal.subtitle"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
 			})
 
 			ui.Row(c).Gap(8).Children(func() {
-				if md3e.Button(c.Key("portal-refresh-btn"), "刷新栏目", md3e.ButtonOptions{
+				if md3e.Button(c.Key("portal-refresh-btn"), s.T("desktop.portal.refresh"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonTonal,
 					Size:        tokens.SizeXS,
 					LeadingIcon: symbols.Refresh.Draw,
@@ -49,7 +49,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 				}).Clicked() {
 					s.LoadPortalColumn(s.Portal.ColumnIdx, s.Portal.Page)
 				}
-				if md3e.Button(c.Key("portal-open-home"), "系统浏览器打开", md3e.ButtonOptions{
+				if md3e.Button(c.Key("portal-open-home"), s.T("desktop.portal.openSystem"), md3e.ButtonOptions{
 					Variant:      md3e.ButtonText,
 					Size:         tokens.SizeXS,
 					TrailingIcon: symbols.OpenInNew.Draw,
@@ -60,10 +60,10 @@ func buildPortalView(c *ui.Context, s *app.State) {
 		})
 
 		sectionTabs := []md3e.TabItem{
-			{Key: "news", Label: "栏目", Icon: symbols.Article.Draw},
-			{Key: "organization", Label: "机构与制度", Icon: symbols.AccountCircle.Draw},
-			{Key: "documents", Label: "常用文档", Icon: symbols.Description.Draw},
-			{Key: "search", Label: "站内搜索", Icon: symbols.Search.Draw},
+			{Key: "news", Label: s.T("desktop.portal.tabNews"), Icon: symbols.Article.Draw},
+			{Key: "organization", Label: s.T("desktop.portal.tabOrg"), Icon: symbols.AccountCircle.Draw},
+			{Key: "documents", Label: s.T("desktop.portal.tabDocs"), Icon: symbols.Description.Draw},
+			{Key: "search", Label: s.T("desktop.portal.tabSearch"), Icon: symbols.Search.Draw},
 		}
 		// 窄窗口下四个带图标的分段会撑出页面宽度导致末项被裁切：隐藏图标，把宽度让给文字。
 		if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
@@ -73,7 +73,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 		}
 		theme.GlassSegmentedTabs(c.Key("portal-sections"), sectionTabs, md3e.PillTabsOptions{
 			Selected: &s.Portal.Section,
-			Label:    "门户功能",
+			Label:    s.T("desktop.portal.tabSwitchLabel"),
 		})
 
 		md3e.AnimatedContent(c.Key("portal-section-content"), s.Portal.Section, func() {
@@ -90,7 +90,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 		}, md3e.TransitionOptions{Mode: md3e.TransitionFadeThrough})
 
 		// 教务原站功能：完整教务源站入口 + 2 列 Bento 卡片（对标 NativeEntriesScreen.kt）
-		theme.SectionHeader(c, "教务原站功能", "完整教务源站及选课、等级考试报名、重修与改密，统一在内置浏览器打开并同步登录态")
+		theme.SectionHeader(c, s.T("desktop.portal.srcTitle"), s.T("desktop.portal.srcSubtitle"))
 		theme.TonalSurfaceCard(c.Key("portal-source-site-card"), func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				theme.OrganicIconBadge(c, symbols.Public.Draw, theme.OrganicIconBadgeOptions{
@@ -101,18 +101,18 @@ func buildPortalView(c *ui.Context, s *app.State) {
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-						md3e.TitleText(c, "进入教务源站", md3e.TextOptions{
+						md3e.TitleText(c, s.T("desktop.portal.enterSrc"), md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 							Color:      cs.OnSurface,
 						})
-						theme.MetricPill(c, "内置浏览器", theme.MetricPillOptions{
+						theme.MetricPill(c, s.T("desktop.portal.builtInBrowser"), theme.MetricPillOptions{
 							ContainerColor: cs.PrimaryContainer,
 							ContentColor:   cs.OnPrimaryContainer,
 							Radius:         theme.RadiusBentoTag,
 						})
 					})
-					md3e.BodyText(c, "完整进入哈尔滨理工大学教务在线原站；应用内已登录时自动带入会话 Cookie，无需重复登录", md3e.TextOptions{
+					md3e.BodyText(c, s.T("desktop.portal.enterSrcDesc"), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -124,7 +124,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 		}, theme.TonalSurfaceCardOptions{
 			Padding: 16,
 			Radius:  theme.RadiusBentoCard,
-			Label:   "进入教务源站",
+			Label:   s.T("desktop.portal.enterSrc"),
 			OnClick: func() { s.OpenAcademicSourceSite() },
 		})
 		md3e.BentoGrid(c.Key("portal-native-entries"), func() {
@@ -171,7 +171,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 									Emphasized: true,
 									Color:      cs.OnSurface,
 								})
-								theme.MetricPill(c, "教务原站", theme.MetricPillOptions{
+								theme.MetricPill(c, s.T("desktop.portal.srcTag"), theme.MetricPillOptions{
 									ContainerColor: cs.SurfaceContainerHigh,
 									ContentColor:   cs.OnSurfaceVariant,
 									Radius:         theme.RadiusBentoTag,
@@ -211,7 +211,7 @@ func buildPortalView(c *ui.Context, s *app.State) {
 			MediumColumns:   2,
 			ExpandedColumns: 2,
 			Gap:             12,
-			Label:           "教务原站功能入口",
+			Label:           s.T("desktop.portal.srcGridLabel"),
 		})
 
 		// 处长信箱信息条
@@ -225,8 +225,8 @@ func buildPortalView(c *ui.Context, s *app.State) {
 						IconColor:      cs.OnSecondaryContainer,
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						md3e.TitleText(c, "教务处处长信箱", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-						md3e.BodyText(c, "对教学工作有建议或意见可直接来信 · 处长信箱 · "+campus.PortalMailbox, md3e.TextOptions{
+						md3e.TitleText(c, s.T("desktop.portal.mailboxTitle"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+						md3e.BodyText(c, s.T("desktop.portal.mailboxDesc", "mail", campus.PortalMailbox), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.OnSurfaceVariant,
 						})
@@ -249,8 +249,8 @@ func buildPortalView(c *ui.Context, s *app.State) {
 func buildPortalOrganization(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	theme.TonalSurfaceCard(c.Key("portal-org-card"), func() {
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
-			md3e.TitleText(c, "机构与制度", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-			md3e.BodyText(c, "教务处组织架构、岗位职责、办事流程与管理制度（点击阅读详情）", md3e.TextOptions{
+			md3e.TitleText(c, s.T("desktop.portal.tabOrg"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+			md3e.BodyText(c, s.T("desktop.portal.orgDesc"), md3e.TextOptions{
 				Role:  tokens.BodySmall,
 				Color: cs.OnSurfaceVariant,
 			})
@@ -318,8 +318,8 @@ func buildPortalOrganization(c *ui.Context, s *app.State, cs tokens.ColorScheme)
 func buildPortalDocuments(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	theme.TonalSurfaceCard(c.Key("portal-docs-card"), func() {
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
-			md3e.TitleText(c, "常用资料与文档", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-			md3e.BodyText(c, "校历、作息时间表与教学工作要点（点击直接阅读正文或下载附件）", md3e.TextOptions{
+			md3e.TitleText(c, s.T("desktop.portal.docsTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+			md3e.BodyText(c, s.T("desktop.portal.docsDesc"), md3e.TextOptions{
 				Role:  tokens.BodySmall,
 				Color: cs.OnSurfaceVariant,
 			})
@@ -369,20 +369,20 @@ func buildPortalDocuments(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			ui.Box(c).FillWidth().Height(1).Background(cs.OutlineVariant.Alpha(0.45))
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
-					md3e.TitleText(c, "资料下载", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-					md3e.LabelText(c, "按用途分区，附件与正文直接跳转教务处官网", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.portal.dlTitle"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+					md3e.LabelText(c, s.T("desktop.portal.dlDesc"), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
 				})
 				if s.Portal.Downloads.Busy || s.Portal.Downloads.Error != "" {
-					loadStatus(c, "portal-downloads-status", "正在加载资料下载", &s.Portal.Downloads)
+					loadStatus(c, s, "portal-downloads-status", s.T("desktop.portal.dlLoading"), &s.Portal.Downloads)
 				}
 			})
 			if s.Portal.Downloads.Ready {
 				groups := s.Portal.Downloads.Value
 				if len(groups) == 0 {
-					emptyHint(c, cs, "资料下载栏目暂无可用条目")
+					emptyHint(c, cs, s.T("desktop.portal.dlEmpty"))
 				} else {
 					md3e.BentoGrid(c.Key("portal-download-groups"), func() {
 						for gi, group := range groups {
@@ -429,7 +429,7 @@ func buildPortalDocuments(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 						MediumColumns:   2,
 						ExpandedColumns: 2,
 						Gap:             10,
-						Label:           "资料下载分组",
+						Label:           s.T("desktop.portal.dlGroupLabel"),
 					})
 				}
 			}
@@ -450,21 +450,21 @@ func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs
 	})
 
 	if s.Portal.Loading {
-		md3e.LinearWavyProgress(c.Key("portal-loading"), -1, md3e.ProgressOptions{Label: "正在加载门户栏目"})
+		md3e.LinearWavyProgress(c.Key("portal-loading"), -1, md3e.ProgressOptions{Label: s.T("desktop.portal.loadingCat")})
 	}
 
 	if s.Portal.Stale && !s.Portal.Loading {
-		theme.FeedbackBanner(c, "portal-stale", theme.StatusWarning, "离线缓存", "当前展示的是上次成功加载的栏目内容，点击「刷新栏目」即可更新。")
+		theme.FeedbackBanner(c, "portal-stale", theme.StatusWarning, s.T("desktop.tools.offlineCache"), s.T("desktop.portal.staleHint"))
 	}
 
 	if s.Portal.Error != "" {
 		theme.TonalSurfaceCard(c.Key("portal-err-card"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				md3e.TextWith(c, "加载失败："+s.Portal.Error, md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.portal.loadFail", "err", s.Portal.Error), md3e.TextOptions{
 					Role:  tokens.BodyMedium,
 					Color: cs.OnErrorContainer,
 				})
-				if md3e.Button(c.Key("portal-retry-btn"), "重试", md3e.ButtonOptions{
+				if md3e.Button(c.Key("portal-retry-btn"), s.T("desktop.common.retry"), md3e.ButtonOptions{
 					Variant: md3e.ButtonTonal,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -481,7 +481,7 @@ func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs
 
 	if len(s.Portal.Articles) == 0 && !s.Portal.Loading && s.Portal.Error == "" {
 		theme.TonalSurfaceCard(c.Key("portal-empty-card"), func() {
-			emptyHint(c, cs, "点击「刷新栏目」拉取教务处最新通知与新闻")
+			emptyHint(c, cs, s.T("desktop.portal.emptyHint"))
 		})
 	} else {
 		for i, item := range s.Portal.Articles {
@@ -503,7 +503,7 @@ func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs
 							})
 						}
 					})
-					if md3e.IconButton(c.Key(fmt.Sprintf("portal-art-ext-%d", i)), "浏览器打开文章", symbols.OpenInNew.Draw, md3e.IconButtonOptions{
+					if md3e.IconButton(c.Key(fmt.Sprintf("portal-art-ext-%d", i)), s.T("desktop.portal.openArtExt"), symbols.OpenInNew.Draw, md3e.IconButtonOptions{
 						Variant: md3e.IconButtonStandard,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
@@ -522,18 +522,18 @@ func buildPortalColumns(c *ui.Context, s *app.State, cs tokens.ColorScheme, tabs
 
 		// 翻页控件
 		ui.Row(c).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(10).Children(func() {
-			if md3e.Button(c.Key("portal-prev-page"), "上一页", md3e.ButtonOptions{
+			if md3e.Button(c.Key("portal-prev-page"), s.T("desktop.common.prev"), md3e.ButtonOptions{
 				Variant:  md3e.ButtonOutlined,
 				Size:     tokens.SizeXS,
 				Disabled: s.Portal.Page <= 1 || s.Portal.Loading,
 			}).Clicked() {
 				s.LoadPortalColumn(s.Portal.ColumnIdx, s.Portal.Page-1)
 			}
-			md3e.TextWith(c, fmt.Sprintf("第 %d 页", s.Portal.Page), md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.portal.pageNum", "page", fmt.Sprintf("%d", s.Portal.Page)), md3e.TextOptions{
 				Role:        tokens.LabelMedium,
 				TabularNums: true,
 			})
-			if md3e.Button(c.Key("portal-next-page"), "下一页", md3e.ButtonOptions{
+			if md3e.Button(c.Key("portal-next-page"), s.T("desktop.common.next"), md3e.ButtonOptions{
 				Variant:  md3e.ButtonOutlined,
 				Size:     tokens.SizeXS,
 				Disabled: s.Portal.Loading || len(s.Portal.Articles) == 0,
@@ -548,15 +548,15 @@ func buildPortalSearch(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 	theme.TonalSurfaceCard(c.Key("portal-search-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			md3e.TitleText(c, "门户站内搜索", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+			md3e.TitleText(c, s.T("desktop.portal.searchTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 			ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				theme.TextInput(c, "portal-keyword", &s.Portal.Keyword, theme.TextInputOptions{
-					Placeholder: "输入公告关键词，如 选课、缓考、四六级…",
+					Placeholder: s.T("desktop.portal.searchPh"),
 					LeadingIcon: symbols.Search.Draw,
 					Disabled:    s.Portal.Search.Busy,
 					OnSubmitted: func(string) { s.SearchPortal() },
 				}).Grow(1).MinWidth(240)
-				if md3e.Button(c.Key("portal-search"), "搜索门户", md3e.ButtonOptions{
+				if md3e.Button(c.Key("portal-search"), s.T("desktop.portal.searchBtn"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonFilled,
 					Size:        tokens.SizeS,
 					LeadingIcon: symbols.Search.Draw,
@@ -565,9 +565,9 @@ func buildPortalSearch(c *ui.Context, s *app.State) {
 					s.SearchPortal()
 				}
 			})
-			loadStatus(c, "portal-search-progress", "正在检索教务处门户", &s.Portal.Search)
+			loadStatus(c, s, "portal-search-progress", s.T("desktop.portal.searching"), &s.Portal.Search)
 			if s.Portal.Search.Ready && len(s.Portal.Search.Value) == 0 {
-				emptyHint(c, cs, "未找到匹配的门户文章，试试更短的关键词")
+				emptyHint(c, cs, s.T("desktop.portal.searchEmpty"))
 			}
 			if s.Portal.Search.Ready && len(s.Portal.Search.Value) > 0 {
 				for i, item := range s.Portal.Search.Value {
@@ -621,13 +621,13 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 	}
 
 	theme.AlertDialog(c.Key("portal-article-dialog"), &s.Portal.DetailOpen, md3e.AlertDialogOptions{
-		Headline:       nonEmptyText(art.Title, "门户文章详情"),
+		Headline:       nonEmptyText(art.Title, s.T("desktop.portal.artDetail")),
 		DismissOnScrim: true,
 		Width:          dialogWidth,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if art.Table == "majors" {
-					buildMajorsTable(c)
+					buildMajorsTable(c, s)
 					return
 				}
 				if s.Portal.DetailLoading {
@@ -640,7 +640,7 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 					})
 				}
 				if s.Portal.DetailStale && !s.Portal.DetailLoading {
-					md3e.TextWith(c, "离线缓存内容，联网后重新打开可更新", md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.portal.cachedArtHint"), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -663,12 +663,12 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 								Radius(10)
 						}
 					} else if s.Portal.ImageLoading[imgURL] {
-						md3e.TextWith(c, "正在加载图片…", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.portal.imgLoading"), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.OnSurfaceVariant,
 						})
 					} else if errMsg := s.Portal.ImageErrors[imgURL]; errMsg != "" {
-						md3e.TextWith(c, "图片加载失败："+errMsg, md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.portal.imgErr", "err", errMsg), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.Error,
 						})
@@ -688,13 +688,13 @@ func buildPortalDetailDialog(c *ui.Context, s *app.State) {
 			})
 		},
 		Dismiss: &md3e.DialogAction{
-			Label: "浏览器打开",
+			Label: s.T("desktop.portal.openBrowser"),
 			OnClick: func() {
 				s.OpenExternal(s.Portal.ActiveURL)
 			},
 		},
 		Confirm: &md3e.DialogAction{
-			Label: "关闭",
+			Label: s.T("desktop.common.close"),
 		},
 	})
 }
@@ -705,17 +705,17 @@ func buildNoticesCalendarView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.NoticesScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-			md3e.TextWith(c, "教学公告与校历", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.notices.title"), md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
 			theme.GlassSegmentedTabs(c.Key("notices-cal-tabs"), []md3e.TabItem{
-				{Key: "notices", Label: "教学公告", Icon: symbols.Notifications.Draw},
-				{Key: "calendar", Label: "学校校历", Icon: symbols.CalendarToday.Draw},
+				{Key: "notices", Label: s.T("desktop.notices.tabNotices"), Icon: symbols.Notifications.Draw},
+				{Key: "calendar", Label: s.T("desktop.notices.tabCalendar"), Icon: symbols.CalendarToday.Draw},
 			}, md3e.PillTabsOptions{
 				Selected: &s.Portal.NoticesSubTab,
-				Label:    "公告与校历切换",
+				Label:    s.T("desktop.notices.switchLabel"),
 			})
 		})
 
@@ -740,7 +740,7 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 			nf := theme.TextInput(c, "notices-search", &s.Portal.NoticeQuery, theme.TextInputOptions{
-				Placeholder: "搜索公告标题或正文…",
+				Placeholder: s.T("desktop.notices.searchPh"),
 				LeadingIcon: symbols.Search.Draw,
 			})
 			nf.Grow(1).MinWidth(220)
@@ -750,12 +750,12 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 				s.Portal.NoticeWeek = 0
 			}
 			weekChoices := make([]md3e.SelectChoice[int], 0, teachingWeeks+1)
-			weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: 0, Label: "全部周次"})
+			weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: 0, Label: s.T("desktop.notices.allWeeks")})
 			for w := 1; w <= teachingWeeks; w++ {
-				weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: w, Label: fmt.Sprintf("第 %d 周", w)})
+				weekChoices = append(weekChoices, md3e.SelectChoice[int]{Value: w, Label: s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", w))})
 			}
 			md3e.Select(c.Key("notice-week-select"), &s.Portal.NoticeWeek, weekChoices, md3e.SelectOptions[int]{
-				Label:   "教学周",
+				Label:   s.T("desktop.room.week"),
 				Variant: md3e.TextFieldOutlined,
 				OnChanged: func(week int) {
 					s.Portal.NoticeWeekError = ""
@@ -768,7 +768,7 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			}).MinWidth(150)
 
 			if s.Portal.NoticeWeek > 0 {
-				if md3e.Button(c.Key("notice-week-refresh"), "刷新本周", md3e.ButtonOptions{
+				if md3e.Button(c.Key("notice-week-refresh"), s.T("desktop.notices.refreshWeek"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonTonal,
 					Size:        tokens.SizeXS,
 					LeadingIcon: symbols.Refresh.Draw,
@@ -781,15 +781,15 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		})
 
 		if s.Portal.NoticeWeekBusy {
-			md3e.LinearWavyProgress(c.Key("notice-week-loading"), -1, md3e.ProgressOptions{Label: "正在拉取本周教学公告"})
+			md3e.LinearWavyProgress(c.Key("notice-week-loading"), -1, md3e.ProgressOptions{Label: s.T("desktop.notices.loadingWeek")})
 		}
 		if s.Portal.NoticeWeekError != "" {
-			theme.FeedbackBanner(c, "notice-week-error", theme.StatusDanger, "本周公告加载失败", s.Portal.NoticeWeekError)
+			theme.FeedbackBanner(c, "notice-week-error", theme.StatusDanger, s.T("desktop.notices.weekErr"), s.Portal.NoticeWeekError)
 		}
 
 		if len(data.Notices) == 0 {
 			theme.TonalSurfaceCard(c.Key("notices-empty"), func() {
-				emptyHint(c, cs, "暂无教学公告缓存")
+				emptyHint(c, cs, s.T("desktop.notices.empty"))
 			})
 			return
 		}
@@ -798,7 +798,7 @@ func buildNoticesTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			nCopy := item
 			theme.TonalSurfaceCard(c.Key(fmt.Sprintf("notice-card-%d", i)), func() {
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					md3e.TextWith(c, nonEmptyText(nCopy.Title, "教学公告"), md3e.TextOptions{
+					md3e.TextWith(c, nonEmptyText(nCopy.Title, s.T("desktop.dash.noticeDefault")), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 					})
@@ -830,11 +830,11 @@ func buildNoticeDetailDialog(c *ui.Context, s *app.State) {
 	}
 	n := *s.Portal.SelectedNotice
 	theme.AlertDialog(c.Key("notice-detail-dialog"), &s.Portal.NoticeOpen, md3e.AlertDialogOptions{
-		Headline:       nonEmptyText(n.Title, "教学公告"),
+		Headline:       nonEmptyText(n.Title, s.T("desktop.dash.noticeDefault")),
 		SupportingText: n.Content,
 		DismissOnScrim: true,
 		Width:          500,
-		Confirm:        &md3e.DialogAction{Label: "知道了"},
+		Confirm:        &md3e.DialogAction{Label: s.T("desktop.common.gotIt")},
 	})
 }
 
@@ -845,7 +845,7 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
 		if err != nil {
-			md3e.TextWith(c, "校历数据解析失败："+err.Error(), md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.cal.parseErr", "err", err.Error()), md3e.TextOptions{
 				Role:  tokens.BodyMedium,
 				Color: cs.Error,
 			})
@@ -855,17 +855,17 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		theme.TonalSurfaceCard(c.Key("cal-meta-card"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 				ui.Column(c).Gap(3).Children(func() {
-					md3e.TextWith(c, "哈尔滨理工大学校历 · "+nonEmptyText(cal.AcademicYear, "本学年"), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.cal.titleFmt", "year", nonEmptyText(cal.AcademicYear, s.T("desktop.cal.thisYear"))), md3e.TextOptions{
 						Role:       tokens.TitleMedium,
 						Emphasized: true,
 					})
-					md3e.TextWith(c, "核对日期："+nonEmptyText(cal.VerifiedOn, "未知"), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.cal.verifiedOn", "date", nonEmptyText(cal.VerifiedOn, s.T("desktop.cal.unknown"))), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.OnSurfaceVariant,
 					})
 				})
 				if cal.SourceURL != "" {
-					if md3e.Button(c.Key("cal-open-src"), "查看官方校历来源", md3e.ButtonOptions{
+					if md3e.Button(c.Key("cal-open-src"), s.T("desktop.cal.openSource"), md3e.ButtonOptions{
 						Variant:      md3e.ButtonTonal,
 						Size:         tokens.SizeXS,
 						TrailingIcon: symbols.OpenInNew.Draw,
@@ -883,15 +883,15 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 		if s.Portal.CalendarLoading || s.Portal.CalendarError != "" || (s.Portal.CalendarDetail != nil && len(s.Portal.CalendarDetail.Images) > 0) {
 			theme.TonalSurfaceCard(c.Key("cal-image-card"), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
-					md3e.TextWith(c, "官方校历图览", md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.cal.imagesTitle"), md3e.TextOptions{
 						Role:       tokens.TitleMedium,
 						Emphasized: true,
 					})
 					if s.Portal.CalendarLoading {
-						md3e.LinearWavyProgress(c.Key("cal-img-loading"), -1, md3e.ProgressOptions{Label: "正在加载官方校历图片"})
+						md3e.LinearWavyProgress(c.Key("cal-img-loading"), -1, md3e.ProgressOptions{Label: s.T("desktop.cal.imagesLoading")})
 					}
 					if s.Portal.CalendarError != "" {
-						md3e.TextWith(c, "校历图片加载失败："+s.Portal.CalendarError, md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.cal.imagesErr", "err", s.Portal.CalendarError), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.Error,
 						})
@@ -911,7 +911,7 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 							} else if s.Portal.ImageLoading[imgURL] {
 								md3e.LinearWavyProgress(c.Key(fmt.Sprintf("cal-img-prog-%d", idx)), -1)
 							} else if errMsg := s.Portal.ImageErrors[imgURL]; errMsg != "" {
-								md3e.TextWith(c, "图片加载失败："+errMsg, md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.portal.imgErr", "err", errMsg), md3e.TextOptions{
 									Role:  tokens.BodySmall,
 									Color: cs.Error,
 								})
@@ -941,9 +941,9 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 							Emphasized: true,
 							Color:      fg,
 						})
-						pillText := fmt.Sprintf("共 %d 教学周", sem.TeachingWeeks)
+						pillText := s.T("desktop.cal.weeksTotal", "n", fmt.Sprintf("%d", sem.TeachingWeeks))
 						if isCurrent && hasWeek {
-							pillText = fmt.Sprintf("当前第 %d / %d 周", curWeek, sem.TeachingWeeks)
+							pillText = s.T("desktop.cal.weeksCurrent", "cur", fmt.Sprintf("%d", curWeek), "total", fmt.Sprintf("%d", sem.TeachingWeeks))
 						}
 						theme.MetricPill(c, pillText, theme.MetricPillOptions{
 							ContainerColor: cs.Primary,
@@ -951,14 +951,14 @@ func buildCalendarTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 							TabularNums:    true,
 						})
 					})
-					md3e.TextWith(c, fmt.Sprintf("开学日期：%s · 教学结束：%s · 学期结束：%s", sem.StartDate, sem.TeachingEndDate, sem.PeriodEndDate), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.cal.datesFmt", "start", sem.StartDate, "teachEnd", sem.TeachingEndDate, "periodEnd", sem.PeriodEndDate), md3e.TextOptions{
 						Role:        tokens.BodySmall,
 						Color:       fg.Alpha(0.84),
 						TabularNums: true,
 					})
 					if isCurrent && hasWeek && sem.TeachingWeeks > 0 {
 						md3e.LinearWavyProgress(c.Key(fmt.Sprintf("cal-sem-prog-%d", i)), float64(curWeek)/float64(sem.TeachingWeeks), md3e.ProgressOptions{
-							Label: "当前学期进度",
+							Label: s.T("desktop.cal.progressLabel"),
 						})
 					}
 				})

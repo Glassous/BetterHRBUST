@@ -28,8 +28,12 @@ type atrustEventMsg struct {
 
 func (m atrustEventMsg) Target() ui.ID { return ui.ScreenSync }
 
-// HandleEsc 在处于 aTrust 子面板时优先消费 esc，返回教务登录表单而不是直接退出页面。
+// HandleEsc 在处于语言选择器或 aTrust 子面板时优先消费 esc。
 func (s *Sync) HandleEsc() (bool, tea.Cmd) {
+	if s.langPickerOpen {
+		s.langPickerOpen = false
+		return true, nil
+	}
 	if !s.atrustMode {
 		return false, nil
 	}

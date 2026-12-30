@@ -5,21 +5,21 @@
   >
     <!-- 接入方式切换条 -->
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="text-[12.5px] font-medium text-[var(--md-sys-color-on-surface)]">接入方式</div>
+      <div class="text-[12.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('atrust.modeLabel') }}</div>
       <div class="flex flex-wrap items-center gap-1.5">
         <UiButton
           :variant="connectionMode === 'direct' ? 'primary' : 'outline'"
           size="sm"
           @click="switchMode('direct')"
         >
-          校园网直连
+          {{ t('auth.direct') }}
         </UiButton>
         <UiButton
           :variant="connectionMode === 'atrust' ? 'primary' : 'outline'"
           size="sm"
           @click="switchMode('atrust')"
         >
-          校外 aTrust
+          {{ t('auth.atrust') }}
         </UiButton>
       </div>
     </div>
@@ -29,9 +29,9 @@
       v-if="unsupportedNotice && !isATrust"
       class="rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-warning-border)] bg-[var(--app-color-warning-container)] p-2.5 text-[12px] text-[var(--md-sys-color-on-surface)] leading-relaxed"
     >
-      当前静态部署未启用 <code class="text-[11px]">/__atrust</code> 代理接口，已保持校园网直连模式。本地请使用
-      <code class="text-[11px]">npm run dev</code> / <code class="text-[11px]">npm run preview</code>，
-      或自托管部署服务端并设置 <code class="text-[11px]">ATRUST_PROXY_ENABLED=true</code>。
+      {{ t('atrust.unsupportedNotice1') }} <code class="text-[11px]">/__atrust</code> {{ t('atrust.unsupportedNotice2') }}
+      <code class="text-[11px]">npm run dev</code> / <code class="text-[11px]">npm run preview</code>{{ t('atrust.unsupportedNotice3') }}
+      <code class="text-[11px]">ATRUST_PROXY_ENABLED=true</code>.
     </div>
 
     <!-- 校外 aTrust 免客户端认证区 -->
@@ -39,10 +39,10 @@
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface)]">
-            哈理工 aTrust 免客户端通道
+            {{ t('atrust.channelTitle') }}
           </div>
           <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)] mt-0.5">
-            经同源代理直连 HTTPS 统一身份认证，仅在服务端会话保留网关通票
+            {{ t('atrust.channelSubtitle') }}
           </div>
         </div>
         <span
@@ -53,7 +53,7 @@
               : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-color-on-surface-muted)]'
           "
         >
-          {{ status.connected ? (status.verified ? (status.username ? `已连接 · ${status.username}` : '已连接') : '通票已保存') : (status.hasPortal ? '教务通道待连接' : '未连接') }}
+          {{ status.connected ? (status.verified ? (status.username ? t('atrust.connectedUser', { user: status.username }) : t('atrust.connected')) : t('atrust.ticketSaved')) : (status.hasPortal ? t('atrust.portalPending') : t('atrust.disconnected')) }}
         </span>
       </div>
 
@@ -62,40 +62,40 @@
         v-if="statusLoaded && !status.supported"
         class="rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-warning-border)] bg-[var(--app-color-warning-container)] p-2.5 text-[12px] text-[var(--md-sys-color-on-surface)] leading-relaxed"
       >
-        当前静态部署未启用 <code class="text-[11px]">/__atrust</code> 代理接口。本地请使用
-        <code class="text-[11px]">npm run dev</code> / <code class="text-[11px]">npm run preview</code>，
-        或自托管部署服务端并设置 <code class="text-[11px]">ATRUST_PROXY_ENABLED=true</code>。
+        {{ t('atrust.unsupportedNotice1') }} <code class="text-[11px]">/__atrust</code> {{ t('atrust.unsupportedNotice2Short') }}
+        <code class="text-[11px]">npm run dev</code> / <code class="text-[11px]">npm run preview</code>{{ t('atrust.unsupportedNotice3') }}
+        <code class="text-[11px]">ATRUST_PROXY_ENABLED=true</code>.
       </div>
 
       <!-- 已连接操作 -->
       <div v-else-if="status.connected" class="flex flex-wrap items-center gap-2">
         <UiButton variant="outline" size="sm" :disabled="busy || checking" @click="handleCheckOnline">
-          {{ checking ? '检测中...' : '检查在线状态' }}
+          {{ checking ? t('atrust.checking') : t('atrust.checkOnline') }}
         </UiButton>
         <UiButton variant="outline" size="sm" :disabled="busy || checking" @click="handleLogout">
-          断开 aTrust
+          {{ t('atrust.disconnect') }}
         </UiButton>
       </div>
 
       <!-- 未连接：统一身份认证密码 / 短信二次验证表单 -->
       <div v-else-if="status.supported" class="space-y-2.5">
         <div v-if="status.hasPortal" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-high)] p-2.5">
-          <span class="text-[12px] leading-relaxed">已保存统一认证会话，可先尝试恢复教务通道。</span>
+          <span class="text-[12px] leading-relaxed">{{ t('atrust.portalSavedHint') }}</span>
           <UiButton variant="outline" size="sm" :disabled="busy || checking" :loading="checking" @click="handleCheckOnline">
-            恢复教务通道
+            {{ t('atrust.restoreChannel') }}
           </UiButton>
         </div>
         <template v-if="!needMfa">
           <UiInput
             v-model="form.username"
-            placeholder="统一身份认证学工号（与智慧理工相同）"
+            :placeholder="t('atrust.usernamePlaceholder')"
             autocomplete="username"
             :disabled="busy"
           />
           <UiInput
             v-model="form.password"
             type="password"
-            placeholder="统一身份认证密码"
+            :placeholder="t('atrust.passwordPlaceholder')"
             autocomplete="current-password"
             :disabled="busy"
             @enter="handlePasswordLogin"
@@ -103,7 +103,7 @@
           <div v-if="needCaptcha" class="flex items-center gap-2">
             <UiInput
               v-model="form.captcha"
-              placeholder="认证图片验证码"
+              :placeholder="t('atrust.captchaPlaceholder')"
               class="flex-1"
               :disabled="busy"
               @enter="handlePasswordLogin"
@@ -111,26 +111,26 @@
             <button
               type="button"
               class="h-[38px] w-24 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] overflow-hidden bg-[var(--md-sys-color-surface)] flex items-center justify-center cursor-pointer"
-              title="点击刷新验证码"
+              :title="t('atrust.refreshCaptchaTitle')"
               @click="handleRefreshCaptcha"
             >
-              <img v-if="captchaDataUrl" :src="captchaDataUrl" alt="CAS 验证码" class="w-full h-full object-contain" />
-              <span v-else class="text-[11px] text-[var(--app-color-on-surface-muted)]">刷新</span>
+              <img v-if="captchaDataUrl" :src="captchaDataUrl" :alt="t('atrust.casCaptchaAlt')" class="w-full h-full object-contain" />
+              <span v-else class="text-[11px] text-[var(--app-color-on-surface-muted)]">{{ t('common.refresh') }}</span>
             </button>
           </div>
           <UiButton variant="primary" size="sm" :loading="busy" :disabled="busy" @click="handlePasswordLogin">
-            {{ busy ? '正在连接 aTrust...' : '连接校园 VPN（aTrust）' }}
+            {{ busy ? t('atrust.connecting') : t('atrust.connectBtn') }}
           </UiButton>
         </template>
 
         <template v-else>
           <div class="text-[12px] text-[var(--md-sys-color-on-surface)]">
-            {{ maskedPhone ? `绑定手机 ${maskedPhone} 需短信二次验证` : '当前账号需短信验证码二次验证' }}
+            {{ maskedPhone ? t('atrust.mfaPhoneHint', { phone: maskedPhone }) : t('atrust.mfaGenericHint') }}
           </div>
           <div class="flex items-center gap-2">
             <UiInput
               v-model="form.smsCode"
-              placeholder="6 位短信验证码"
+              :placeholder="t('atrust.smsPlaceholder')"
               class="flex-1"
               :disabled="busy"
               @enter="handleVerifySms"
@@ -141,16 +141,16 @@
               :disabled="sendingSms || busy || smsCooldown > 0"
               @click="handleSendSms"
             >
-              {{ sendingSms ? '发送中...' : (smsCooldown > 0 ? `${smsCooldown}s 后重发` : (smsSent ? '重新发送' : '发送短信码')) }}
+              {{ sendingSms ? t('atrust.sending') : (smsCooldown > 0 ? t('atrust.resendCooldown', { s: smsCooldown }) : (smsSent ? t('atrust.resend') : t('atrust.sendSms'))) }}
             </UiButton>
           </div>
-          <UiCheckbox v-model="form.skipTmpReAuth">短期内免重复二次验证</UiCheckbox>
+          <UiCheckbox v-model="form.skipTmpReAuth">{{ t('atrust.skipTmpReAuth') }}</UiCheckbox>
           <div class="flex flex-wrap items-center gap-2">
             <UiButton variant="primary" size="sm" :loading="busy" :disabled="busy" @click="handleVerifySms">
-              验证并连接 aTrust
+              {{ t('atrust.verifyAndConnect') }}
             </UiButton>
             <UiButton variant="outline" size="sm" :disabled="busy" @click="resetMfa">
-              返回修改账号
+              {{ t('atrust.backToAccount') }}
             </UiButton>
           </div>
         </template>
@@ -168,6 +168,9 @@ import UiButton from '@/components/ui/UiButton.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import { isUserscript } from '@/utils/platform.js';
 import {
   checkATrustOnline,
@@ -302,7 +305,7 @@ async function handlePasswordLogin() {
   errorMsg.value = '';
   infoMsg.value = '';
   if (!form.username.trim() || !form.password) {
-    errorMsg.value = '请填写统一身份认证学工号与密码';
+    errorMsg.value = t('atrust.errNeedCredentials');
     return;
   }
   busy.value = true;
@@ -314,7 +317,7 @@ async function handlePasswordLogin() {
     });
     await handleOutcome(res);
   } catch (err) {
-    errorMsg.value = err?.message || '连接 aTrust 失败';
+    errorMsg.value = err?.message || t('atrust.errConnectFailed');
     await loadStatus();
   } finally {
     busy.value = false;
@@ -328,7 +331,7 @@ async function handleRefreshCaptcha() {
     captchaDataUrl.value = res.captchaDataUrl || '';
     form.captcha = '';
   } catch (err) {
-    errorMsg.value = err?.message || '刷新验证码失败';
+    errorMsg.value = err?.message || t('atrust.errCaptchaRefresh');
   }
 }
 
@@ -344,7 +347,7 @@ async function handleSendSms() {
     if (res.mobile) maskedPhone.value = res.mobile;
     infoMsg.value = res.mobile ? `${res.message}（${res.mobile}）` : res.message;
   } catch (err) {
-    errorMsg.value = err?.message || '发送短信验证码失败';
+    errorMsg.value = err?.message || t('atrust.errSendSms');
   } finally {
     sendingSms.value = false;
   }
@@ -355,7 +358,7 @@ async function handleVerifySms() {
   errorMsg.value = '';
   infoMsg.value = '';
   if (!form.smsCode.trim()) {
-    errorMsg.value = '请输入短信验证码';
+    errorMsg.value = t('atrust.errNeedSms');
     return;
   }
   busy.value = true;
@@ -366,7 +369,7 @@ async function handleVerifySms() {
     });
     await handleOutcome(res);
   } catch (err) {
-    errorMsg.value = err?.message || '短信验证码校验失败';
+    errorMsg.value = err?.message || t('atrust.errVerifySms');
     await loadStatus();
   } finally {
     busy.value = false;
@@ -379,7 +382,7 @@ async function handleOutcome(res) {
     if (res.connected !== true || res.hasWebProxy !== true) {
       await loadStatus();
       status.connected = false;
-      errorMsg.value = '统一认证已完成，教务通道尚未连接';
+      errorMsg.value = t('atrust.errPortalNotReady');
       return;
     }
     status.connected = true;
@@ -394,22 +397,22 @@ async function handleOutcome(res) {
     needMfa.value = false;
     smsSent.value = false;
     clearSmsCooldown();
-    infoMsg.value = res.message || '校园 VPN（aTrust）已连接';
+    infoMsg.value = res.message || t('atrust.infoConnected');
     emit('connected');
   } else if (res.status === 'need_captcha') {
     needCaptcha.value = true;
     captchaDataUrl.value = res.captchaDataUrl || '';
     form.captcha = '';
-    errorMsg.value = res.message || '请输入图片验证码';
+    errorMsg.value = res.message || t('atrust.errNeedCaptcha');
   } else if (res.status === 'need_mfa') {
     needMfa.value = true;
     needCaptcha.value = false;
     maskedPhone.value = res.maskedPhone || '';
     smsSent.value = false;
     clearSmsCooldown();
-    infoMsg.value = '请点击「发送短信码」完成二次验证';
+    infoMsg.value = t('atrust.infoSendSms');
   } else if (res.status === 'fallback_browser') {
-    errorMsg.value = res.message || '需要通过浏览器完成额外认证';
+    errorMsg.value = res.message || t('atrust.errExtraAuth');
   }
 }
 
@@ -435,7 +438,7 @@ async function handleCheckOnline() {
     status.hasWebProxy = status.connected;
     status.username = res.username || status.username;
     if (status.connected) {
-      infoMsg.value = '教务通道已连接';
+      infoMsg.value = t('atrust.infoChannelReady');
       if (!wasConnected) {
         form.password = '';
         form.captcha = '';
@@ -447,13 +450,13 @@ async function handleCheckOnline() {
         emit('connected');
       }
     } else {
-      errorMsg.value = '教务通道尚未连接，请重试或重新认证';
+      errorMsg.value = t('atrust.errChannelRetry');
     }
   } catch (err) {
     status.connected = false;
     status.verified = false;
     status.hasWebProxy = false;
-    errorMsg.value = err?.message || '暂无法检测教务通道，请稍后重试';
+    errorMsg.value = err?.message || t('atrust.errCheckLater');
   } finally {
     checking.value = false;
   }
@@ -471,9 +474,9 @@ async function handleLogout() {
     status.hasPortal = false;
     status.hasWebProxy = false;
     clearSmsCooldown();
-    infoMsg.value = '已断开 aTrust 校园 VPN';
+    infoMsg.value = t('atrust.infoDisconnected');
   } catch (err) {
-    errorMsg.value = err?.message || '断开失败';
+    errorMsg.value = err?.message || t('atrust.errDisconnect');
   } finally {
     busy.value = false;
   }

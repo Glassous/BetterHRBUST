@@ -10,13 +10,13 @@
           id="contributors-heading"
           class="font-semibold text-[14px] text-[var(--md-sys-color-on-surface)]"
         >
-          Contributors 贡献者
+          {{ t('contributors.title') }}
         </h4>
         <span
           v-if="status === 'ready'"
           class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)]"
         >
-          {{ contributors.length }} 人
+          {{ t('contributors.count', { n: contributors.length }) }}
         </span>
       </div>
       <div class="flex items-center gap-2">
@@ -24,7 +24,7 @@
           v-if="status === 'ready' && fromCache"
           class="px-2 py-0.5 rounded-full text-[11px] text-[var(--app-color-on-surface-muted)] border border-[var(--app-color-outline-hairline)]"
         >
-          {{ stale ? '缓存数据 · 刷新失败' : '缓存数据' }}
+          {{ stale ? t('contributors.cachedStale') : t('contributors.cached') }}
         </span>
         <UiButton
           v-if="status === 'ready' && stale"
@@ -32,13 +32,13 @@
           size="sm"
           @click="retry"
         >
-          重试
+          {{ t('common.retry') }}
         </UiButton>
       </div>
     </div>
 
     <p class="text-[12.5px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
-      感谢所有为本项目提交代码、文档与反馈的贡献者。名单实时同步自 GitHub，按贡献数排序，点击可前往其 GitHub 主页：
+      {{ t('contributors.intro') }}
     </p>
 
     <!-- 加载中骨架 -->
@@ -46,7 +46,7 @@
       v-if="status === 'idle' || status === 'loading'"
       class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"
       aria-busy="true"
-      aria-label="正在加载贡献者"
+      :aria-label="t('contributors.loadingAria')"
     >
       <div
         v-for="n in 8"
@@ -73,14 +73,14 @@
         />
         <div class="min-w-0">
           <div class="font-medium text-[13px] text-[var(--md-sys-color-on-surface)]">
-            暂时无法加载贡献者
+            {{ t('contributors.loadErrorTitle') }}
           </div>
           <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-            请求 GitHub 数据失败，请检查网络或稍后重试；上方开源清单不受影响。
+            {{ t('contributors.loadErrorDesc') }}
           </div>
         </div>
       </div>
-      <UiButton variant="outline" size="sm" customClass="shrink-0" @click="retry">重试</UiButton>
+      <UiButton variant="outline" size="sm" customClass="shrink-0" @click="retry">{{ t('common.retry') }}</UiButton>
     </div>
 
     <!-- 贡献者网格 -->
@@ -89,7 +89,7 @@
         v-if="contributors.length === 0"
         class="p-3.5 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-color-outline-hairline)] text-[12.5px] text-[var(--app-color-on-surface-muted)]"
       >
-        暂无贡献者数据
+        {{ t('contributors.empty') }}
       </div>
       <div
         v-else
@@ -102,12 +102,12 @@
           target="_blank"
           rel="noopener noreferrer"
           class="group flex items-center gap-2.5 min-w-0 p-2.5 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-color-outline-hairline)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:border-[var(--md-sys-color-outline-variant)] transition-colors"
-          :title="`${contributor.login} · GitHub 主页`"
+          :title="t('contributors.githubProfileTitle', { login: contributor.login })"
         >
           <template v-if="!failedAvatars.has(contributor.login)">
             <img
               :src="contributor.avatarUrl"
-              :alt="`${contributor.login} 的头像`"
+              :alt="t('contributors.avatarAlt', { login: contributor.login })"
               width="40"
               height="40"
               loading="lazy"
@@ -128,7 +128,7 @@
               {{ contributor.login }}
             </span>
             <span class="block text-[11px] text-[var(--app-color-on-surface-muted)] truncate mt-0.5">
-              {{ contributor.contributions }} 次贡献
+              {{ t('contributors.contributionsCount', { n: contributor.contributions }) }}
             </span>
           </span>
         </a>
@@ -143,6 +143,9 @@ import Icon from '@/components/icons/Icon.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import { loadContributors } from '@/services/githubContributors.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   active: {

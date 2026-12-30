@@ -2,6 +2,11 @@
   <div class="max-w-lg mx-auto py-5 sm:py-10">
     <UiCard customClass="p-6 sm:p-9">
       <div class="space-y-6">
+        <!-- Language Switcher -->
+        <div class="flex justify-end">
+          <LanguageSwitch size="sm" :show-icon="true" min-width="min-w-[144px]" />
+        </div>
+
         <!-- Brand Header -->
         <div class="text-center space-y-3.5">
           <div class="inline-flex items-center justify-center w-18 h-18 rounded-2xl overflow-hidden border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-1.5 mx-auto">
@@ -12,7 +17,7 @@
             />
           </div>
           <h1 class="text-2xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">
-            哈尔滨理工大学 · 教务在线登录
+            {{ t('auth.pageTitle') }}
           </h1>
         </div>
 
@@ -28,7 +33,7 @@
               <span class="text-[var(--md-sys-color-on-surface-variant)] text-[13px] font-normal font-mono num-tabular ml-1">({{ studentNumber }})</span>
             </div>
             <div class="text-xs text-[var(--app-color-success)] mt-0.5">
-              当前已处于登录状态，在此可重新认证或切换学号
+              {{ t('auth.loggedInNotice') }}
             </div>
           </div>
         </div>
@@ -40,9 +45,9 @@
         >
           <span class="w-2.5 h-2.5 rounded-full bg-[var(--app-color-warning)] shrink-0 mt-1" />
           <div class="min-w-0">
-            <div class="font-semibold text-sm">登录状态已失效</div>
+            <div class="font-semibold text-sm">{{ t('auth.sessionExpiredTitle') }}</div>
             <div class="text-xs text-[var(--app-color-warning)] mt-0.5 leading-relaxed">
-              教务会话已过期，本地缓存的课表 / 成绩 / 考试数据仍可离线查看；重新登录后即可手动刷新最新数据。
+              {{ t('auth.sessionExpiredDetail') }}
             </div>
           </div>
         </div>
@@ -68,12 +73,12 @@
           <!-- Student Number -->
           <div>
             <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
-              教务学号
+              {{ t('auth.studentIdLabel') }}
             </label>
             <UiInput
               v-model="form.username"
               @blur="prepareAccount"
-              placeholder="请输入您的学号 (例如 2401234567)"
+              :placeholder="t('auth.studentIdPlaceholder')"
               autocomplete="username"
               clearable
               :disabled="isLoggingIn"
@@ -87,13 +92,13 @@
           <!-- Password -->
           <div>
             <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
-              教务密码
+              {{ t('auth.passwordLabel') }}
             </label>
             <div class="relative">
               <UiInput
                 v-model="form.password"
                 :type="showPassword ? 'text' : 'password'"
-                placeholder="请输入哈理工教务在线密码"
+                :placeholder="t('auth.passwordPlaceholder')"
                 autocomplete="current-password"
                 :disabled="isLoggingIn"
               >
@@ -104,7 +109,7 @@
                   <button
                     type="button"
                     class="p-1 text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer transition-colors"
-                    :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                    :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
                     @click="showPassword = !showPassword"
                   >
                     <Icon :name="showPassword ? 'eye-off' : 'eye'" customClass="w-4 h-4" />
@@ -117,13 +122,13 @@
           <!-- Captcha -->
           <div>
             <label class="block text-[13px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1.5">
-              安全验证码
+              {{ t('auth.captchaLabel') }}
             </label>
             <div class="flex items-center gap-3">
               <div class="flex-1">
                 <UiInput
                   v-model="form.captcha"
-                  placeholder="请输入 4 位验证码"
+                  :placeholder="t('auth.captchaPlaceholder')"
                   maxlength="4"
                   :disabled="isLoggingIn"
                 >
@@ -136,13 +141,13 @@
               <!-- Captcha Image Button -->
               <div
                 class="relative h-[42px] w-30 bg-[var(--md-sys-color-surface-container-low)] rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors"
-                title="点击更换验证码"
+                :title="t('auth.refreshCaptchaHint')"
                 @click="refreshCaptcha"
               >
                 <img
                   v-if="captchaImgUrl"
                   :src="captchaImgUrl"
-                  alt="验证码"
+                  :alt="t('auth.captchaAlt')"
                   class="w-full h-full object-cover transition-opacity"
                   :class="{ 'opacity-40': captchaLoading }"
                   @load="captchaLoading = false"
@@ -158,7 +163,7 @@
                   v-if="captchaError"
                   class="text-xs text-[var(--app-color-danger)] font-medium px-1 text-center"
                 >
-                  点击重试
+                  {{ t('auth.captchaRetry') }}
                 </div>
               </div>
             </div>
@@ -171,9 +176,9 @@
           <div class="flex items-center text-[13px] pt-1">
             <UiCheckbox
               v-model="rememberMe"
-              title="密码混淆后仅保存在本机，下次登录自动填入"
+              :title="t('auth.rememberHint')"
             >
-              记住密码
+              {{ t('auth.rememberPassword') }}
             </UiCheckbox>
           </div>
 
@@ -187,7 +192,7 @@
               :loading="isLoggingIn"
               :disabled="!canSubmit"
             >
-              {{ isLoggingIn ? '正在连接教务系统验证身份...' : (isLoggedIn ? '重新认证 / 切换账号登录' : '登录教务在线') }}
+              {{ isLoggingIn ? t('auth.loggingIn') : (isLoggedIn ? t('auth.reauthLogin') : t('auth.login')) }}
             </UiButton>
           </div>
         </form>
@@ -206,9 +211,13 @@ import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/HRBUST.png';
 import ATrustPanel from '@/components/auth/ATrustPanel.vue';
+import LanguageSwitch from '@/components/common/LanguageSwitch.vue';
 import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import { academicApi } from '@/services/academic/api.js';
 import { readSavedCredential, clearCredential } from '@/services/savedCredential.js';
 import { useCaptchaAutoFill } from '@/composables/useCaptchaAutoFill.js';
@@ -283,7 +292,7 @@ async function refreshCaptcha() {
       if (captchaImgUrl.value.startsWith('blob:')) captchaObjectUrl = captchaImgUrl.value;
     }
   } catch (error) {
-    errorMessage.value = error.message || '无法准备新账号的验证码，请重试';
+    errorMessage.value = error.message || t('auth.errPrepareCaptcha');
     captchaLoading.value = false;
     captchaError.value = true;
   }
@@ -308,14 +317,14 @@ async function handleLoginSubmit() {
 
   if (res.success) {
     showToast({
-      title: '登录成功',
-      message: `欢迎回来，${userProfile.realName || form.username} 同学！`,
+      title: t('auth.loginSuccessTitle'),
+      message: t('auth.loginSuccessMsg', { name: userProfile.realName || form.username }),
       type: 'success'
     });
     // 登录成功后直接跳回概览页面
     navigateTo('dashboard');
   } else {
-    errorMessage.value = res.message || '登录失败，请检查账号、密码及验证码';
+    errorMessage.value = res.message || t('auth.errLoginFailed');
     refreshCaptcha();
   }
 }
@@ -333,7 +342,7 @@ const { autoFillHint, cancelAutoFill, initCaptchaWithAutoFill } = useCaptchaAuto
     captchaLoading.value = loading;
   },
   onError: (err) => {
-    errorMessage.value = err?.message || '无法准备新账号的验证码，请重试';
+    errorMessage.value = err?.message || t('auth.errPrepareCaptcha');
     captchaError.value = true;
   }
 });

@@ -74,10 +74,10 @@ struct DashboardView: View {
                 }
             }
         }
-        .alert("GPA 计算说明", isPresented: $showGpaHelp) {
-            Button("知道了", role: .cancel) {}
+        .alert(L10n.t("GPA 计算说明", "About GPA Calculation"), isPresented: $showGpaHelp) {
+            Button(L10n.t("知道了", "Got It"), role: .cancel) {}
         } message: {
-            Text("首页展示必修课平均学分绩点（5.0 分制）。学位绩点、推免成绩条件自检与学业风险预警可在「学业 → 成绩单 → 特色算法详情」查看。")
+            Text(L10n.t("首页展示必修课平均学分绩点（5.0 分制）。学位绩点、推免成绩条件自检与学业风险预警可在「学业 → 成绩单 → 特色算法详情」查看。", "Displays your required-course GPA (5.0 Scale). View Degree GPA, Postgraduate Recommendation checks, and Academic Probation Warnings under Academics → Transcript."))
         }
         .sheet(item: $selectedNotice) { notice in
             NoticeDetailSheet(notice: notice)
@@ -113,7 +113,9 @@ struct DashboardView: View {
             return 146
         }()
         let mascotTrailing: CGFloat = isWideHero ? min(containerWidth * 0.44, 448) : 18
-        let greetingSub = festival?.subtitle.replacingOccurrences(of: "，祝你", with: "，\n祝你") ?? TimetableLogic.greeting(for: now)
+        let greetingSub = festival.map {
+            $0.subtitle.replacingOccurrences(of: "，祝你", with: "，\n祝你")
+        } ?? TimetableLogic.greeting(for: now)
         let foldGap: CGFloat = {
             if case .vertical(let rect) = division {
                 return max(24, rect.width + 16)
@@ -157,10 +159,10 @@ struct DashboardView: View {
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(2)
-                                Text(festival?.label ?? "概览")
+                                Text(festival?.label ?? L10n.t("概览", "Overview"))
                                     .font(.system(size: 40, weight: .bold))
                                     .foregroundStyle(.white)
-                                Text(Self.headerDateFormatter.string(from: now))
+                                Text(L10n.headerDate(now))
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.86))
                             }
@@ -185,10 +187,10 @@ struct DashboardView: View {
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.88))
                                     .lineLimit(2)
-                                Text(festival?.label ?? "概览")
+                                Text(festival?.label ?? L10n.t("概览", "Overview"))
                                     .font(.system(size: 38, weight: .bold))
                                     .foregroundStyle(.white)
-                                Text(Self.headerDateFormatter.string(from: now))
+                                Text(L10n.headerDate(now))
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.86))
                             }
@@ -273,22 +275,22 @@ struct DashboardView: View {
                 }
                 .frame(width: 36, height: 36)
             }
-            .accessibilityLabel("同步教务数据")
+            .accessibilityLabel(L10n.t("同步教务数据", "Sync Academic Data"))
 
             Menu {
                 Button {
                     showPhotoPicker = true
                 } label: {
-                    Label(app.coverImage == nil ? "设置封面" : "更换封面", systemImage: "photo")
+                    Label(app.coverImage == nil ? L10n.t("设置封面", "Set Cover") : L10n.t("更换封面", "Change Cover"), systemImage: "photo")
                 }
                 if app.coverImage != nil {
                     Toggle(isOn: $app.monetEnabled) {
-                        Label("莫奈取色", systemImage: "paintpalette")
+                        Label(L10n.t("莫奈取色", "Dynamic Color"), systemImage: "paintpalette")
                     }
                     Button(role: .destructive) {
                         app.setCoverImage(nil)
                     } label: {
-                        Label("恢复默认背景", systemImage: "arrow.counterclockwise")
+                        Label(L10n.t("恢复默认背景", "Reset Background"), systemImage: "arrow.counterclockwise")
                     }
                 }
             } label: {
@@ -297,7 +299,7 @@ struct DashboardView: View {
                     .foregroundStyle(.white)
                     .frame(width: 36, height: 36)
             }
-            .accessibilityLabel("更多选项")
+            .accessibilityLabel(L10n.t("更多选项", "More Options"))
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
@@ -340,11 +342,11 @@ struct DashboardView: View {
                             .foregroundStyle(.white)
                             .lineLimit(2)
                         if first.isExam {
-                            headerTag("考试")
+                            headerTag(L10n.t("考试", "Exam"))
                         } else if first.isCustomCourse {
-                            headerTag(first.customCategory == "lab" ? "实验" : "自定")
+                            headerTag(first.customCategory == "lab" ? L10n.t("实验", "Lab") : L10n.t("自定", "Custom"))
                         } else if first.isRescheduled {
-                            headerTag("调课")
+                            headerTag(L10n.t("调课", "Moved"))
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
@@ -353,7 +355,7 @@ struct DashboardView: View {
                     }
 
                     HStack(spacing: 12) {
-                        Label(first.location.isEmpty ? "地点待定" : first.location, systemImage: "mappin.and.ellipse")
+                        Label(first.location.isEmpty ? L10n.t("地点待定", "Room TBD") : first.location, systemImage: "mappin.and.ellipse")
                         if !first.teacher.isEmpty {
                             Label(first.teacher, systemImage: "person")
                         }
@@ -376,14 +378,14 @@ struct DashboardView: View {
                                     .foregroundStyle(.white.opacity(0.95))
                                     .lineLimit(1)
                                 Spacer()
-                                Text(item.location.isEmpty ? "待定" : item.location)
+                                Text(item.location.isEmpty ? L10n.t("待定", "TBD") : item.location)
                                     .font(.caption2)
                                     .foregroundStyle(.white.opacity(0.75))
                                     .lineLimit(1)
                             }
                         }
                         if plan.entries.count > 3 {
-                            Text("还有 \(plan.entries.count - 3) 节课程 · 点击查看完整课表")
+                            Text(L10n.isEnglish ? "\(plan.entries.count - 3) more classes · Tap for full schedule" : "还有 \(plan.entries.count - 3) 节课程 · 点击查看完整课表")
                                 .font(.caption2)
                                 .foregroundStyle(.white.opacity(0.76))
                         }
@@ -391,16 +393,16 @@ struct DashboardView: View {
                 } else {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(app.timetable.cells.isEmpty && app.isSyncing ? "正在加载今日课程…" : (app.currentWeek > app.semesterTotalWeeks ? "假期快乐" : "今日课程已全部结束"))
+                            Text(app.timetable.cells.isEmpty && app.isSyncing ? L10n.t("正在加载今日课程…", "Loading today's classes…") : (app.currentWeek > app.semesterTotalWeeks ? L10n.t("假期快乐", "Happy Break") : L10n.t("今日课程已全部结束", "All Done for Today")))
                                 .font(.headline)
                                 .foregroundStyle(.white)
-                            Text(app.currentWeek > app.semesterTotalWeeks ? "本学期课程已全部结束，祝你假期快乐！" : "放松一下，或提前浏览本周课表")
+                            Text(app.currentWeek > app.semesterTotalWeeks ? L10n.t("本学期课程已全部结束，祝你假期快乐！", "All classes for this term have ended. Enjoy your break!") : L10n.t("放松一下，或提前浏览本周课表", "Take a break, or preview this week's schedule."))
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.82))
                         }
                         Spacer()
                         HStack(spacing: 4) {
-                            Text("看课表")
+                            Text(L10n.t("看课表", "Schedule"))
                                 .font(.caption.weight(.semibold))
                             Image(systemName: "chevron.right")
                                 .font(.caption2.weight(.semibold))
@@ -500,7 +502,7 @@ struct DashboardView: View {
             TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("必修 GPA")
+                        Text(L10n.t("必修 GPA", "Required GPA"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         Spacer()
@@ -526,7 +528,9 @@ struct DashboardView: View {
                             .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
                     }
                     StatusPill(
-                        text: app.stats.gpaAvailable ? String(format: "均分 %.1f · %d 门", app.stats.weightedAvg, app.stats.gradedCourseCount) : "暂无已出分必修成绩",
+                        text: app.stats.gpaAvailable
+                            ? (L10n.isEnglish ? String(format: "Avg %.1f · %d courses", app.stats.weightedAvg, app.stats.gradedCourseCount) : String(format: "均分 %.1f · %d 门", app.stats.weightedAvg, app.stats.gradedCourseCount))
+                            : L10n.t("暂无已出分必修成绩", "No graded required courses"),
                         color: app.monetEnabled ? app.coverSeed : AppTheme.brand
                     )
                 }
@@ -544,13 +548,13 @@ struct DashboardView: View {
         } label: {
             TintedCard(tint: .teal, padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("学期进度", systemImage: "calendar")
+                    Label(L10n.t("学期进度", "Semester Progress"), systemImage: "calendar")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(app.currentWeek <= total ? "第 \(app.currentWeek) 周" : "假期中")
+                    Text(app.currentWeek <= total ? L10n.weekLabel(app.currentWeek) : L10n.t("假期中", "Break"))
                         .font(.title2.bold())
                         .foregroundStyle(.primary)
-                    Text("共 \(total) 教学周 · \(percent)%")
+                    Text(L10n.isEnglish ? "\(total) Teaching Weeks · \(percent)%" : "共 \(total) 教学周 · \(percent)%")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ProgressView(value: Double(active), total: Double(total))
@@ -573,23 +577,23 @@ struct DashboardView: View {
                 TintedCard(tint: color, padding: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("近期考试")
+                            Text(L10n.t("近期考试", "Upcoming Exam"))
                                 .font(.subheadline.weight(.semibold))
                             Spacer()
                             if urgent {
-                                StatusPill(text: "临近", color: .red)
+                                StatusPill(text: L10n.t("临近", "Soon"), color: .red)
                             }
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             if next.countdownDays <= 0 {
-                                Text("今天")
+                                Text(L10n.t("今天", "Today"))
                                     .font(.title.bold())
                                     .foregroundStyle(color)
                             } else {
                                 Text("\(next.countdownDays)")
                                     .font(.system(size: 30, weight: .bold, design: .rounded))
                                     .foregroundStyle(color)
-                                Text("天后")
+                                Text(L10n.t("天后", next.countdownDays == 1 ? "day" : "days"))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
@@ -602,7 +606,7 @@ struct DashboardView: View {
                                 Label(overlap.label, systemImage:"calendar.badge.exclamationmark")
                                     .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
                             } else if ExamRoomReminder.needed(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
-                                Label("有场考试还没写考场，出发前再核对。", systemImage:"location.magnifyingglass")
+                                Label(L10n.t("有场考试还没写考场，出发前再核对。", "An exam room is not listed yet — double-check before leaving."), systemImage:"location.magnifyingglass")
                                     .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
                             }
                         }
@@ -614,8 +618,8 @@ struct DashboardView: View {
                 }
             } else {
                 featureCard(
-                    title: "考试日程",
-                    subtitle: "近期暂无待考科目",
+                    title: L10n.t("考试日程", "Exams"),
+                    subtitle: L10n.t("近期暂无待考科目", "No upcoming exams"),
                     badge: nil,
                     systemImage: "calendar.badge.checkmark",
                     tint: .orange
@@ -628,8 +632,8 @@ struct DashboardView: View {
     private var portalCard: some View {
         Button { app.openSecondary(.portalNews) } label: {
             featureCard(
-                title: "教务动态",
-                subtitle: "公告、新闻与教学成果，免登录可查看",
+                title: L10n.t("教务动态", "Academic News"),
+                subtitle: L10n.t("公告、新闻与教学成果，免登录可查看", "Notices, news, and highlights"),
                 badge: nil,
                 systemImage: "megaphone.fill",
                 tint: AppTheme.brand
@@ -641,9 +645,9 @@ struct DashboardView: View {
     private var classroomCard: some View {
         Button { app.openSecondary(.classrooms) } label: {
             featureCard(
-                title: "空教室",
-                subtitle: app.defaultBuildingName.isEmpty ? "查找当前空闲自习室" : app.defaultBuildingName,
-                badge: app.defaultBuildingName.isEmpty ? "自习推荐" : "默认教学楼",
+                title: L10n.t("空教室", "Available Classrooms"),
+                subtitle: app.defaultBuildingName.isEmpty ? L10n.t("查找当前空闲自习室", "Find open study rooms now") : app.defaultBuildingName,
+                badge: app.defaultBuildingName.isEmpty ? L10n.t("自习推荐", "Study") : L10n.t("默认教学楼", "Default"),
                 systemImage: "door.left.hand.open",
                 tint: .teal
             )
@@ -664,7 +668,7 @@ struct DashboardView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.tertiary)
                     }
-                    Text("培养方案学分")
+                    Text(L10n.t("培养方案学分", "Plan Credits"))
                         .font(.subheadline.weight(.semibold))
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(earned > 0 ? formatCleanNumber(earned) : "--")
@@ -678,7 +682,7 @@ struct DashboardView: View {
                     if required > 0 {
                         ProgressView(value: Double(app.credits.completionPercent), total: 100)
                             .tint(AppTheme.brand)
-                        Text("已完成 \(app.credits.completionPercent)%")
+                        Text(L10n.isEnglish ? "\(app.credits.completionPercent)% Completed" : "已完成 \(app.credits.completionPercent)%")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -691,9 +695,9 @@ struct DashboardView: View {
     private var teachingProcessCard: some View {
         Button { app.openSecondary(.teachingProcess) } label: {
             featureCard(
-                title: "教学进程",
-                subtitle: app.selectedProcessClass.isEmpty ? "校历周次与学期安排" : app.selectedProcessClass,
-                badge: app.selectedProcessClass.isEmpty ? "校历视图" : "我的班级",
+                title: L10n.t("教学进程", "Academic Calendar & Phases"),
+                subtitle: app.selectedProcessClass.isEmpty ? L10n.t("校历周次与学期安排", "Term timeline & weeks") : app.selectedProcessClass,
+                badge: app.selectedProcessClass.isEmpty ? L10n.t("校历视图", "Calendar") : L10n.t("我的班级", "My Class"),
                 systemImage: "list.bullet.clipboard.fill",
                 tint: .orange
             )
@@ -704,20 +708,20 @@ struct DashboardView: View {
     private var moreToolsCard: some View {
         GlassCard(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("教务工具")
+                Text(L10n.t("教务工具", "Academic Tools"))
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 2)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    miniToolTile("课程名录", systemImage: "book.closed.fill", tint: AppTheme.brand) {
+                    miniToolTile(L10n.t("课程名录", "Courses"), systemImage: "book.closed.fill", tint: AppTheme.brand) {
                         app.openSecondary(.courses)
                     }
-                    miniToolTile("教学评价", systemImage: "star.bubble.fill", tint: .orange) {
+                    miniToolTile(L10n.t("教学评价", "Evaluation"), systemImage: "star.bubble.fill", tint: .orange) {
                         app.openSecondary(.evaluation)
                     }
-                    miniToolTile("资料查找", systemImage: "folder.fill", tint: .teal) {
+                    miniToolTile(L10n.t("资料查找", "Resources"), systemImage: "folder.fill", tint: .teal) {
                         app.openSecondary(.resources)
                     }
-                    miniToolTile("课程库", systemImage: "magnifyingglass", tint: .indigo) {
+                    miniToolTile(L10n.t("课程库", "Catalog"), systemImage: "magnifyingglass", tint: .indigo) {
                         app.openSecondary(.courseLibrary)
                     }
                 }
@@ -732,9 +736,9 @@ struct DashboardView: View {
             app.selectedTab = .academic
         } label: {
             featureCard(
-                title: "成绩单",
-                subtitle: "GPA、学分与成绩明细",
-                badge: "学业",
+                title: L10n.t("成绩单", "Transcript"),
+                subtitle: L10n.t("GPA、学分与成绩明细", "GPA, credits & grade details"),
+                badge: L10n.t("学业", "Academics"),
                 systemImage: "chart.bar.doc.horizontal.fill",
                 tint: .teal
             )
@@ -746,8 +750,8 @@ struct DashboardView: View {
         Button { app.openSecondary(.nekoHub) } label: {
             featureCard(
                 title: "NekoHub",
-                subtitle: "学习资料共享平台",
-                badge: "校园社区",
+                subtitle: L10n.t("学习资料共享平台", "Student resource sharing hub"),
+                badge: L10n.t("校园社区", "Community"),
                 systemImage: "pawprint.fill",
                 tint: .pink
             )
@@ -760,10 +764,10 @@ struct DashboardView: View {
             GlassCard(padding: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        StatusPill(text: "教务通知", color: AppTheme.brand, systemImage: "megaphone.fill")
+                        StatusPill(text: L10n.t("教务通知", "Academic Notice"), color: AppTheme.brand, systemImage: "megaphone.fill")
                         Spacer()
                         if app.notices.count > 1 {
-                            Text("\(app.notices.count) 条")
+                            Text(L10n.isEnglish ? "\(app.notices.count) items" : "\(app.notices.count) 条")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -786,9 +790,9 @@ struct DashboardView: View {
     private var campusServicesCard: some View {
         Button { app.openSecondary(.campusServices) } label: {
             featureCard(
-                title: "校园服务",
-                subtitle: "学校官网、办事大厅、教师主页与图书馆",
-                badge: "校内直达",
+                title: L10n.t("校园服务", "Campus Services"),
+                subtitle: L10n.t("学校官网、办事大厅、教师主页与图书馆", "Official site, portal, faculty & library"),
+                badge: L10n.t("校内直达", "Direct"),
                 systemImage: "globe",
                 tint: .blue
             )
@@ -871,23 +875,23 @@ struct NoticeDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !notice.date.isEmpty {
-                        StatusPill(text: "发布 \(notice.date)", color: AppTheme.brand)
+                        StatusPill(text: L10n.isEnglish ? "Posted \(notice.date)" : "发布 \(notice.date)", color: AppTheme.brand)
                     }
                     Text(notice.title)
                         .font(.title3.bold())
                     Divider()
-                    Text(notice.content.isEmpty ? "暂无正文内容" : notice.content)
+                    Text(notice.content.isEmpty ? L10n.t("暂无正文内容", "No content available.") : notice.content)
                         .font(.body)
                         .foregroundStyle(.primary)
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle("教务通知")
+            .navigationTitle(L10n.t("教务通知", "Academic Notice"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L10n.t("关闭", "Close")) { dismiss() }
                 }
             }
         }

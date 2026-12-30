@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/server/internal/model"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/jwtutil"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/response"
@@ -22,27 +23,27 @@ func RequireAuth(secret string, admins *repository.AdminRepository) gin.HandlerF
 		header := c.GetHeader("Authorization")
 		token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 		if token == "" || token == header {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "请先登录管理端")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(i18n.FromContext(c), "auth.login_required"))
 			return
 		}
 
 		claims, err := jwtutil.Parse(secret, token)
 		if err != nil {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "登录状态已失效，请重新登录")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(i18n.FromContext(c), "auth.session_expired"))
 			return
 		}
 
 		admin, err := admins.FindByID(c.Request.Context(), claims.Subject)
 		if err != nil {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "登录状态已失效，请重新登录")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(i18n.FromContext(c), "auth.session_expired"))
 			return
 		}
 		if admin.Status != model.StatusActive {
-			response.Fail(c, http.StatusForbidden, response.CodeAccountSuspended, "账号已被暂停，请联系超级管理员")
+			response.Fail(c, http.StatusForbidden, response.CodeAccountSuspended, i18n.T(i18n.FromContext(c), "auth.account_suspended"))
 			return
 		}
 		if admin.TokenVersion != claims.TokenVersion {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "登录状态已失效，请重新登录")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(i18n.FromContext(c), "auth.session_expired"))
 			return
 		}
 
@@ -56,11 +57,11 @@ func RequireSuper() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		admin, ok := CurrentAdmin(c)
 		if !ok {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "请先登录管理端")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(i18n.FromContext(c), "auth.login_required"))
 			return
 		}
 		if admin.Role != model.RoleSuper {
-			response.Fail(c, http.StatusForbidden, response.CodeForbidden, "仅超级管理员可执行该操作")
+			response.Fail(c, http.StatusForbidden, response.CodeForbidden, i18n.T(i18n.FromContext(c), "auth.super_only"))
 			return
 		}
 		c.Next()

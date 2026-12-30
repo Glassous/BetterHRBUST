@@ -26,6 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
@@ -66,6 +69,7 @@ fun FeedbackScreen(
     val prefsManager = remember { app.preferencesManager }
     val feedbackRepo = remember { app.feedbackRepository }
     val context = LocalContext.current
+    val english = isEnglish()
     val coroutineScope = rememberCoroutineScope()
 
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
@@ -113,8 +117,11 @@ fun FeedbackScreen(
         val anonymous = !realNameEnabled
         val length = FeedbackText.codePointLength(submittedContent)
         if (length !in FeedbackRepository.MIN_CONTENT..FeedbackRepository.MAX_CONTENT) {
-            errorMessage =
+            errorMessage = if (english) {
+                "Feedback must be between ${FeedbackRepository.MIN_CONTENT} and ${FeedbackRepository.MAX_CONTENT} characters"
+            } else {
                 "反馈内容需在 ${FeedbackRepository.MIN_CONTENT} - ${FeedbackRepository.MAX_CONTENT} 字之间"
+            }
             return
         }
         val signature = if (realNameEnabled) {
@@ -123,7 +130,7 @@ fun FeedbackScreen(
             ""
         }
         if (realNameEnabled && signature.isBlank()) {
-            errorMessage = "已开启实名发布，请先填写姓名或关闭该开关"
+            errorMessage = if (english) "Enter your name or turn off Include Real Name" else "已开启实名发布，请先填写姓名或关闭该开关"
             return
         }
 
@@ -138,19 +145,19 @@ fun FeedbackScreen(
             ).onSuccess { receipt ->
                 submittedAt = FeedbackText.formatSubmittedAt(receipt.createdAt)
                 val extras = buildList {
-                    if (trimmedContact.isNotBlank()) add("联系方式")
-                    if (signature.isNotBlank()) add("姓名文本")
+                    if (trimmedContact.isNotBlank()) add(if (english) "contact info" else "联系方式")
+                    if (signature.isNotBlank()) add(if (english) "name text" else "姓名文本")
                 }
-                submittedSummary = if (extras.isEmpty()) "" else "、" + extras.joinToString("、")
+                submittedSummary = if (extras.isEmpty()) "" else if (english) ", " + extras.joinToString(", ") else "、" + extras.joinToString("、")
                 submitted = true
                 // 已提交，清空表单，避免误重复提交
                 content = ""
                 contact = ""
                 realNameEnabled = false
                 manualName = ""
-                Toast.makeText(context, "反馈已提交，感谢你的反馈", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, AppLocale.tr(context, "反馈已提交，感谢你的反馈", "Feedback submitted. Thank you!"), Toast.LENGTH_SHORT).show()
             }.onFailure { error ->
-                errorMessage = error.message ?: "提交失败，请稍后重试"
+                errorMessage = error.message ?: if (english) "Submission failed. Please try again." else "提交失败，请稍后重试"
             }
             submitting = false
         }
@@ -160,7 +167,7 @@ fun FeedbackScreen(
     val listState = rememberLazyListState()
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "意见反馈", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("意见反馈", "Feedback"), onBack = onBack) }
     ) {
     LazyColumn(
         state = listState,
@@ -250,8 +257,10 @@ private fun FeedbackIntroCard() {
             }
             Spacer(modifier = Modifier.width(16.dp))
             Text(
-                text = "提交使用中遇到的问题、功能建议或数据偏差。反馈只保存你写下的文字，" +
-                    "系统不会附带学号、成绩、课表或任何其他学生信息。",
+                text = L(
+                    "提交使用中遇到的问题、功能建议或数据偏差。反馈只保存你写下的文字，系统不会附带学号、成绩、课表或任何其他学生信息。",
+                    "Report bugs, suggest features, or flag data issues. Only the text you write is sent—no student ID, grades, timetable, or account data is attached."
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
@@ -289,14 +298,16 @@ private fun LoginGateCard(onGoLogin: () -> Unit) {
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "请先登录教务在线",
+                    text = L("请先登录教务在线", "Sign in to Academic Portal"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "为了确认反馈来自校内使用者，提交前需要先登录教务在线。" +
-                        "登录信息仅保存在你自己的设备中，不会随反馈上传到服务器。",
+                    text = L(
+                        "为了确认反馈来自校内使用者，提交前需要先登录教务在线。登录信息仅保存在你自己的设备中，不会随反馈上传到服务器。",
+                        "Sign in first to confirm you are a campus user. Credentials stay on your device and are never uploaded with feedback."
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -305,7 +316,7 @@ private fun LoginGateCard(onGoLogin: () -> Unit) {
                     onClick = onGoLogin,
                     shape = AppShapes.Pill
                 ) {
-                    Text("前往登录", fontWeight = FontWeight.SemiBold)
+                    Text(L("前往登录", "Sign In"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -346,24 +357,26 @@ private fun SubmittedCard(
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "反馈已收到，感谢你的反馈",
+                    text = L("反馈已收到，感谢你的反馈", "Feedback received. Thank you!"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "提交时间 $submittedAt。已保存的字段：反馈正文、提交时间与阅读状态" +
-                        "$submittedSummary。服务器不关联教务账号；你主动填写的姓名、联系方式或正文中的个人信息会随反馈保存。",
+                    text = L(
+                        "提交时间 $submittedAt。已保存的字段：反馈正文、提交时间与阅读状态$submittedSummary。服务器不关联教务账号；你主动填写的姓名、联系方式或正文中的个人信息会随反馈保存。",
+                        "Submitted at $submittedAt. Saved fields: feedback text, timestamp, and read status$submittedSummary. No academic account is linked; only details you typed are stored."
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onWriteAgain, shape = AppShapes.Pill) {
-                        Text("再写一条", fontWeight = FontWeight.SemiBold)
+                        Text(L("再写一条", "Write Another"), fontWeight = FontWeight.SemiBold)
                     }
                     FilledTonalButton(onClick = onBack, shape = AppShapes.Pill) {
-                        Text("返回", fontWeight = FontWeight.SemiBold)
+                        Text(L("返回", "Back"), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -400,7 +413,7 @@ private fun FeedbackFormCard(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "写下你的反馈",
+                text = L("写下你的反馈", "Write Feedback"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -410,10 +423,10 @@ private fun FeedbackFormCard(
                 value = content,
                 onValueChange = onContentChange,
                 enabled = !submitting,
-                label = { Text("反馈内容") },
+                label = { Text(L("反馈内容", "Feedback")) },
                 placeholder = {
                     Text(
-                        "请描述遇到的问题、功能建议或数据偏差",
+                        L("请描述遇到的问题、功能建议或数据偏差", "Describe the issue, suggestion, or data mismatch"),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 },
@@ -427,7 +440,7 @@ private fun FeedbackFormCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "无需标题，直接描述问题或建议即可",
+                            text = L("无需标题，直接描述问题或建议即可", "No title needed—describe it directly"),
                             style = MaterialTheme.typography.labelSmall
                         )
                         Text(
@@ -468,14 +481,16 @@ private fun FeedbackFormCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "实名发布",
+                                text = L("实名发布", "Include Real Name"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "默认关闭。开启后本条反馈会带上你的姓名，便于必要时与你核对问题；" +
-                                    "每次进入本页都需要重新手动开启。",
+                                text = L(
+                                    "默认关闭。开启后本条反馈会带上你的姓名，便于必要时与你核对问题；每次进入本页都需要重新手动开启。",
+                                    "Off by default. When enabled, your name is attached so we can follow up if needed. Resets every visit."
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -496,7 +511,7 @@ private fun FeedbackFormCard(
                                 value = loadedRealName,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("姓名") },
+                                label = { Text(L("姓名", "Name")) },
                                 leadingIcon = {
                                     Icon(Icons.Default.Person, contentDescription = null)
                                 },
@@ -511,8 +526,8 @@ private fun FeedbackFormCard(
                                 value = manualName,
                                 onValueChange = onManualNameChange,
                                 enabled = !submitting,
-                                label = { Text("姓名") },
-                                placeholder = { Text("请输入姓名") },
+                                label = { Text(L("姓名", "Name")) },
+                                placeholder = { Text(L("请输入姓名", "Enter your name")) },
                                 leadingIcon = {
                                     Icon(Icons.Default.Person, contentDescription = null)
                                 },
@@ -527,9 +542,9 @@ private fun FeedbackFormCard(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (loadedRealName.isNotBlank()) {
-                                "姓名取自当前教务登录缓存，仅随本条反馈一并提交，不会写入任何账号档案。"
+                                L("姓名取自当前教务登录缓存，仅随本条反馈一并提交，不会写入任何账号档案。", "Loaded from your cached session and submitted only with this message.")
                             } else {
-                                "暂时无法从教务缓存读取姓名，可手动填写，或关闭实名发布。"
+                                L("暂时无法从教务缓存读取姓名，可手动填写，或关闭实名发布。", "Cached name unavailable. Enter it manually or turn this off.")
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -543,8 +558,8 @@ private fun FeedbackFormCard(
                 value = contact,
                 onValueChange = onContactChange,
                 enabled = !submitting,
-                label = { Text("联系方式（选填）") },
-                placeholder = { Text("邮箱，手机号，QQ等") },
+                label = { Text(L("联系方式（选填）", "Contact (optional)")) },
+                placeholder = { Text(L("邮箱，手机号，QQ等", "Email, phone, or QQ")) },
                 leadingIcon = {
                     Icon(Icons.Default.Email, contentDescription = null)
                 },
@@ -584,7 +599,7 @@ private fun FeedbackFormCard(
 
             // 提交
             Text(
-                text = "提交即表示你同意我们保存上述文本用于改进产品。",
+                text = L("提交即表示你同意我们保存上述文本用于改进产品。", "By submitting, you agree we may store this text to improve the app."),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -602,7 +617,7 @@ private fun FeedbackFormCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("正在提交…", fontWeight = FontWeight.SemiBold)
+                    Text(L("正在提交…", "Submitting…"), fontWeight = FontWeight.SemiBold)
                 } else {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
@@ -610,7 +625,7 @@ private fun FeedbackFormCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("提交反馈", fontWeight = FontWeight.SemiBold)
+                    Text(L("提交反馈", "Submit Feedback"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -627,24 +642,24 @@ private fun PrivacyCard() {
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "关于隐私",
+                text = L("关于隐私", "Privacy"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(12.dp))
             PrivacyLine(
                 dotColor = SuccessGreen,
-                text = "服务器只保存：反馈正文、你选填的联系方式、实名时随反馈提交的姓名文本、提交时间与阅读状态。"
+                text = L("服务器只保存：反馈正文、你选填的联系方式、实名时随反馈提交的姓名文本、提交时间与阅读状态。", "Stored: feedback text, optional contact, optional name text, timestamp, and read status.")
             )
             Spacer(modifier = Modifier.height(10.dp))
             PrivacyLine(
                 dotColor = DangerRed,
-                text = "应用不会自动附带学号、教务内部 ID、成绩、课表、Cookie、来源 IP 或设备信息。"
+                text = L("应用不会自动附带学号、教务内部 ID、成绩、课表、Cookie、来源 IP 或设备信息。", "Not sent: student ID, internal ID, grades, timetable, cookies, IP, or device info.")
             )
             Spacer(modifier = Modifier.height(10.dp))
             PrivacyLine(
                 dotColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = "反馈不会与你的教务账号建立任何关联，管理端只能阅读文本内容。"
+                text = L("反馈不会与你的教务账号建立任何关联，管理端只能阅读文本内容。", "Feedback is not linked to your academic account.")
             )
         }
     }

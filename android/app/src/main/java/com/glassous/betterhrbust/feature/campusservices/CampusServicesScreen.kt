@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
@@ -101,6 +103,7 @@ fun CampusServicesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val english = isEnglish()
     val secondaryNavigator = LocalSecondaryPageNavigator.current
     val badgeColors = listOf(
         MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
@@ -111,7 +114,7 @@ fun CampusServicesScreen(
 
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "校园服务", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("校园服务", "Campus Services"), onBack = onBack) }
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -126,14 +129,14 @@ fun CampusServicesScreen(
             item(key = "intro") {
                 TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
                     Text(
-                        text = "校内网页服务",
+                        text = L("校内网页服务", "Campus Web Services"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "网上办事大厅等校内现代网页的登录状态会持久化保存，不随应用关闭而消失；在网页内点击跳转至其他校内预设站点时会自动切换路由并保持登录状态。",
+                        text = L("网上办事大厅等校内现代网页的登录状态会持久化保存，不随应用关闭而消失；在网页内点击跳转至其他校内预设站点时会自动切换路由并保持登录状态。", "Sign-in sessions for campus web portals persist across restarts. Navigating between supported campus sites automatically switches routes while keeping you signed in."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -142,6 +145,27 @@ fun CampusServicesScreen(
 
             items(CAMPUS_WEB_SERVICES.size, key = { CAMPUS_WEB_SERVICES[it].id }) { index ->
                 val site = CAMPUS_WEB_SERVICES[index]
+                val localizedName = if (english) when (site.id) {
+                    "official" -> "HRBUST Official Website"
+                    "ehall" -> "eHall Service Portal"
+                    "faculty" -> "Faculty Directory"
+                    "lib" -> "University Library"
+                    else -> site.name
+                } else site.name
+                val localizedDesc = if (english) when (site.id) {
+                    "official" -> "University homepage, news, and department directory"
+                    "ehall" -> "One-stop campus services and SSO (session persisted)"
+                    "faculty" -> "Faculty profiles, research areas, and contact info"
+                    "lib" -> "Catalog search, e-resources, and seat reservation"
+                    else -> site.description
+                } else site.description
+                val localizedTag = if (english) when (site.id) {
+                    "official" -> "Official"
+                    "ehall" -> "Services"
+                    "faculty" -> "Faculty"
+                    "lib" -> "Library"
+                    else -> site.tag
+                } else site.tag
                 val (container, content) = badgeColors[index % badgeColors.size]
                 SharedCardOriginContainer(
                     origin = site.sharedOrigin,
@@ -153,7 +177,7 @@ fun CampusServicesScreen(
                             val navigator = secondaryNavigator
                             if (navigator != null) {
                                 navigator.push(
-                                    WebContainerRoute(url = site.url, title = site.name),
+                                    WebContainerRoute(url = site.url, title = localizedName),
                                     site.sharedOrigin
                                 )
                             } else {
@@ -174,7 +198,7 @@ fun CampusServicesScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = site.name,
+                                        text = localizedName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -182,7 +206,7 @@ fun CampusServicesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     MetricPill(
-                                        text = site.tag,
+                                        text = localizedTag,
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         shape = AppShapes.BentoTag
@@ -190,7 +214,7 @@ fun CampusServicesScreen(
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = site.description,
+                                    text = localizedDesc,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

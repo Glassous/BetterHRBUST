@@ -834,7 +834,8 @@ class AiAssistantViewModel : ViewModel() {
             semesterName = snap.semesterName,
             firstMonday = snap.firstMonday,
             studentClass = snap.profile?.className.orEmpty(),
-            sendMaskedProfile = snap.sendMaskedProfile
+            sendMaskedProfile = snap.sendMaskedProfile,
+            locale = com.glassous.betterhrbust.core.i18n.AppLocale.resolveCurrentLocale(BetterHrbustApp.instance)
         )
 
     private fun parseToolArgs(raw: String): JsonObject? {

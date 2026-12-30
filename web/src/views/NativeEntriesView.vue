@@ -1,12 +1,11 @@
 <template>
   <div class="space-y-6">
     <UiCard
-      title="教务原生功能"
-      subtitle="选课、等级考试报名、重修报名与修改密码都在教务原站完成"
+      :title="t('native.title')"
+      :subtitle="t('native.subtitle')"
     >
       <p class="text-[12.5px] leading-6 text-[var(--app-color-on-surface-muted)]">
-        这些操作会真实改动教务数据，本应用只提供入口，不代提交。进入后由教务系统判断当前是否开放，
-        非窗口期会提示「现在不能选课」等说明。未登录时会先要求登录教务账号。
+        {{ t('native.intro') }}
       </p>
     </UiCard>
 
@@ -25,7 +24,7 @@
         <span class="min-w-0 flex-1">
           <span class="flex items-center gap-2">
             <span class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ entry.name }}</span>
-            <UiBadge variant="outline" size="sm">教务原站</UiBadge>
+            <UiBadge variant="outline" size="sm">{{ t('common.officialPortal') }}</UiBadge>
           </span>
           <span class="mt-1 block text-[13px] leading-5 text-[var(--md-sys-color-on-surface-variant)]">{{ entry.description }}</span>
           <span class="mt-1.5 block text-[12px] leading-5 text-[var(--app-color-on-surface-muted)]">{{ entry.note }}</span>
@@ -37,20 +36,19 @@
       </a>
     </div>
 
-    <UiCard title="说明" subtitle="为什么这些功能不在应用内实现">
+    <UiCard :title="t('native.noteTitle')" :subtitle="t('native.noteSubtitle')">
       <ul class="space-y-2.5 text-[13px] leading-6 text-[var(--md-sys-color-on-surface-variant)]">
         <li class="flex gap-2">
           <span class="text-[var(--md-sys-color-primary)]">·</span>
-          选课与报名涉及名额、冲突校验、审批流，规则由教务实时判定，客户端复制一份容易产生不一致。
+          {{ t('native.reason1') }}
         </li>
         <li class="flex gap-2">
           <span class="text-[var(--md-sys-color-primary)]">·</span>
-          修改密码会改变账号凭证，统一在教务原站完成，避免凭据经过额外链路。
+          {{ t('native.reason2') }}
         </li>
         <li class="flex gap-2">
           <span class="text-[var(--md-sys-color-primary)]">·</span>
-          入口固定跳到 <code class="px-1 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[12px]">accessModule.do?moduleId=…</code>，
-          由教务决定最终落点，避免业务页改版后链接失效。
+          {{ t('native.reason3Before') }} <code class="px-1 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[12px]">accessModule.do?moduleId=…</code>{{ t('native.reason3After') }}
         </li>
       </ul>
     </UiCard>
@@ -63,6 +61,9 @@ import UiCard from '@/components/ui/UiCard.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { NATIVE_ENTRIES, nativeEntryUrl } from '@/services/portal/columns.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const entries = NATIVE_ENTRIES;
 

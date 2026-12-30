@@ -5,33 +5,33 @@
       <div class="w-13 h-13 rounded-2xl bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] flex items-center justify-center mx-auto mb-3.5">
         <Icon name="program" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以核查您的培养方案与毕业学分完成度</p>
-      <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('common.notLoggedInTitle') }}</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">{{ t('program.loginPrompt') }}</p>
+      <UiButton variant="primary" size="sm" @click="openLoginModal">{{ t('common.loginNow') }}</UiButton>
     </UiCard>
 
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)]">
-        <span>基于教务培养方案与已修成绩单动态核对 · {{ earnedCreditsNote }}</span>
-        <span class="text-[var(--app-color-on-surface-muted)] num-tabular shrink-0">上次同步：{{ lastSyncText }}</span>
+        <span>{{ t('program.checkNote', { note: earnedCreditsNote }) }}</span>
+        <span class="text-[var(--app-color-on-surface-muted)] num-tabular shrink-0">{{ t('dashboard.lastSync', { time: lastSyncText }) }}</span>
       </div>
 
       <!-- 总学分完成度概览 -->
       <UiCard>
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="min-w-0">
-            <div class="text-[13px] text-[var(--app-color-on-surface-muted)] font-medium">毕业方案总学分达成进度</div>
+            <div class="text-[13px] text-[var(--app-color-on-surface-muted)] font-medium">{{ t('program.totalProgress') }}</div>
             <div class="text-[32px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-1.5">
-              {{ creditsProgress.earnedTotal }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ creditsProgress.requiredTotal || '待同步' }} 学分</span>
+              {{ creditsProgress.earnedTotal }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ creditsProgress.requiredTotal || t('program.pendingSync') }} {{ t('program.creditsUnit') }}</span>
             </div>
             <div v-if="userProfile.college || userProfile.major" class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-2 break-words">
-              学生专业：<strong class="font-medium text-[var(--md-sys-color-on-surface)]">{{ userProfile.college || '—' }} · {{ userProfile.major || '—' }} ({{ gradeLabel }})</strong>
+              {{ t('program.studentMajor') }}<strong class="font-medium text-[var(--md-sys-color-on-surface)]">{{ userProfile.college || '—' }} · {{ userProfile.major || '—' }} ({{ gradeLabel }})</strong>
             </div>
           </div>
 
           <div class="text-left sm:text-right shrink-0">
             <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-primary)] num-tabular">{{ creditsProgress.completionPercent }}%</div>
-            <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1">总学分达成率</div>
+            <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1">{{ t('program.completionRate') }}</div>
           </div>
         </div>
 
@@ -50,11 +50,11 @@
       <!-- 加载或空态 -->
       <div v-if="syncing && categories.length === 0" class="p-14 rounded-[var(--md-sys-shape-corner-extra-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--app-color-card-surface)] text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         <UiLoadingIndicator size="lg" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-        正在拉取全套教学计划并计算课组完成度...
+        {{ t('program.loading') }}
       </div>
 
       <div v-else-if="categories.length === 0" class="p-14 rounded-[var(--md-sys-shape-corner-extra-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--app-color-card-surface)] text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        暂未获取到培养方案数据，请点击顶栏「同步数据」手动拉取。
+        {{ t('program.emptySyncHint') }}
       </div>
 
       <!-- 课组达标明细 + 可展开组内课程列表 -->
@@ -66,20 +66,20 @@
         >
           <template #header-action>
             <UiBadge size="sm" :variant="cat.gap?.state === 'met' ? 'success' : 'default'">
-              {{ !cat.group ? '总览统计' : !cat.gap ? '待核对' : (({met:'课组达标',gap:'修读中'})[cat.gap.state] || '待核对') }}
+              {{ !cat.group ? t('program.badgeOverview') : !cat.gap ? t('program.badgePending') : (({met: t('program.badgeMet'), gap: t('program.badgeGap')})[cat.gap.state] || t('program.badgePending')) }}
             </UiBadge>
           </template>
           <div class="space-y-3.5">
             <template v-if="cat.group">
               <p class="text-base font-semibold leading-snug text-[var(--md-sys-color-on-surface)]">
-                {{ cat.gap ? gapLabel(cat.gap) : '暂无已公布成绩可核对' }}
+                {{ cat.gap ? gapLabel(cat.gap) : t('program.noPublishedScores') }}
               </p>
               <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                {{ requirement(cat.group) ? '课组要求：' + requirement(cat.group) : '教务方案未列明学分或门数要求' }}
-                <span v-if="cat.gap && ['met','gap'].includes(cat.gap.state)"> · 按完整课号，含选修</span>
+                {{ requirement(cat.group) ? t('program.groupRequirement', { req: requirement(cat.group) }) : t('program.noGroupRequirement') }}
+                <span v-if="cat.gap && ['met','gap'].includes(cat.gap.state)">{{ t('program.byCourseCodeNote') }}</span>
               </p>
             </template>
-            <p v-else class="text-sm text-[var(--md-sys-color-on-surface-variant)]">已计入总览：{{cat.earned}} 学分</p>
+            <p v-else class="text-sm text-[var(--md-sys-color-on-surface-variant)]">{{ t('program.countedInOverview', { n: cat.earned }) }}</p>
             <!-- 利用已解析的组内课程数据提供展开核查 -->
             <div v-if="(cat.group?.courses || []).length > 0" class="pt-2.5 border-t border-[var(--app-color-outline-hairline)]">
               <button
@@ -88,7 +88,7 @@
                 :aria-expanded="expandedCategories.has(cat.key)"
                 @click="toggleExpand(cat.key)"
               >
-                <span>{{ expandedCategories.has(cat.key) ? '收起课组课程明细' : `查看课组内课程（${(cat.group?.courses || []).length} 门）` }}</span>
+                <span>{{ expandedCategories.has(cat.key) ? t('program.collapseCourses') : t('program.expandCourses', { n: (cat.group?.courses || []).length }) }}</span>
                 <Icon
                   name="chevron-down"
                   customClass="w-4 h-4 transition-transform duration-200"
@@ -105,16 +105,16 @@
                   <div class="min-w-0 flex-1">
                     <div class="text-sm font-medium text-[var(--md-sys-color-on-surface)] truncate">{{ course.name }}</div>
                     <div class="text-xs text-[var(--app-color-on-surface-muted)] font-mono num-tabular truncate mt-0.5">
-                      {{ course.code || '无代码' }}<span v-if="course.property"> · {{ course.property }}</span>
+                      {{ course.code || t('program.noCode') }}<span v-if="course.property"> · {{ translateCourseType(course.property) }}</span>
                     </div>
                   </div>
                   <div class="shrink-0 flex items-center gap-2.5 num-tabular">
-                    <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ course.credit }} 学分</span>
+                    <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ t('course.creditsCount', { n: course.credit }) }}</span>
                     <UiBadge
                       size="sm"
                       :variant="passedCodes.has(course.code?.trim()) ? 'success' : 'default'"
                     >
-                      {{ passedCodes.has(course.code?.trim()) ? '已通过' : (course.code ? '暂无通过记录' : '待核对课号') }}
+                      {{ passedCodes.has(course.code?.trim()) ? t('program.passed') : (course.code ? t('program.noPassRecord') : t('program.checkCode')) }}
                     </UiBadge>
                   </div>
                 </div>
@@ -142,6 +142,9 @@ import {
   computeCreditsProgress,
   EARNED_CREDITS_NOTE
 } from '@/services/academic/stats.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, translateCourseType } = useI18n();
 
 const { isLoggedIn, isSessionExpired, userProfile, openLoginModal } = useSession();
 const { scores, plan, syncing, lastSyncText } = useAcademicData();
@@ -153,7 +156,7 @@ const planQuery = ref('');
 watch(() => userProfile.studentNumber, () => { planQuery.value = ''; });
 const gradeLabel = computed(() => {
   const g = userProfile.grade;
-  return g ? String(g).trim().replace(/(?:\s*级)+$/, '') + '级' : '—';
+  return g ? t('program.gradeSuffix', { grade: String(g).trim().replace(/(?:\s*级)+$/, '') }) : '—';
 });
 
 const creditsProgress = computed(() =>
@@ -170,13 +173,13 @@ const categories = computed(() => {
 });
 const passedCodes = computed(() => new Set((scores.value || [])
   .filter(s => publishedPlanScore(s) && s.passed && s.courseId?.trim()).map(s => s.courseId.trim())));
-const requirement = g => g?.requirementsKnown === false ? '' : [g?.requiredCredits > 0 && g.requiredCredits + ' 学分',
+const requirement = g => g?.requirementsKnown === false ? '' : [g?.requiredCredits > 0 && t('course.creditsCount', { n: g.requiredCredits }),
   g?.requiredCourses > 0 && countLabel(g)].filter(Boolean).join(' · ');
 function countLabel(group) {
   const codes=(group.courses || []).map(c=>c.code?.trim()).filter(Boolean);
   const count=new Set(codes).size;
   return /专业(?:方向)?(?:选修|限选)/.test(group.name) && codes.length===group.courses.length && count>group.requiredCourses
-    ? count+' 选 '+group.requiredCourses : group.requiredCourses+' 门';
+    ? t('program.chooseFromCourses', { total: count, required: group.requiredCourses }) : t('program.coursesCount', { n: group.requiredCourses });
 }
 const expandedCategories = ref(new Set());
 function toggleExpand(name) {

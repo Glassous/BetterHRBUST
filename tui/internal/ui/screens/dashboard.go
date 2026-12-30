@@ -11,6 +11,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -66,17 +67,23 @@ type Dashboard struct {
 	}
 }
 
+func (s *Dashboard) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("概览", "Overview")
+	s.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", t("下一张卡片", "Next card")))
+	s.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", t("上一张", "Prev card")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("打开", "Open")))
+	s.keys.Score = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", t("看成绩", "Grades")))
+}
+
 // NewDashboard 构造概览页。
 func NewDashboard(deps ui.Deps) ui.Screen {
 	screen := &Dashboard{deps: deps}
 	screen.ScreenID = ui.ScreenDashboard
-	screen.ScreenTitle = "概览"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(cardCount))
-	screen.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "下一张卡片"))
-	screen.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "上一张"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "打开"))
-	screen.keys.Score = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "看成绩"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -99,6 +106,10 @@ func (s *Dashboard) load() tea.Cmd {
 // Update 处理消息。
 func (s *Dashboard) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenDashboard {
 			return s, nil
@@ -172,7 +183,7 @@ func (s *Dashboard) Keys() []key.Binding {
 // View 渲染概览。
 func (s *Dashboard) View() string {
 	th := s.theme()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取本地缓存…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在读取本地缓存…", "Loading local cache…")); handled {
 		return content
 	}
 
@@ -226,22 +237,28 @@ func (s *Dashboard) View() string {
 
 // renderNarrow 在极窄终端下退化为纯文本摘要。
 func (s *Dashboard) renderNarrow(th theme.Theme) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	notRec := t("未记录", "Not recorded")
 	stats := s.data.Stats
 	lines := []string{
-		th.Title().Render("概览"),
-		th.MutedStyle().Render(orDefault(s.data.Profile.RealName, "未记录") + "  " +
-			orDefault(s.data.Profile.StudentNumber, "未记录")),
+		th.Title().Render(t("概览", "Overview")),
+		th.MutedStyle().Render(orDefault(s.data.Profile.RealName, notRec) + "  " +
+			orDefault(s.data.Profile.StudentNumber, notRec)),
 		"",
 		th.Body().Render("GPA " + academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2)),
-		th.Body().Render("已获 " + academic.FormatCredits(stats.EarnedCredits) + "/" +
-			academic.FormatCredits(stats.TotalCredits) + " 学分"),
-		th.Body().Render("挂科 " + fmt.Sprintf("%d 门", stats.FailedCount)),
+		th.Body().Render(t("已获 ", "Earned ") + academic.FormatCredits(stats.EarnedCredits) + "/" +
+			academic.FormatCredits(stats.TotalCredits) + t(" 学分", " cr")),
+		th.Body().Render(i18n.Textf(locale, "挂科 %d 门", "Failed %d", stats.FailedCount)),
 	}
 	return strings.Join(lines[:minInt(len(lines), maxInt(4, s.Height))], "\n")
 }
 
 // cardIdentity 渲染身份卡。
 func (s *Dashboard) cardIdentity(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	notRec := t("未记录", "Not recorded")
 	profile := s.data.Profile
 	major := profile.Major
 	if profile.Grade != "" {
@@ -252,10 +269,10 @@ func (s *Dashboard) cardIdentity(th theme.Theme, width, height int) string {
 	}
 
 	inner := maxInt(8, width-4)
-	name := orDefault(profile.RealName, "未记录")
-	number := orDefault(profile.StudentNumber, "未记录")
-	college := orDefault(profile.College, "未记录")
-	major = orDefault(major, "未记录")
+	name := orDefault(profile.RealName, notRec)
+	number := orDefault(profile.StudentNumber, notRec)
+	college := orDefault(profile.College, notRec)
+	major = orDefault(major, notRec)
 
 	body := th.Title().Render(name) + th.SubtleStyle().Render("  "+number) + "\n" +
 		th.Body().Render(components.Truncate(college, inner)) + "\n" +
@@ -263,8 +280,8 @@ func (s *Dashboard) cardIdentity(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Profile,
-		Title:    "学籍",
-		Subtitle: s.deps.SyncText,
+		Title:    t("学籍", "Enrollment"),
+		Subtitle: i18n.SyncTextLabel(locale, s.deps.SyncText),
 		Body:     body,
 		Focused:  s.focus.Is(int(cardIdentity)),
 		Width:    width,
@@ -274,8 +291,10 @@ func (s *Dashboard) cardIdentity(th theme.Theme, width, height int) string {
 
 // cardSemester 渲染学期卡：大号周次 + 进度条。
 func (s *Dashboard) cardSemester(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	block := s.data.Semester
-	label := "校历未收录"
+	label := t("校历未收录", "Calendar unavailable")
 	week := 0
 	total := 0
 	if block.Label != nil {
@@ -290,10 +309,10 @@ func (s *Dashboard) cardSemester(th theme.Theme, width, height int) string {
 
 	var body strings.Builder
 	if week > 0 {
-		body.WriteString(th.Title().Render(fmt.Sprintf("第 %d 周", week)))
-		body.WriteString(th.SubtleStyle().Render(fmt.Sprintf(" / 共 %d 周", total)))
+		body.WriteString(th.Title().Render(i18n.WeekLabel(locale, week)))
+		body.WriteString(th.SubtleStyle().Render(i18n.Textf(locale, " / 共 %d 周", " / %d", total)))
 	} else {
-		body.WriteString(th.MutedStyle().Render("假期中"))
+		body.WriteString(th.MutedStyle().Render(t("假期中", "On break")))
 	}
 	body.WriteString("\n")
 	body.WriteString(th.Body().Render(components.Truncate(label, maxInt(6, width-4))))
@@ -304,8 +323,8 @@ func (s *Dashboard) cardSemester(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Calendar,
-		Title:    "学期",
-		Subtitle: weekdayLabel(s.data.Date),
+		Title:    t("学期", "Term"),
+		Subtitle: weekdayLabelLocale(locale, s.data.Date),
 		Body:     body.String(),
 		Focused:  s.focus.Is(int(cardSemester)),
 		Width:    width,
@@ -315,6 +334,8 @@ func (s *Dashboard) cardSemester(th theme.Theme, width, height int) string {
 
 // cardStats 渲染学业指标卡：3×2 指标块 + 学分进度条。
 func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	stats := s.data.Stats
 	inner := maxInt(24, width-4)
 
@@ -331,27 +352,27 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 	}
 
 	row1 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), "必修课口径", "")},
-		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), "学分加权", "")},
-		components.Part{Width: columns[2], Content: cell("已获学分",
+		components.Part{Width: columns[0], Content: cell(t("平均学分绩点", "GPA (5.0)"), academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), t("必修课口径", "Required courses"), "")},
+		components.Part{Width: columns[1], Content: cell(t("加权平均分", "Weighted Avg"), academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), t("学分加权", "Credit weighted"), "")},
+		components.Part{Width: columns[2], Content: cell(t("已获学分", "Earned Credits"),
 			academic.FormatCredits(stats.EarnedCredits)+" / "+academic.FormatCredits(stats.TotalCredits),
 			fmt.Sprintf("%d%%", int(stats.EarnedRatio*100+0.5)), "")},
 	)
 	row2 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("挂科",
-			fmt.Sprintf("%d 门", stats.FailedCount),
-			academic.FormatCredits(stats.FailedCredits)+" 学分", warnIf(stats.FailedCount > 0))},
-		components.Part{Width: columns[1], Content: cell("学位绩点",
-			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualification(stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
-		components.Part{Width: columns[2], Content: cell("推免自检",
-			stats.Recommend.StatusLabel(),
-			recommendDetail(stats.Recommend),
+		components.Part{Width: columns[0], Content: cell(t("挂科", "Failed"),
+			i18n.Textf(locale, "%d 门", "%d", stats.FailedCount),
+			academic.FormatCredits(stats.FailedCredits)+t(" 学分", " cr"), warnIf(stats.FailedCount > 0))},
+		components.Part{Width: columns[1], Content: cell(t("学位绩点", "Degree GPA"),
+			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualificationLocale(locale, stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
+		components.Part{Width: columns[2], Content: cell(t("推免自检", "Recommendation"),
+			recommendStatusLabel(locale, stats.Recommend),
+			recommendDetailLocale(locale, stats.Recommend),
 			recommendLevel(stats.Recommend))},
 	)
 
 	barWidth := maxInt(6, inner-12)
 	body := row1 + "\n" + row2 + "\n" +
-		th.SubtleStyle().Render("学分 ") +
+		th.SubtleStyle().Render(t("学分 ", "Credits ")) +
 		components.Meter(th, stats.EarnedRatio, barWidth)
 
 	footer := th.Glyphs.Check + " " + stats.Risk.Description
@@ -361,8 +382,8 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
-		Title:    "学业指标",
-		Subtitle: "必修课口径",
+		Title:    t("学业指标", "Academic Metrics"),
+		Subtitle: t("必修课口径", "Required courses"),
 		Body:     body,
 		Footer:   footer,
 		Level:    riskLevel(stats.Risk.Level),
@@ -377,6 +398,8 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 // 只显示"今天有什么"会让卡片在没课的日子彻底空掉；补上本周其余，
 // 既填满了版面，也回答了用户紧接着会问的下一个问题。
 func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(10, width-4)
 	// 卡片可能被压到 1–2 行高（窄屏或极扁终端），预算必须兜住非正值。
 	budget := maxInt(1, height-2)
@@ -418,14 +441,14 @@ func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
 	}
 
 	if len(displayCourses) == 0 {
-		reason := "今天没有课"
+		reason := t("今天没有课", "No classes today")
 		switch {
 		case s.data.Semester.Holiday:
-			reason = "假期快乐 · 不在校历教学周内"
+			reason = t("假期快乐 · 不在校历教学周内", "On break · outside teaching weeks")
 		case s.adv.SemesterCoursesFinished:
-			reason = "假期快乐 · 本学期课程已全部结束"
+			reason = t("假期快乐 · 本学期课程已全部结束", "On break · all classes ended this term")
 		case s.data.IsToday:
-			reason = "今日无课或课程已结束"
+			reason = t("今日无课或课程已结束", "No more classes today")
 		}
 		lines = append(lines, th.SubtleStyle().Render(reason))
 	} else {
@@ -439,13 +462,13 @@ func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
 	// 还有高度、且本周确实还有别的课，才补"本周其余"。
 	if remainingLines := budget - len(lines); remainingLines > 2 && len(s.weekAhead()) > 0 {
 		lines = append(lines, "")
-		lines = append(lines, th.SubtleStyle().Render("本周其余"))
+		lines = append(lines, th.SubtleStyle().Render(t("本周其余", "Later this week")))
 		for _, block := range s.weekAhead() {
 			if len(lines)+2 > budget {
 				break
 			}
 			lines = append(lines, th.MutedStyle().Render(
-				"  "+block.Weekday+orDefault(" "+block.Date, "")))
+				"  "+i18n.WeekdayShortFromZh(locale, block.Weekday)+orDefault(" "+block.Date, "")))
 			for _, cell := range block.Courses {
 				if !appendCourse(cell) {
 					break
@@ -455,12 +478,12 @@ func (s *Dashboard) cardCourses(th theme.Theme, width, height int) string {
 	}
 
 	title := s.courseTitle()
-	subtitle := fmt.Sprintf("%d 门", len(s.data.TodayCourses))
+	subtitle := i18n.Textf(locale, "%d 门", "%d classes", len(s.data.TodayCourses))
 	if isTomorrowMode {
-		title = "明日课程"
-		subtitle = fmt.Sprintf("明日 %d 门", len(displayCourses))
+		title = t("明日课程", "Tomorrow's Classes")
+		subtitle = i18n.Textf(locale, "明日 %d 门", "Tomorrow: %d", len(displayCourses))
 	} else if (s.data.Semester.Holiday || s.adv.SemesterCoursesFinished) && len(s.data.TodayCourses) == 0 {
-		subtitle = "假期快乐"
+		subtitle = t("假期快乐", "On break")
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Timetable,
@@ -491,11 +514,13 @@ func (s *Dashboard) weekAhead() []query.DayBlock {
 
 // cardExams 渲染近期考试卡。
 func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(10, width-4)
 	if len(s.data.UpcomingExams) == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Exams, Title: "近期考试", Subtitle: "0 场",
-			Body:    th.SubtleStyle().Render("暂无近期考试安排"),
+			Icon: th.Glyphs.Icons.Exams, Title: t("近期考试", "Upcoming Exams"), Subtitle: i18n.Textf(locale, "%d 场", "%d", 0),
+			Body:    th.SubtleStyle().Render(t("暂无近期考试安排", "No upcoming exams")),
 			Focused: s.focus.Is(int(cardExams)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -514,8 +539,9 @@ func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
 	lines := make([]string, 0, visible*rowHeight)
 	for _, item := range s.data.UpcomingExams[:visible] {
 		level := examLevel(item.Status)
+		statusLabel := i18n.ExamStatusLabel(locale, item.Status)
 		lines = append(lines, th.LevelColorStyle(level).Render(
-			components.PadRight(components.Truncate(item.Status, 10), 10))+
+			components.PadRight(components.Truncate(statusLabel, 10), 10))+
 			" "+th.Body().Render(components.Truncate(item.Exam.CourseName, maxInt(4, inner-14))))
 		meta := item.Exam.Location
 		if timeText := shortExamTime(item.Exam.Time); timeText != "" {
@@ -540,16 +566,16 @@ func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
 		at := time.Date(clk.Today.Year, time.Month(clk.Today.Month), clk.Today.Day, clk.MinuteOfDay/60, clk.MinuteOfDay%60, 0, 0, loc)
 		rows, meta := svc.Snapshot.Exams(), svc.Snapshot.SyncMeta()
 		if match := academic.UpcomingExamOverlap(rows, meta, at); match != nil {
-			footer = fmt.Sprintf("考试重叠 %s–%s · 回车核对", match.Start.Format("15:04"), match.End.Format("15:04"))
+			footer = i18n.Textf(locale, "考试重叠 %s–%s · 回车核对", "Overlap %s–%s · Enter to check", match.Start.Format("15:04"), match.End.Format("15:04"))
 		} else if academic.HasExamWithoutRoom(rows, meta, at) {
-			footer = "有场考试未给考场 · 回车核对"
+			footer = t("有场考试未给考场 · 回车核对", "Exam missing room · Enter to check")
 		}
 	}
 	return components.Card{
 		Footer:   footer,
 		Icon:     th.Glyphs.Icons.Exams,
-		Title:    "近期考试",
-		Subtitle: fmt.Sprintf("%d 场", len(s.data.UpcomingExams)),
+		Title:    t("近期考试", "Upcoming Exams"),
+		Subtitle: i18n.Textf(locale, "%d 场", "%d", len(s.data.UpcomingExams)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(cardExams)),
 		Width:    width,
@@ -559,6 +585,8 @@ func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
 
 // cardHealth 渲染缓存健康卡：数据量、同步时间、就绪状态。
 func (s *Dashboard) cardHealth(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	counts := s.stat.Counts
 	level := "ok"
 	if s.stat.Readiness != "ready" {
@@ -576,23 +604,23 @@ func (s *Dashboard) cardHealth(th theme.Theme, width, height int) string {
 	}
 
 	lines := []string{
-		line("成绩", fmt.Sprintf("%d 条", counts.Scores)),
-		line("课表", fmt.Sprintf("%d 格", counts.TimetableCells)),
-		line("考试", fmt.Sprintf("%d 场", counts.Exams)),
-		line("方案", fmt.Sprintf("%d 组", counts.PlanGroups)),
-		line("公告", fmt.Sprintf("%d 条", counts.Notices)),
-		line("课程", fmt.Sprintf("%d 门", counts.Courses)),
+		line(t("成绩", "Grades"), i18n.Textf(locale, "%d 条", "%d", counts.Scores)),
+		line(t("课表", "Schedule"), i18n.Textf(locale, "%d 格", "%d", counts.TimetableCells)),
+		line(t("考试", "Exams"), i18n.Textf(locale, "%d 场", "%d", counts.Exams)),
+		line(t("方案", "Plan"), i18n.Textf(locale, "%d 组", "%d", counts.PlanGroups)),
+		line(t("公告", "Notices"), i18n.Textf(locale, "%d 条", "%d", counts.Notices)),
+		line(t("课程", "Courses"), i18n.Textf(locale, "%d 门", "%d", counts.Courses)),
 	}
 	if s.stat.SessionExpired {
-		lines = append(lines, "", th.LevelColorStyle("warn").Render("会话已失效，仅本地缓存"))
+		lines = append(lines, "", th.LevelColorStyle("warn").Render(t("会话已失效，仅本地缓存", "Session expired, offline cache only")))
 	}
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Doctor,
-		Title:    "缓存",
-		Subtitle: readinessLabel(s.stat.Readiness),
+		Title:    t("缓存", "Cache"),
+		Subtitle: i18n.ReadinessLabel(locale, s.stat.Readiness, readinessLabel(s.stat.Readiness)),
 		Body:     strings.Join(lines, "\n"),
-		Footer:   s.deps.SyncText,
+		Footer:   i18n.SyncTextLabel(locale, s.deps.SyncText),
 		Level:    level,
 		Focused:  s.focus.Is(int(cardHealthIndex)),
 		Width:    width,
@@ -615,9 +643,9 @@ func readinessLabel(code string) string {
 // courseTitle 返回今日课程卡标题。
 func (s *Dashboard) courseTitle() string {
 	if !s.data.IsToday {
-		return "指定日期课程"
+		return i18n.Text(s.deps.Locale(), "指定日期课程", "Selected Day Classes")
 	}
-	return "今日课程"
+	return i18n.Text(s.deps.Locale(), "今日课程", "Today's Classes")
 }
 
 // theme 返回当前主题。
@@ -651,13 +679,18 @@ func riskLevel(level string) string {
 	}
 }
 
-// weekdayLabel 把 `YYYY-MM-DD` 换成 `周X`。
-func weekdayLabel(date string) string {
+// weekdayLabelLocale 把 `YYYY-MM-DD` 换成当前语言的星期简称。
+func weekdayLabelLocale(locale, date string) string {
 	parsed, ok := academic.ParseISODate(date)
 	if !ok {
 		return date
 	}
-	return query.WeekdayNames[parsed.Weekday()]
+	return i18n.WeekdayShort(locale, parsed.Weekday())
+}
+
+// weekdayLabel 把 `YYYY-MM-DD` 换成 `周X`。
+func weekdayLabel(date string) string {
+	return weekdayLabelLocale(i18n.ZhCN, date)
 }
 
 // shortExamTime 截断过长的考试时间原文。

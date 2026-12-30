@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
@@ -58,10 +60,12 @@ fun EvaluationScreen(onBack: () -> Unit) {
     var resultTable by remember { mutableStateOf<EvaluationResultTable?>(null) }
     var resultLoading by remember { mutableStateOf(false) }
     var resultError by remember { mutableStateOf("") }
+    val english = isEnglish()
+    val stopMsg = if (english) "Stopping after current course before going back" else "处理完当前课程后停止，再返回上一页"
     val chosen = tasks.filter { it.key in selected && it.pending && it.url.isNotBlank() }
-    val back = { if (running) { stopped = true; message = "处理完当前课程后停止，再返回上一页" } else onBack() }
+    val back = { if (running) { stopped = true; message = stopMsg } else onBack() }
     // 仅在批处理进行中拦截返回以先停止任务；其余情况交给 NavHost 的原生预测性返回
-    BackHandler(enabled = running) { stopped = true; message = "处理完当前课程后停止，再返回上一页" }
+    BackHandler(enabled = running) { stopped = true; message = stopMsg }
     DisposableEffect(Unit) { onDispose { stopped = true } }
     fun refresh() {
         if (loading || running) return
@@ -145,13 +149,13 @@ fun EvaluationScreen(onBack: () -> Unit) {
             }
         }
     }
-    GuideHint(GuidePage.EVALUATION, "点「刷新列表」查看待评课程。填写和提交都由你决定。")
+    GuideHint(GuidePage.EVALUATION, L("点「刷新列表」查看待评课程。填写和提交都由你决定。", "Tap \"Refresh\" to load pending courses. You control every rating and submission."))
     LaunchedEffect(Unit) { refresh() }
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
     PageBackdropBox(
         modifier = Modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "教学评价助手", onBack = back) }
+        topBar = { FixedPageTopBar(title = L("教学评价助手", "Course Evaluation"), onBack = back) }
     ) {
         LazyColumn(
             state = listState,
@@ -174,7 +178,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            "按你设置的评分与评语处理所选课程，每门课提交后核对学校返回的完成状态。",
+                            L("按你设置的评分与评语处理所选课程，每门课提交后核对学校返回的完成状态。", "Submit your chosen ratings and comments for selected courses. Completion status is verified after each submission."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -184,19 +188,19 @@ fun EvaluationScreen(onBack: () -> Unit) {
                                 modifier = Modifier.guideHighlight(GuidePage.EVALUATION),
                                 enabled = !loading && !running,
                                 shape = AppShapes.Pill
-                            ) { Text("刷新列表") }
+                            ) { Text(L("刷新列表", "Refresh")) }
                             FilledTonalButton(
                                 enabled = chosen.isNotEmpty() && !loading && !running,
                                 shape = AppShapes.Pill,
                                 onClick = { loadForm(quick = false) }
-                            ) { Text("读取问卷") }
+                            ) { Text(L("读取问卷", "Load Form")) }
                         }
                         Button(
                             onClick = { loadForm(quick = true) },
                             enabled = chosen.isNotEmpty() && !loading && !running,
                             shape = AppShapes.Pill,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("一键评教") }
+                        ) { Text(L("一键评教", "Quick Evaluate")) }
                         if (loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                         if (message.isNotBlank()) {
                             Text(
@@ -214,7 +218,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         }
                         if (!loading && tasks.isEmpty()) {
                             Text(
-                                "学校当前未返回评价记录，请确认评价是否开放。",
+                                L("学校当前未返回评价记录，请确认评价是否开放。", "No evaluation records returned. Check if evaluation is open."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -263,7 +267,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                                 onClick = { openResult(task) },
                                 enabled = !running && !loading
                             ) {
-                                Text("查看结果", style = MaterialTheme.typography.labelMedium)
+                                Text(L("查看结果", "View Result"), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -272,7 +276,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
             template?.let { form ->
                 item {
                     Text(
-                        "统一评价配置",
+                        L("统一评价配置", "Batch Evaluation Setup"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -335,7 +339,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                             try { form.body(ratings, comments); error = ""; confirming = true }
                             catch (failure: Exception) { error = failure.message ?: "请检查评价配置" }
                         }
-                    ) { Text("检查配置并批量提交", fontWeight = FontWeight.SemiBold) }
+                    ) { Text(L("检查配置并批量提交", "Review & Submit Batch"), fontWeight = FontWeight.SemiBold) }
                 }
             }
             if (running) {
@@ -344,7 +348,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         onClick = { stopped = true },
                         shape = AppShapes.Pill,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("当前课程结束后停止") }
+                    ) { Text(L("当前课程结束后停止", "Stop After Current Course")) }
                 }
             }
         }
@@ -352,13 +356,13 @@ fun EvaluationScreen(onBack: () -> Unit) {
     if (confirming) template?.let { form ->
         LiquidGlassAlertDialog(onDismissRequest = { confirming = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("确认批量教学评价") },
+            title = { Text(L("确认批量教学评价", "Confirm Batch Evaluation")) },
             text = { Column {
-                Text("将向学校提交 ${chosen.size} 门课程的评价，使用以下配置：")
+                Text(L("将向学校提交 ${chosen.size} 门课程的评价，使用以下配置：", "Submitting evaluations for ${chosen.size} courses with:"))
                 Spacer(Modifier.height(8.dp))
-                form.questions.forEachIndexed { index, question -> Text("${question.title}：${question.options.getOrNull(ratings[index])?.label.orEmpty()}", style = MaterialTheme.typography.bodyMedium) }
-                form.comments.forEachIndexed { index, comment -> Text("${comment.title}：${comments[index]}", style = MaterialTheme.typography.bodyMedium) }
-            } }, dismissButton = { TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("返回修改") } },
+                form.questions.forEachIndexed { index, question -> Text("${question.title}: ${question.options.getOrNull(ratings[index])?.label.orEmpty()}", style = MaterialTheme.typography.bodyMedium) }
+                form.comments.forEachIndexed { index, comment -> Text("${comment.title}: ${comments[index]}", style = MaterialTheme.typography.bodyMedium) }
+            } }, dismissButton = { TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text(L("返回修改", "Edit")) } },
             confirmButton = { TextButton(enabled = !running && !loading, onClick = {
                 if (running || loading) return@TextButton
                 val batch = chosen.toList(); val choices = ratings.toList(); val text = comments.toList()
@@ -366,22 +370,22 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 scope.launch {
                     try {
                         val count = repository.submit(batch, form, choices, text, { stopped }, { message = it })
-                        message = "已核对完成 $count 门课程。${if (stopped) "其余课程已停止。" else ""}"
+                        message = if (english) "Verified $count completed courses.${if (stopped) " Remaining stopped." else ""}" else "已核对完成 $count 门课程。${if (stopped) "其余课程已停止。" else ""}"
                     } catch (failure: CancellationException) { throw failure }
                     catch (failure: com.glassous.betterhrbust.core.network.VpnExpiredException) {
-                        error = failure.message ?: "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
+                        error = failure.message ?: if (english) "aTrust VPN session expired. Reconnect and retry." else "校外 aTrust 会话已过期，请先重新连接 aTrust 后重试"
                     }
                     catch (_: SessionExpiredException) {
                         authRepo.markSessionExpired(true)
                         showLoginDialog = true
                     }
-                    catch (failure: Exception) { error = failure.message ?: "提交未确认，请刷新列表核对，勿重复提交" }
+                    catch (failure: Exception) { error = failure.message ?: if (english) "Submission unconfirmed. Refresh to verify before retrying." else "提交未确认，请刷新列表核对，勿重复提交" }
                     finally { running = false }
                     try { tasks = repository.tasks(); selected = tasks.filter { it.pending && it.url.isNotBlank() }.map { it.key }.toSet() }
                     catch (failure: CancellationException) { throw failure }
                     catch (_: Exception) { /* 保留原提交结果，用户可手动刷新。 */ }
                 }
-            }) { Text("确认使用以上配置提交") } })
+            }) { Text(L("确认使用以上配置提交", "Confirm & Submit")) } })
     }
 
     // 已评估课程的评教结果浮层
@@ -401,7 +405,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "评教结果",
+                    L("评教结果", "Evaluation Result"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -414,7 +418,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
 
                 when {
                     resultLoading -> Text(
-                        "正在读取评教结果…",
+                        L("正在读取评教结果…", "Loading evaluation result…"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 18.dp)
@@ -426,7 +430,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error
                         )
-                        TextButton(onClick = { openResult(task) }) { Text("重试") }
+                        TextButton(onClick = { openResult(task) }) { Text(L("重试", "Retry")) }
                     }
 
                     else -> {
@@ -441,7 +445,7 @@ fun EvaluationScreen(onBack: () -> Unit) {
                         }
                         if (pairs.isEmpty()) {
                             Text(
-                                "该课程暂无结果数据。",
+                                L("该课程暂无结果数据。", "No result data available."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -469,13 +473,13 @@ fun EvaluationScreen(onBack: () -> Unit) {
                     }
                 }
 
-                TextButton(onClick = { dismiss() }) { Text("关闭") }
+                TextButton(onClick = { dismiss() }) { Text(L("关闭", "Close")) }
             }
         }
     }
     if (showLoginDialog) {
         QuickLoginDialog(
-            subtitle = "登录状态已失效，登录后继续教学评价",
+            subtitle = L("登录状态已失效，登录后继续教学评价", "Session expired. Sign in to continue course evaluation"),
             onDismiss = { showLoginDialog = false },
             onSuccess = {
                 showLoginDialog = false

@@ -458,8 +458,11 @@ func buildMainColumn(c *ui.Context, s *app.State, cs tokens.ColorScheme, sidebar
 				r.Title("NekoHub")
 				buildNekoHubView(c, s)
 			case r.Match(app.RouteAppearance):
-				r.Title("界面设置")
+				r.Title(s.T("desktop.appearance.title"))
 				buildAppearanceView(c, s)
+			case r.Match(app.RouteLanguage):
+				r.Title(s.NavTitle("language"))
+				buildLanguageSettingsView(c, s)
 			case r.Match(app.RouteSettings):
 				r.Title("设置")
 				buildSettingsView(c, s)

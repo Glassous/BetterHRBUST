@@ -37,6 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
@@ -88,6 +91,7 @@ fun PortalAllArticlesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val english = isEnglish()
     val repository = remember { BetterHrbustApp.instance.portalRepository }
     val scope = rememberCoroutineScope()
 
@@ -119,7 +123,7 @@ fun PortalAllArticlesScreen(
                     }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                if (requestGate.accepts(ticket)) paging = paging.fail(request, failure.message ?: "栏目读取失败")
+                if (requestGate.accepts(ticket)) paging = paging.fail(request, failure.message ?: AppLocale.tr(context, "栏目读取失败", "Failed to load section"))
             }
         }
     }
@@ -145,9 +149,17 @@ fun PortalAllArticlesScreen(
     }
 
     PortalReaderLayout(modifier, selectedArticle, onDismiss = { selectedArticle = null }) {
+        val colTitle = if (english) when (column) {
+            PortalAllColumn.NOTICES -> "All Notices"
+            PortalAllColumn.NEWS -> "All News"
+        } else column.title
+        val colSubtitle = if (english) when (column) {
+            PortalAllColumn.NOTICES -> "Academic notices · newest first"
+            PortalAllColumn.NEWS -> "Teaching news · newest first"
+        } else column.subtitle
         PageBackdropBox(
             modifier = Modifier.fillMaxSize(),
-            topBar = { FixedPageTopBar(title = column.title, onBack = onBack) }
+            topBar = { FixedPageTopBar(title = colTitle, onBack = onBack) }
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -166,16 +178,16 @@ fun PortalAllArticlesScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = column.subtitle,
+                                text = colSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = when {
-                                    loading -> "正在加载…"
-                                    error.isNotBlank() && page == 0 -> "尚未成功读取"
-                                    pager != null && pager.total >= articles.size && pager.total > 0 -> "已读取 ${articles.size} / ${pager.total} 条"
-                                    else -> "已读取 ${articles.size} 条"
+                                    loading -> L("正在加载…", "Loading…")
+                                    error.isNotBlank() && page == 0 -> L("尚未成功读取", "Not loaded yet")
+                                    pager != null && pager.total >= articles.size && pager.total > 0 -> L("已读取 ${articles.size} / ${pager.total} 条", "Loaded ${articles.size} / ${pager.total}")
+                                    else -> L("已读取 ${articles.size} 条", "Loaded ${articles.size}")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -189,7 +201,7 @@ fun PortalAllArticlesScreen(
                                 )
                             }
                         ) {
-                            Text(text = "官网", style = MaterialTheme.typography.labelMedium)
+                            Text(text = L("官网", "Website"), style = MaterialTheme.typography.labelMedium)
                             Icon(
                                 imageVector = Icons.Outlined.OpenInNew,
                                 contentDescription = null,
@@ -208,7 +220,7 @@ fun PortalAllArticlesScreen(
                             if (paging.failed?.append == true) {
                                 TextButton(onClick = { load(paging.initial()) },
                                     modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
-                                    Text("重新读取第一页")
+                                    Text(L("重新读取第一页", "Reload Page 1"))
                                 }
                             }
                         }
@@ -227,7 +239,7 @@ fun PortalAllArticlesScreen(
                     item(key = "empty") {
                         TonalSurfaceCard(contentPadding = PaddingValues(18.dp)) {
                             Text(
-                                text = "该栏目暂无可展示内容",
+                                text = L("该栏目暂无可展示内容", "No articles in this section"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -268,11 +280,11 @@ fun PortalAllArticlesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text(text = if (loadingMore) "正在加载" else "加载更多")
+                                Text(text = if (loadingMore) L("正在加载", "Loading") else L("加载更多", "Load More"))
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = pager?.let { "第 $page / ${it.pageCount} 页" } ?: "已读取第 $page 页",
+                                text = pager?.let { L("第 $page / ${it.pageCount} 页", "Page $page / ${it.pageCount}") } ?: L("已读取第 $page 页", "Page $page loaded"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -11,6 +11,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -56,22 +57,28 @@ type Scores struct {
 	}
 }
 
+func (s *Scores) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("成绩与 GPA", "Grades & GPA")
+	s.keys.Merged = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", t("合并/原始", "Merged/Raw")))
+	s.keys.Failed = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", t("只看挂科", "Failed only")))
+	s.keys.Property = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", t("属性", "Type")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜索", "Search")))
+	s.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", t("切换面板", "Next pane")))
+	s.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", t("上一面板", "Prev pane")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦详情", "Details")))
+}
+
 // NewScores 构造成绩页。
 func NewScores(deps ui.Deps) ui.Screen {
 	screen := &Scores{deps: deps, merged: true, property: "全部"}
 	screen.ScreenID = ui.ScreenScores
-	screen.ScreenTitle = "成绩与 GPA"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(scoresPaneCount))
-	screen.keys.Merged = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "合并/原始"))
-	screen.keys.Failed = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "只看挂科"))
-	screen.keys.Property = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "属性"))
-	screen.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索"))
-	screen.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "切换面板"))
-	screen.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "上一面板"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -97,6 +104,10 @@ func (s *Scores) load() tea.Cmd {
 // Update 处理消息。
 func (s *Scores) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenScores {
 			return s, nil
@@ -121,15 +132,16 @@ func (s *Scores) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 
 // emptyText 给出空态原因。
 func (s *Scores) emptyText() string {
+	locale := s.deps.Locale()
 	switch {
 	case s.search.text != "":
-		return "没有匹配「" + s.search.text + "」的课程"
+		return i18n.Textf(locale, "没有匹配「%s」的课程", "No courses match \"%s\"", s.search.text)
 	case s.failed:
-		return "没有挂科记录"
+		return i18n.Text(locale, "没有挂科记录", "No failed courses")
 	case s.property != "全部":
-		return "没有该属性的课程"
+		return i18n.Text(locale, "没有该属性的课程", "No courses of this type")
 	default:
-		return "本地缓存里没有成绩：请在图形界面刷新一次"
+		return i18n.Text(locale, "本地缓存里没有成绩：请在图形界面刷新一次", "No grades in local cache. Sync once to load.")
 	}
 }
 
@@ -173,7 +185,7 @@ func (s *Scores) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.property = nextInCycle(propertyCycle, s.property)
 		return s, s.load()
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("搜索课程")
+		s.search.Open(i18n.Text(s.deps.Locale(), "搜索课程", "Search courses"))
 		return s, nil
 	case key.Matches(msg, s.keys.Open):
 		s.focus.Set(int(paneScoreDetail))
@@ -213,7 +225,7 @@ func (s *Scores) FocusCount() int { return int(scoresPaneCount) }
 func (s *Scores) Keys() []key.Binding {
 	return []key.Binding{
 		s.keys.Merged, s.keys.Failed, s.keys.Property,
-		s.keys.Search, s.keys.Open, key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "成绩试算")),
+		s.keys.Search, s.keys.Open, key.NewBinding(key.WithKeys("g"), key.WithHelp("g", i18n.Text(s.deps.Locale(), "成绩试算", "Forecast"))),
 	}
 }
 
@@ -231,7 +243,7 @@ func (s *Scores) View() string {
 	if s.forecast.open {
 		return s.forecastView(th)
 	}
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取成绩…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在读取成绩…", "Loading grades…")); handled {
 		return content
 	}
 
@@ -275,6 +287,8 @@ func (s *Scores) View() string {
 
 // renderStrip 渲染顶部指标带。
 func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	stats := s.data.Stats
 	inner := maxInt(24, width-4)
 	columns := components.ColumnWidths(inner, []int{1, 1, 1, 1})
@@ -290,25 +304,25 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 	}
 
 	row1 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), "必修课口径", "")},
-		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), "学分加权", "")},
-		components.Part{Width: columns[2], Content: cell("已获学分",
+		components.Part{Width: columns[0], Content: cell(t("平均学分绩点", "GPA (5.0)"), academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), t("必修课口径", "Required courses"), "")},
+		components.Part{Width: columns[1], Content: cell(t("加权平均分", "Weighted Avg"), academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), t("学分加权", "Credit weighted"), "")},
+		components.Part{Width: columns[2], Content: cell(t("已获学分", "Earned Credits"),
 			academic.FormatCredits(stats.EarnedCredits)+"/"+academic.FormatCredits(stats.TotalCredits),
 			fmt.Sprintf("%d%%", int(stats.EarnedRatio*100+0.5)), "")},
-		components.Part{Width: columns[3], Content: cell("挂科",
-			fmt.Sprintf("%d 门", stats.FailedCount), academic.FormatCredits(stats.FailedCredits)+" 学分",
+		components.Part{Width: columns[3], Content: cell(t("挂科", "Failed"),
+			i18n.Textf(locale, "%d 门", "%d", stats.FailedCount), academic.FormatCredits(stats.FailedCredits)+t(" 学分", " cr"),
 			warnIf(stats.FailedCount > 0))},
 	)
 	row2 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("学位绩点",
-			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualification(stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
-		components.Part{Width: columns[1], Content: cell("推免自检",
-			stats.Recommend.StatusLabel(),
-			recommendDetail(stats.Recommend),
+		components.Part{Width: columns[0], Content: cell(t("学位绩点", "Degree GPA"),
+			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualificationLocale(locale, stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
+		components.Part{Width: columns[1], Content: cell(t("推免自检", "Recommendation"),
+			recommendStatusLabel(locale, stats.Recommend),
+			recommendDetailLocale(locale, stats.Recommend),
 			recommendLevel(stats.Recommend))},
-		components.Part{Width: columns[2], Content: cell("风险预警", stats.Risk.Label, "必修挂科学分", riskLevel(stats.Risk.Level))},
-		components.Part{Width: columns[3], Content: cell("课程数",
-			fmt.Sprintf("%d 门", stats.CourseCount), fmt.Sprintf("原始 %d 条", stats.RawCourseCount), "")},
+		components.Part{Width: columns[2], Content: cell(t("风险预警", "Risk Warning"), riskBadgeLabel(locale, stats.Risk.Level, stats.Risk.Label), t("必修挂科学分", "Required failed cr"), riskLevel(stats.Risk.Level))},
+		components.Part{Width: columns[3], Content: cell(t("课程数", "Courses"),
+			i18n.Textf(locale, "%d 门", "%d", stats.CourseCount), i18n.Textf(locale, "原始 %d 条", "%d raw", stats.RawCourseCount), "")},
 	)
 
 	body := row1 + "\n" + row2
@@ -323,7 +337,7 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 		excellentLabel = fmt.Sprintf("%d%%", stats.ExcellentRate)
 	}
 	if height >= 10 && stats.Recommend.Policy != nil {
-		note := "第4条两项成绩条件 · 学院细则 " + stats.Recommend.Policy.Date
+		note := i18n.Textf(locale, "第4条两项成绩条件 · 学院细则 %s", "Art. 4 two grade criteria · College policy %s", stats.Recommend.Policy.Date)
 		if inner >= 100 {
 			note += " " + stats.Recommend.Policy.Reference
 		}
@@ -331,8 +345,8 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
-		Title:    "学业指标",
-		Subtitle: fmt.Sprintf("已出分 %d/%d 门必修 · 优秀率 %s", stats.GradedCourseCount, stats.CourseCount, excellentLabel),
+		Title:    t("学业指标", "Academic Metrics"),
+		Subtitle: i18n.Textf(locale, "已出分 %d/%d 门必修 · 优秀率 %s", "Graded %d/%d req · Excellence %s", stats.GradedCourseCount, stats.CourseCount, excellentLabel),
 		Body:     body,
 		Level:    riskLevel(stats.Risk.Level),
 		Width:    width,
@@ -362,11 +376,12 @@ func (s *Scores) semesterSeries() []semesterPoint {
 
 // renderTrend 渲染学期绩点趋势行。
 func (s *Scores) renderTrend(th theme.Theme, points []semesterPoint, width int) string {
+	locale := s.deps.Locale()
 	if len(points) == 0 {
-		return th.SubtleStyle().Render("暂无已出分的必修课绩点")
+		return th.SubtleStyle().Render(i18n.Text(locale, "暂无已出分的必修课绩点", "No graded required-course GPA yet"))
 	}
 	if len(points) == 1 {
-		return th.SubtleStyle().Render(fmt.Sprintf("学期绩点 %s %.2f", points[0].Label, points[0].GPA))
+		return th.SubtleStyle().Render(i18n.Textf(locale, "学期绩点 %s %.2f", "Term GPA %s %.2f", points[0].Label, points[0].GPA))
 	}
 	values := make([]float64, 0, len(points))
 	for _, point := range points {
@@ -377,7 +392,7 @@ func (s *Scores) renderTrend(th theme.Theme, points []semesterPoint, width int) 
 	delta, level := components.Trend(values)
 	latest := points[len(points)-1]
 
-	label := fmt.Sprintf("学期绩点 %s", spark)
+	label := i18n.Textf(locale, "学期绩点 %s", "Term GPA %s", spark)
 	right := fmt.Sprintf("%s %.2f", latest.Label, latest.GPA)
 	if delta != "" {
 		right += "  " + th.LevelColorStyle(level).Render(delta)
@@ -391,12 +406,14 @@ func (s *Scores) renderTrend(th theme.Theme, points []semesterPoint, width int) 
 
 // renderList 渲染列表卡。
 func (s *Scores) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	innerWidth := maxInt(16, width-4)
 	innerHeight := maxInt(1, height-2)
 
 	if s.rowCount() == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Scores, Title: "课程列表", Subtitle: s.filterSummary(),
+			Icon: th.Glyphs.Icons.Scores, Title: t("课程列表", "Course List"), Subtitle: s.filterSummary(),
 			Body: th.SubtleStyle().Render(s.emptyText()), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -405,17 +422,17 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 	var rows [][]string
 	if s.merged {
 		columns = []components.Column{
-			{Title: "学期", Max: 10},
-			{Title: "课程", Flex: true},
-			{Title: "学分", Align: components.Right, Min: 4},
-			{Title: "成绩", Align: components.Right, Min: 4},
-			{Title: "绩点", Align: components.Right, Min: 4},
+			{Title: t("学期", "Term"), Max: 10},
+			{Title: t("课程", "Course"), Flex: true},
+			{Title: t("学分", "Credits"), Align: components.Right, Min: 4},
+			{Title: t("成绩", "Score"), Align: components.Right, Min: 4},
+			{Title: t("绩点", "GPA"), Align: components.Right, Min: 4},
 		}
 		for _, entry := range s.data.Courses {
 			record := entry.Record
-			grade := academic.FormatRecordScore(record)
+			grade := i18n.GradeLabel(locale, academic.FormatRecordScore(record))
 			if entry.IsRetake {
-				grade += "·补"
+				grade += t("·补", "·M")
 			}
 			rows = append(rows, []string{
 				strings.TrimSpace(record.Year + " " + record.Term),
@@ -427,17 +444,17 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 		}
 	} else {
 		columns = []components.Column{
-			{Title: "学期", Max: 10},
-			{Title: "课程", Flex: true},
-			{Title: "成绩", Align: components.Right, Min: 4},
-			{Title: "学分", Align: components.Right, Min: 4},
-			{Title: "类型", Max: 8},
+			{Title: t("学期", "Term"), Max: 10},
+			{Title: t("课程", "Course"), Flex: true},
+			{Title: t("成绩", "Score"), Align: components.Right, Min: 4},
+			{Title: t("学分", "Credits"), Align: components.Right, Min: 4},
+			{Title: t("类型", "Type"), Max: 8},
 		}
 		for _, record := range s.data.Scores {
 			rows = append(rows, []string{
 				strings.TrimSpace(record.Year + " " + record.Term),
 				record.CourseName,
-				academic.FormatRecordScore(record),
+				i18n.GradeLabel(locale, academic.FormatRecordScore(record)),
 				academic.FormatCredits(record.Credit),
 				record.ExamType,
 			})
@@ -459,10 +476,10 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
-		Title:    "课程列表",
+		Title:    t("课程列表", "Course List"),
 		Subtitle: s.filterSummary(),
 		Body:     body,
-		Footer:   s.search.Render(th, innerWidth, "搜索课程"),
+		Footer:   s.search.Render(th, innerWidth, t("搜索课程", "Search courses")),
 		Focused:  s.focus.Is(int(paneScoreList)),
 		Width:    width,
 		Height:   height,
@@ -471,21 +488,27 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 
 // filterSummary 返回当前筛选摘要。
 func (s *Scores) filterSummary() string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	parts := []string{}
 	if !s.merged {
-		parts = append(parts, "原始记录")
+		parts = append(parts, t("原始记录", "Raw"))
 	}
 	if s.failed {
-		parts = append(parts, "只看挂科")
+		parts = append(parts, t("只看挂科", "Failed only"))
 	}
 	if s.property != "全部" {
-		parts = append(parts, s.property)
+		label := i18n.CourseAttrLabel(locale, s.property)
+		if s.property == "其他" && i18n.IsEn(locale) {
+			label = "Other"
+		}
+		parts = append(parts, label)
 	}
 	if s.search.text != "" {
 		parts = append(parts, "“"+s.search.text+"”")
 	}
 	if len(parts) == 0 {
-		parts = append(parts, "全部")
+		parts = append(parts, t("全部", "All"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -495,6 +518,8 @@ func (s *Scores) filterSummary() string {
 // 详情卡按内容高度，剩下的给分布图——一张撑满整列的详情卡会显得空，
 // 而"我的成绩都落在哪个分数段"是用户看完单科后自然会想看的下一层信息。
 func (s *Scores) renderRight(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	detailHeight := minInt(height, 12)
 	if detailHeight < 8 {
 		detailHeight = minInt(height, 8)
@@ -512,8 +537,8 @@ func (s *Scores) renderRight(th theme.Theme, width, height int) string {
 		{Width: detailHeight, Content: s.renderDetail(th, width, detailHeight)},
 		{Width: distributionHeight, Content: components.Card{
 			Icon:     th.Glyphs.Icons.Trend,
-			Title:    "分数分布",
-			Subtitle: "去重后课程",
+			Title:    t("分数分布", "Score Distribution"),
+			Subtitle: t("去重后课程", "Unique courses"),
 			Body:     s.renderDistribution(th, width-4),
 			Width:    width,
 			Height:   distributionHeight,
@@ -522,7 +547,7 @@ func (s *Scores) renderRight(th theme.Theme, width, height int) string {
 	if watchHeight >= 5 {
 		parts = append(parts, components.Part{Width: watchHeight, Content: components.Card{
 			Icon:     th.Glyphs.Icons.Warning,
-			Title:    "待关注",
+			Title:    t("待关注", "Needs Attention"),
 			Subtitle: s.watchSubtitle(),
 			Body:     s.renderWatchList(th, width-4),
 			Level:    s.watchLevel(),
@@ -572,6 +597,7 @@ func (s *Scores) watchLevel() string {
 
 // watchSubtitle 返回待关注卡副标题。
 func (s *Scores) watchSubtitle() string {
+	locale := s.deps.Locale()
 	failed := 0
 	for _, record := range s.watchList() {
 		value := academic.ParseScoreValue(record.Score)
@@ -580,16 +606,18 @@ func (s *Scores) watchSubtitle() string {
 		}
 	}
 	if failed > 0 {
-		return fmt.Sprintf("%d 门未通过", failed)
+		return i18n.Textf(locale, "%d 门未通过", "%d failed", failed)
 	}
-	return "最低分课程"
+	return i18n.Text(locale, "最低分课程", "Lowest scores")
 }
 
 // renderWatchList 渲染待关注清单。
 func (s *Scores) renderWatchList(th theme.Theme, width int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	records := s.watchList()
 	if len(records) == 0 {
-		return th.SubtleStyle().Render("没有需要关注的课程")
+		return th.SubtleStyle().Render(t("没有需要关注的课程", "No courses need attention"))
 	}
 	lines := make([]string, 0, len(records))
 	for _, record := range records {
@@ -600,19 +628,20 @@ func (s *Scores) renderWatchList(th theme.Theme, width int) string {
 		} else if value.GradePoint < 2.5 {
 			level = "warn"
 		}
-		meta := record.Score
+		meta := i18n.GradeLabel(locale, record.Score)
 		if meta == "" {
-			meta = "未出分"
+			meta = t("未出分", "Pending")
 		}
 		lines = append(lines, th.LevelColorStyle(level).Render(components.PadRight(meta, 6))+
 			" "+th.Body().Render(components.Truncate(record.CourseName, maxInt(6, width-16)))+
-			th.SubtleStyle().Render("  "+academic.FormatCredits(record.Credit)+" 学分"))
+			th.SubtleStyle().Render("  "+academic.FormatCredits(record.Credit)+t(" 学分", " cr")))
 	}
 	return strings.Join(lines, "\n")
 }
 
 // renderDistribution 渲染分数段条形图。
 func (s *Scores) renderDistribution(th theme.Theme, width int) string {
+	locale := s.deps.Locale()
 	bands := []struct {
 		label string
 		level string
@@ -633,7 +662,7 @@ func (s *Scores) renderDistribution(th theme.Theme, width int) string {
 		}
 	}
 	if total == 0 {
-		return th.SubtleStyle().Render("暂无已出分的必修成绩")
+		return th.SubtleStyle().Render(i18n.Text(locale, "暂无已出分的必修成绩", "No graded required courses yet"))
 	}
 
 	items := make([]components.Distribution, 0, len(bands))
@@ -644,16 +673,18 @@ func (s *Scores) renderDistribution(th theme.Theme, width int) string {
 	}
 	chart := components.BarChart(th, items, width)
 	return chart + "\n\n" + th.SubtleStyle().Render(
-		fmt.Sprintf("共 %d 门已出分必修课", total))
+		i18n.Textf(locale, "共 %d 门已出分必修课", "%d graded required courses", total))
 }
 
 // renderDetail 渲染详情卡。
 func (s *Scores) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	record, ok := s.selectedRecord()
 	if !ok {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Notices, Title: "课程详情",
-			Body:    th.SubtleStyle().Render("在左侧选择一门课程"),
+			Icon: th.Glyphs.Icons.Notices, Title: t("课程详情", "Course Details"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择一门课程", "Select a course on the left")),
 			Focused: s.focus.Is(int(paneScoreDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -667,35 +698,38 @@ func (s *Scores) renderDetail(th theme.Theme, width, height int) string {
 			th.Body().Render(components.Truncate(text, maxInt(4, inner-7)))
 	}
 
+	scoreText := i18n.GradeLabel(locale, academic.FormatRecordScore(model.ScoreRecord{Score: record.Score, Pending: record.Pending}))
+	propLabel := i18n.CourseAttrLabel(locale, orDefault(record.Property, t("未记录", "Not recorded")))
+
 	lines := []string{
 		th.Heading().Render(components.Truncate(record.CourseName, inner)),
 		th.SubtleStyle().Render(components.Truncate(strings.TrimSpace(record.Year+" "+record.Term), inner)),
 		"",
-		line("成绩", academic.FormatRecordScore(model.ScoreRecord{Score: record.Score, Pending: record.Pending})),
-		line("绩点", academic.FormatMeasured(point, !record.Pending && value.Estimated != nil, 2)),
-		line("学分", academic.FormatCredits(record.Credit)),
-		line("属性", orDefault(record.Property, "未记录")),
+		line(t("成绩", "Score"), scoreText),
+		line(t("绩点", "GPA"), academic.FormatMeasured(point, !record.Pending && value.Estimated != nil, 2)),
+		line(t("学分", "Credits"), academic.FormatCredits(record.Credit)),
+		line(t("属性", "Type"), propLabel),
 	}
 	if !record.Pending && value.Estimated != nil {
 		lines = append(lines, "  "+components.Meter(th, point/5.0, maxInt(6, inner-2)))
 	}
 	if record.CourseGroup != "" {
-		lines = append(lines, line("课组", record.CourseGroup))
+		lines = append(lines, line(t("课组", "Group"), record.CourseGroup))
 	}
 	if record.ExamType != "" {
-		lines = append(lines, line("考试", record.ExamType))
+		lines = append(lines, line(t("考试", "Exam"), record.ExamType))
 	}
 	if record.Remark != "" {
-		lines = append(lines, line("备注", record.Remark))
+		lines = append(lines, line(t("备注", "Note"), record.Remark))
 	}
 	if record.IsRetake {
-		lines = append(lines, line("重修", fmt.Sprintf("共 %d 次修读", record.RecordCount)))
+		lines = append(lines, line(t("重修", "Retake"), i18n.Textf(locale, "共 %d 次修读", "%d attempts", record.RecordCount)))
 	}
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "课程详情",
-		Subtitle: orDefault(record.Property, ""),
+		Title:    t("课程详情", "Course Details"),
+		Subtitle: i18n.CourseAttrLabel(locale, orDefault(record.Property, "")),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneScoreDetail)),
 		Width:    width,

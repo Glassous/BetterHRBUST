@@ -11,6 +11,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -79,6 +80,22 @@ type Classroom struct {
 	}
 }
 
+func (s *Classroom) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("空教室", "Available Classrooms")
+	s.keys.Area = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", t("校区", "Campus")))
+	s.keys.Building = key.NewBinding(key.WithKeys("b"), key.WithHelp("b", t("教学楼", "Building")))
+	s.keys.PrevWeek = key.NewBinding(key.WithKeys("["), key.WithHelp("[", t("上周", "Prev wk")))
+	s.keys.NextWeek = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", t("下周", "Next wk")))
+	s.keys.Day = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", t("整周/按天", "Week/Day")))
+	s.keys.Span = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", t("连堂/单节", "Span 2/1")))
+	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", t("刷新", "Refresh")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("详情", "Details")))
+}
+
 // NewClassroom 构造空教室查询页。
 func NewClassroom(deps ui.Deps) ui.Screen {
 	week := deps.Week
@@ -91,18 +108,8 @@ func NewClassroom(deps ui.Deps) ui.Screen {
 		minSpan: academic.ClassroomMinFreeSpan,
 	}
 	s.ScreenID = ui.ScreenClassroom
-	s.ScreenTitle = "空教室"
 	s.focus = components.NewFocus(int(classroomPaneCount))
-	s.keys.Area = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "校区"))
-	s.keys.Building = key.NewBinding(key.WithKeys("b"), key.WithHelp("b", "教学楼"))
-	s.keys.PrevWeek = key.NewBinding(key.WithKeys("["), key.WithHelp("[", "上周"))
-	s.keys.NextWeek = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "下周"))
-	s.keys.Day = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "整周/按天"))
-	s.keys.Span = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "连堂/单节"))
-	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "刷新"))
-	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "详情"))
+	s.applyLocale()
 	return s
 }
 
@@ -115,7 +122,7 @@ func (s *Classroom) Init() tea.Cmd {
 
 func (s *Classroom) fetchOptions() tea.Cmd {
 	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
-		s.errText = "需先在登录与同步页（按 9）登录后再在线查询空教室"
+		s.errText = i18n.Text(s.deps.Locale(), "需先在登录与同步页（按 9）登录后再在线查询空教室", "Sign in on Sign In / Sync (press 9) before querying classrooms")
 		return nil
 	}
 	s.loading = true
@@ -146,7 +153,7 @@ func (s *Classroom) fetchBuildings(aid string) tea.Cmd {
 
 func (s *Classroom) fetchSchedule() tea.Cmd {
 	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
-		s.errText = "需先在登录与同步页（按 9）登录后再在线查询空教室"
+		s.errText = i18n.Text(s.deps.Locale(), "需先在登录与同步页（按 9）登录后再在线查询空教室", "Sign in on Sign In / Sync (press 9) before querying classrooms")
 		return nil
 	}
 	aid := s.currentAreaID()
@@ -178,7 +185,7 @@ func (s *Classroom) currentAreaName() string {
 	if s.areaIdx >= 0 && s.areaIdx < len(s.opts.Areas) {
 		return s.opts.Areas[s.areaIdx].Name
 	}
-	return "默认校区"
+	return i18n.Text(s.deps.Locale(), "默认校区", "Default Campus")
 }
 
 func (s *Classroom) currentBuildingID() string {
@@ -195,7 +202,7 @@ func (s *Classroom) currentBuildingName() string {
 	if s.sched.BuildingName != "" {
 		return s.sched.BuildingName
 	}
-	return "未选教学楼"
+	return i18n.Text(s.deps.Locale(), "未选教学楼", "No Building")
 }
 
 func (s *Classroom) recomputeSummaries() {
@@ -212,6 +219,10 @@ func (s *Classroom) recomputeSummaries() {
 
 func (s *Classroom) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case classroomOptsMsg:
 		s.loading = false
 		if typed.err != nil {
@@ -372,39 +383,40 @@ func (s *Classroom) View() string {
 }
 
 func (s *Classroom) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
-	scope := "整周汇总"
+	scope := t("整周汇总", "Full Week")
 	if s.dayFilter >= 1 && s.dayFilter <= 7 {
-		weekdays := [7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
-		scope = weekdays[s.dayFilter-1]
+		scope = i18n.WeekdayShort(locale, s.dayFilter)
 	}
-	sub := fmt.Sprintf("第%d周 · %s · >=%d节", s.week, scope, s.minSpan)
-	footer := fmt.Sprintf("a:%s  b:%s  [/]周次  d:整周/单日  m:连堂",
+	sub := i18n.Textf(locale, "第%d周 · %s · >=%d节", "Week %d · %s · >=%dp", s.week, scope, s.minSpan)
+	footer := i18n.Textf(locale, "a:%s  b:%s  [/]周次  d:整周/单日  m:连堂", "a:%s  b:%s  [/]Week  d:Day  m:Span",
 		s.currentAreaName(), s.currentBuildingName())
 
 	var body string
 	switch {
 	case s.deps.Sync == nil || !s.deps.Sync.Status().HasSession:
-		body = th.MutedStyle().Render("空教室查询需要有效教务会话：\n请按 9 前往登录与同步，登录后按 r 加载。")
+		body = th.MutedStyle().Render(t("空教室查询需要有效教务会话：\n请按 9 前往登录与同步，登录后按 r 加载。", "Available classroom lookup requires an active Academic Portal session:\nPress 9 to sign in, then press r to load."))
 	case s.loading:
-		body = th.SubtleStyle().Render("正在拉取教学楼教室占用矩阵…")
+		body = th.SubtleStyle().Render(t("正在拉取教学楼教室占用矩阵…", "Loading classroom occupancy matrix…"))
 	case s.errText != "":
 		body = th.LevelColorStyle("fail").Render(s.errText)
 	case len(s.summaries) == 0:
-		body = th.MutedStyle().Render("当前条件未查询到教室记录（可按 a/b 切换校区或教学楼）")
+		body = th.MutedStyle().Render(t("当前条件未查询到教室记录（可按 a/b 切换校区或教学楼）", "No classrooms found (press a/b to switch campus/building)"))
 	default:
 		columns := []components.Column{
-			{Title: "教室", Min: 8, Max: 14},
-			{Title: "座", Align: components.Right, Min: 3},
-			{Title: "类型", Max: 10},
-			{Title: "空闲节次预览", Flex: true},
+			{Title: t("教室", "Room"), Min: 8, Max: 14},
+			{Title: t("座", "Seats"), Align: components.Right, Min: 3},
+			{Title: t("类型", "Type"), Max: 10},
+			{Title: t("空闲节次预览", "Free Slots"), Flex: true},
 		}
 		s.win.Size = maxInt(1, height-2-3)
 		s.win.Clamp(len(s.summaries))
 		start, end := s.win.Range(len(s.summaries))
 		rows := make([][]string, 0, end-start)
 		for _, r := range s.summaries[start:end] {
-			preview := "满课"
+			preview := t("满课", "Full")
 			if len(r.FreeSlotLabels) > 0 {
 				n := minInt(2, len(r.FreeSlotLabels))
 				preview = strings.Join(r.FreeSlotLabels[:n], " / ")
@@ -424,7 +436,7 @@ func (s *Classroom) renderList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "空教室查询",
+		Title:    t("空教室查询", "Available Classrooms"),
 		Subtitle: sub,
 		Body:     body,
 		Footer:   components.Truncate(footer, inner),
@@ -435,10 +447,12 @@ func (s *Classroom) renderList(th theme.Theme, width, height int) string {
 }
 
 func (s *Classroom) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.summaries) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Courses, Title: "教室详情",
-			Body:    th.SubtleStyle().Render("选择左侧教室查看 7×12 节空闲详情"),
+			Icon: th.Glyphs.Icons.Courses, Title: t("教室详情", "Room Details"),
+			Body:    th.SubtleStyle().Render(t("选择左侧教室查看 7×12 节空闲详情", "Select a room on the left for 7×12 availability")),
 			Focused: s.focus.Is(int(paneClassroomDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -446,31 +460,30 @@ func (s *Classroom) renderDetail(th theme.Theme, width, height int) string {
 	inner := maxInt(14, width-4)
 	lines := []string{
 		th.Heading().Render(components.Truncate(room.Name, inner)),
-		th.SubtleStyle().Render(fmt.Sprintf("座位 %d · 排课 %d · 考场 %d · %s",
-			room.Seats, room.ScheduleCapacity, room.ExamCapacity, orDefault(room.RoomType, "教室"))),
-		th.SubtleStyle().Render(fmt.Sprintf("本周空闲 %d 小节 · 已占 %d 小节", room.FreeSpan, room.OccupiedCount)),
+		th.SubtleStyle().Render(i18n.Textf(locale, "座位 %d · 排课 %d · 考场 %d · %s", "Seats %d · Class %d · Exam %d · %s",
+			room.Seats, room.ScheduleCapacity, room.ExamCapacity, orDefault(room.RoomType, t("教室", "Classroom")))),
+		th.SubtleStyle().Render(i18n.Textf(locale, "本周空闲 %d 小节 · 已占 %d 小节", "Week free: %d periods · Occupied: %d periods", room.FreeSpan, room.OccupiedCount)),
 		"",
 	}
 
-	weekdays := [7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
 	for d, segs := range room.Days {
-		if d >= len(weekdays) {
+		if d >= 7 {
 			break
 		}
 		var parts []string
 		for _, seg := range segs {
 			end := seg.Section + seg.Span - 1
-			tag := "空"
+			tag := t("空", "Free")
 			if seg.State == academic.ClassroomCellOccupied {
-				tag = orDefault(seg.Label, "占")
+				tag = orDefault(seg.Label, t("占", "Busy"))
 			}
 			parts = append(parts, fmt.Sprintf("%d-%d:%s", seg.Section, end, tag))
 		}
-		lines = append(lines, th.Body().Render(components.Truncate(weekdays[d]+"  "+strings.Join(parts, " "), inner)))
+		lines = append(lines, th.Body().Render(components.Truncate(i18n.WeekdayShort(locale, d+1)+"  "+strings.Join(parts, " "), inner)))
 	}
 
 	if len(room.FreeSlotLabels) > 0 {
-		lines = append(lines, "", th.Title().Render("可自习空闲时段"))
+		lines = append(lines, "", th.Title().Render(t("可自习空闲时段", "Free Study Slots")))
 		joined := strings.Join(room.FreeSlotLabels, " · ")
 		lines = append(lines, components.Wrap(joined, inner)...)
 	}
@@ -490,11 +503,11 @@ func (s *Classroom) renderDetail(th theme.Theme, width, height int) string {
 	end := minInt(len(rows), s.detailOffset+s.detailPage)
 	footer := ""
 	if s.detailMax > 0 {
-		footer = fmt.Sprintf("↑↓ 翻看 · %d–%d/%d 行", s.detailOffset+1, end, len(rows))
+		footer = i18n.Textf(locale, "↑↓ 翻看 · %d–%d/%d 行", "↑↓ Scroll · %d–%d/%d lines", s.detailOffset+1, end, len(rows))
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "教室占用详情",
+		Title:    t("教室占用详情", "Room Occupancy"),
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.summaries)),
 		Body:     strings.Join(rows[s.detailOffset:end], "\n"),
 		Footer:   footer,

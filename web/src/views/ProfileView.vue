@@ -5,9 +5,9 @@
       <div class="w-13 h-13 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-color-outline-hairline)] flex items-center justify-center mx-auto mb-3.5 text-[var(--md-sys-color-on-surface-variant)]">
         <Icon name="profile" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mb-5">请登录哈理工教务在线以查询您的真实学籍档案与异动记录</p>
-      <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">{{ t('common.notLoggedInTitle') }}</h3>
+      <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mb-5">{{ t('profile.loginPrompt') }}</p>
+      <UiButton variant="primary" size="sm" @click="openLoginModal">{{ t('common.loginNow') }}</UiButton>
     </UiCard>
 
     <template v-else>
@@ -29,7 +29,7 @@
             >
               <img
                 :src="userProfile.photoUrl"
-                alt="学生照片"
+                :alt="t('profile.studentPhotoAlt')"
                 class="w-full h-full object-cover"
               />
             </div>
@@ -41,23 +41,23 @@
               custom-class="sm:w-18 sm:h-18"
             >
               <span class="font-bold text-2xl leading-none">
-                {{ userProfile.realName ? userProfile.realName.slice(0, 1) : '学' }}
+                {{ userProfile.realName ? userProfile.realName.slice(0, 1) : 'S' }}
               </span>
             </UiOrganicIcon>
 
             <div class="min-w-0">
               <div class="flex items-center gap-2.5 flex-wrap">
-                <h2 class="text-2xl font-bold tracking-tight">{{ userProfile.realName || '哈理工同学' }}</h2>
+                <h2 class="text-2xl font-bold tracking-tight">{{ userProfile.realName || t('profile.defaultStudentName') }}</h2>
                 <span v-if="status" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/12">
                   {{ status }}
                 </span>
               </div>
               <div class="text-[13px] opacity-80 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-                <span>学号 <span class="font-mono num-tabular font-semibold">{{ userProfile.studentNumber || studentNumber }}</span></span>
-                <span v-if="userProfile.internalId">教务 ID <span class="font-mono num-tabular font-semibold">{{ userProfile.internalId }}</span></span>
+                <span>{{ t('auth.studentId') }} <span class="font-mono num-tabular font-semibold">{{ userProfile.studentNumber || studentNumber }}</span></span>
+                <span v-if="userProfile.internalId">{{ t('profile.internalId') }} <span class="font-mono num-tabular font-semibold">{{ userProfile.internalId }}</span></span>
               </div>
               <div class="text-[13px] opacity-85 mt-1 truncate">
-                {{ userProfile.college || '未知学院' }} · {{ userProfile.major || '未知专业' }} <span v-if="userProfile.className">({{ userProfile.className }})</span>
+                {{ userProfile.college || t('profile.unknownCollege') }} · {{ userProfile.major || t('profile.unknownMajor') }} <span v-if="userProfile.className">({{ userProfile.className }})</span>
               </div>
             </div>
           </div>
@@ -73,7 +73,7 @@
               <template #prefix>
                 <Icon name="refresh" customClass="w-3.5 h-3.5" />
               </template>
-              同步档案
+              {{ t('profile.syncProfile') }}
             </UiButton>
 
             <!-- Privacy Mask Switch Button -->
@@ -85,7 +85,7 @@
               <template #prefix>
                 <Icon :name="isMasked ? 'eye' : 'eye-off'" customClass="w-3.5 h-3.5" />
               </template>
-              {{ isMasked ? '显示完整信息' : '脱敏隐私信息' }}
+              {{ isMasked ? t('profile.showFull') : t('profile.maskPrivacy') }}
             </UiButton>
           </div>
         </div>
@@ -94,50 +94,50 @@
       <!-- Details Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
         <!-- Academic Status Info -->
-        <UiCard title="学籍详细档案">
+        <UiCard :title="t('profile.detailsCardTitle')">
           <dl class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px] -my-1">
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)]">培养层次 / 学生类别</dt>
-              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.studentType || '普通本科' }}</dd>
+              <dt class="text-[var(--app-color-on-surface-muted)]">{{ t('profile.studentType') }}</dt>
+              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.studentType || t('profile.defaultStudentType') }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)]">入学年级</dt>
-              <dd class="font-medium num-tabular text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.grade ? String(userProfile.grade).trim().replace(/(?:\s*级)+$/, '') + '级' : '—' }}</dd>
+              <dt class="text-[var(--app-color-on-surface-muted)]">{{ t('profile.grade') }}</dt>
+              <dd class="font-medium num-tabular text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.grade ? t('program.gradeSuffix', { grade: String(userProfile.grade).trim().replace(/(?:\s*级)+$/, '') }) : '—' }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)]">专业方向</dt>
-              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.direction || '默认方向' }}</dd>
+              <dt class="text-[var(--app-color-on-surface-muted)]">{{ t('profile.direction') }}</dt>
+              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ userProfile.direction || t('profile.defaultDirection') }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)]">学籍状态</dt>
-              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ status || '未记录' }}</dd>
+              <dt class="text-[var(--app-color-on-surface-muted)]">{{ t('profile.enrollmentStatus') }}</dt>
+              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ status || t('profile.notRecorded') }}</dd>
             </div>
           </dl>
         </UiCard>
 
         <!-- Sensitive Privacy Fields -->
-        <UiCard title="联系方式与敏感凭证 (隐私脱敏保护)">
+        <UiCard :title="t('profile.contactCardTitle')">
           <dl class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px] -my-1">
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">证件号码</dt>
+              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('profile.idCard') }}</dt>
               <dd class="font-mono num-tabular text-[var(--md-sys-color-on-surface)] text-right">
                 {{ formatIdCard(userProfile.idCard) }}
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">电子邮箱</dt>
+              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('profile.email') }}</dt>
               <dd class="text-[var(--md-sys-color-on-surface)] text-right truncate">
                 {{ formatEmail(userProfile.email) }}
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">联系电话</dt>
+              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('profile.phone') }}</dt>
               <dd class="font-mono num-tabular text-[var(--md-sys-color-on-surface)] text-right">
                 {{ formatPhone(userProfile.phone) }}
               </dd>
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
-              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">通讯地址</dt>
+              <dt class="text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('profile.address') }}</dt>
               <dd class="text-[var(--md-sys-color-on-surface)] text-right max-w-xs truncate">
                 {{ formatAddress(userProfile.address) }}
               </dd>
@@ -147,9 +147,9 @@
       </div>
 
       <!-- Status Changes History (学籍异动记录) -->
-      <UiCard title="学籍异动记录 (休学/复学/专业分流/降级)">
+      <UiCard :title="t('profile.changesCardTitle')">
         <div v-if="!userProfile.changes || userProfile.changes.length === 0" class="text-center py-8 text-[13px] text-[var(--app-color-on-surface-muted)]">
-          教务系统未记载异动记录，学籍正常
+          {{ t('profile.noChanges') }}
         </div>
         <div v-else class="space-y-4">
           <div
@@ -185,6 +185,9 @@ import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const { isLoggedIn, userProfile, studentNumber, openLoginModal, refreshPersonalProfile } = useSession();
 const { showToast } = useToast();
@@ -194,7 +197,7 @@ const isMasked = ref(true);
 const loading = ref(false);
 
 function formatIdCard(card) {
-  if (!card) return '未登记';
+  if (!card) return t('profile.notRegistered');
   if (!isMasked.value) return card;
   if (card.length >= 8) {
     return card.slice(0, 6) + '********' + card.slice(-4);
@@ -203,7 +206,7 @@ function formatIdCard(card) {
 }
 
 function formatEmail(mail) {
-  if (!mail) return '未登记';
+  if (!mail) return t('profile.notRegistered');
   if (!isMasked.value) return mail;
   const parts = mail.split('@');
   if (parts.length === 2) {
@@ -213,7 +216,7 @@ function formatEmail(mail) {
 }
 
 function formatPhone(phone) {
-  if (!phone) return '未登记';
+  if (!phone) return t('profile.notRegistered');
   if (!isMasked.value) return phone;
   if (phone.length >= 7) {
     return phone.slice(0, 3) + '****' + phone.slice(-4);
@@ -222,7 +225,7 @@ function formatPhone(phone) {
 }
 
 function formatAddress(addr) {
-  if (!addr) return '未登记';
+  if (!addr) return t('profile.notRegistered');
   if (!isMasked.value) return addr;
   return addr.slice(0, 8) + '***';
 }
@@ -231,9 +234,9 @@ async function refreshProfile() {
   loading.value = true;
   try {
     await refreshPersonalProfile();
-    showToast({ title: '档案已同步更新', type: 'success' });
+    showToast({ title: t('profile.syncSuccess'), type: 'success' });
   } catch (err) {
-    showToast({ title: '档案拉取失败', message: err.message, type: 'danger' });
+    showToast({ title: t('profile.syncFailed'), message: err.message, type: 'danger' });
   } finally {
     loading.value = false;
   }

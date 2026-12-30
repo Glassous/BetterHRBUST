@@ -526,7 +526,7 @@ func (s *State) SendAIMessage(prompt string) {
 		client,
 		tools,
 		chatToolDefinitions(tools, s.Config.LLM.SendProfile),
-		llm.DefaultSystemPrompt+"\n课表提案须由用户在客户端确认应用后才生效，生成提案后告知用户在卡片上核对。",
+		llm.SystemPromptForLocale(s.Locale())+s.T("desktop.ai.proposalHint"),
 		s.Config.LLM.MaxToolRounds,
 	)
 	if len(rec.History) > 0 {

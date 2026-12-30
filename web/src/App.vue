@@ -17,8 +17,9 @@ import { computed, onMounted, watch } from 'vue';
 import AppLayout from '@/components/layout/AppLayout.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
+import { useI18n } from '@/composables/useI18n.js';
 import { loadAiConfig } from '@/services/ai/config.js';
-import { TAB_TITLES } from '@/utils/tabTitles.js';
+import { getTabTitle } from '@/utils/tabTitles.js';
 import PortalView from '@/views/PortalView.vue';
 import CourseSearchView from '@/views/CourseSearchView.vue';
 import SkillTestScoreView from '@/views/SkillTestScoreView.vue';
@@ -34,6 +35,7 @@ import ProfileView from '@/views/ProfileView.vue';
 import NoticeView from '@/views/NoticeView.vue';
 import CourseView from '@/views/CourseView.vue';
 import SettingsView from '@/views/SettingsView.vue';
+import LanguageSettingsView from '@/views/LanguageSettingsView.vue';
 import LoginView from '@/views/LoginView.vue';
 import EvaluationView from '@/views/EvaluationView.vue';
 import ElectiveView from '@/views/ElectiveView.vue';
@@ -42,6 +44,7 @@ import FeedbackView from '@/views/FeedbackView.vue';
 
 const { activeTab, navigateTo, isLoggedIn, authChecked, checkAuth, trySilentLogin } = useSession();
 const { ensureDailySync, needsDailySync, syncAll } = useAcademicData();
+const { locale } = useI18n();
 
 // 启动阶段标记：避免启动时的自动同步与"登录成功后同步"重复触发
 let bootstrapped = false;
@@ -103,6 +106,7 @@ const views = {
   notice: NoticeView,
   course: CourseView,
   settings: SettingsView,
+  language: LanguageSettingsView,
   feedback: FeedbackView,
   login: LoginView
 };
@@ -110,10 +114,10 @@ const views = {
 const currentViewComponent = computed(() => views[activeTab.value] || DashboardView);
 
 watch(
-  activeTab,
-  tab => {
+  [activeTab, locale],
+  ([tab, lang]) => {
     if (typeof document === 'undefined') return;
-    const title = TAB_TITLES[tab];
+    const title = getTabTitle(tab, lang);
     document.title = title ? `${title} · BetterHRBUST` : 'BetterHRBUST';
   },
   { immediate: true }

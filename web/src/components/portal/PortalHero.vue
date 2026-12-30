@@ -11,13 +11,13 @@
     <div class="relative z-10 flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
       <div class="min-w-0 max-w-2xl">
         <span class="inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold bg-[var(--app-color-card-surface)] text-[var(--md-sys-color-primary)]">
-          公开信息 · 无需登录
+          {{ t('portalHero.publicBadge') }}
         </span>
 
         <h1 class="mt-4 text-[26px] sm:text-[34px] leading-[1.18] font-bold tracking-tight">
-          教务处门户
+          {{ t('portal.title') }}
           <span class="block text-[15px] sm:text-[16px] font-normal opacity-80 mt-2">
-            公告、新闻、资料下载与教学制度，全部来自教务处官网，未登录也能直接查看。
+            {{ t('portalHero.subtitle') }}
           </span>
         </h1>
 
@@ -26,7 +26,7 @@
             v-model="keyword"
             size="md"
             clearable
-            placeholder="搜索教务公告，例如：选课、考试、学籍"
+            :placeholder="t('portalHero.searchPlaceholder')"
             custom-class="!bg-[var(--app-color-card-surface)] min-h-[46px]"
             @enter="submit"
           >
@@ -35,7 +35,7 @@
             </template>
           </UiInput>
           <UiButton :loading="searching" custom-class="shrink-0 min-h-[46px]" @click="submit">
-            搜索公告
+            {{ t('portalHero.searchBtn') }}
           </UiButton>
         </div>
 
@@ -58,7 +58,7 @@
         <div class="flex items-center gap-2 text-[12.5px] opacity-85">
           <span class="inline-flex items-center gap-1.5">
             <Icon name="clock" customClass="w-3.5 h-3.5" />
-            更新于 {{ updatedText }}
+            {{ t('portalHero.updatedAt', { text: updatedText || t('portalHero.notUpdated') }) }}
           </span>
           <UiChip
             variant="assist"
@@ -66,26 +66,26 @@
             @click="$emit('refresh')"
           >
             <template #icon>
-              <UiLoadingIndicator v-if="refreshing" size="sm" label="刷新中" />
+              <UiLoadingIndicator v-if="refreshing" size="sm" :label="t('common.refreshing')" />
               <Icon v-else name="refresh" customClass="w-3.5 h-3.5" />
             </template>
-            刷新
+            {{ t('common.refresh') }}
           </UiChip>
         </div>
 
         <div class="portal-login-card">
           <template v-if="isLoggedIn">
-            <p class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">教务已登录</p>
+            <p class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('portalHero.loggedInTitle') }}</p>
             <p class="mt-1 text-[12.5px] leading-5 text-[var(--md-sys-color-on-surface-variant)]">
-              成绩、课表、考试与选课入口都在左侧导航。
+              {{ t('portalHero.loggedInDesc') }}
             </p>
           </template>
           <template v-else>
-            <p class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">登录后使用完整功能</p>
+            <p class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('portalHero.guestTitle') }}</p>
             <p class="mt-1 text-[12.5px] leading-5 text-[var(--md-sys-color-on-surface-variant)]">
-              门户免登录；成绩、课表、空教室与选课需要教务账号。
+              {{ t('portalHero.guestDesc') }}
             </p>
-            <UiButton size="sm" custom-class="mt-3" @click="$emit('login')">去登录</UiButton>
+            <UiButton size="sm" custom-class="mt-3" @click="$emit('login')">{{ t('common.goLogin') }}</UiButton>
           </template>
         </div>
       </div>
@@ -94,16 +94,19 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiChip from '@/components/ui/UiChip.vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineProps({
-  updatedText: { type: String, default: '尚未更新' },
+  updatedText: { type: String, default: '' },
   isLoggedIn: { type: Boolean, default: false },
   searching: { type: Boolean, default: false },
   refreshing: { type: Boolean, default: false }
@@ -112,11 +115,11 @@ defineProps({
 const emit = defineEmits(['search', 'quick', 'refresh', 'login']);
 const keyword = ref('');
 
-const chips = [
-  { key: 'notices', label: '教务公告', icon: 'notice' },
-  { key: 'downloads', label: '资料下载', icon: 'download' },
-  { key: 'useful', label: '校历与作息', icon: 'calendar' }
-];
+const chips = computed(() => [
+  { key: 'notices', label: t('portal.notices'), icon: 'notice' },
+  { key: 'downloads', label: t('portal.downloadsTitle'), icon: 'download' },
+  { key: 'useful', label: t('portalHero.chipCalendar'), icon: 'calendar' }
+]);
 
 function submit() {
   emit('search', keyword.value);

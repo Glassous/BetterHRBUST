@@ -26,17 +26,17 @@ func buildAcademicHubView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.AcademicScroll, func() {
 		// 顶部标题 + SegmentedTabs（成绩单 / 等级考试）
 		guideArea := ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-			md3e.TextWith(c, "学业中心", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.acad.title"), md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
 			theme.GlassSegmentedTabs(c.Key("academic-sub-tabs"), []md3e.TabItem{
-				{Key: "scores", Label: "成绩单", Icon: symbols.BarChart.Draw},
-				{Key: "skill", Label: "等级考试"},
+				{Key: "scores", Label: s.T("desktop.acad.tabScores"), Icon: symbols.BarChart.Draw},
+				{Key: "skill", Label: s.T("desktop.acad.tabSkill")},
 			}, md3e.PillTabsOptions{
 				Selected: &s.Academic.SubTab,
-				Label:    "学业中心视图切换",
+				Label:    s.T("desktop.acad.switchLabel"),
 				Changed: func(i int) {
 					if i == 1 && !s.SkillTests.Ready && !s.SkillTests.Busy && s.Snapshot.LoggedIn() {
 						s.FetchSkillTests()
@@ -64,9 +64,9 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	data := s.ScoreData()
 	stats := data.Stats
 	allScores := s.Snapshot.Scores()
-	excellentLabel := "优秀率 —"
+	excellentLabel := s.T("desktop.acad.excDash")
 	if stats.GPAAvailable {
-		excellentLabel = fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate)
+		excellentLabel = s.T("desktop.acad.excFmt", "pct", fmt.Sprintf("%d", stats.ExcellentRate))
 	}
 	scores := filterScoreRecords(data.Scores, s.Academic.ScoreSemester, s.Academic.PassFilter)
 	courses := filterScoreCourses(data.Courses, s.Academic.ScoreSemester, s.Academic.PassFilter)
@@ -78,7 +78,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			// 必修 GPA 卡：PrimaryContainer + Cookie9Sided 底纹 + / 5.0 + LinearWavyProgress
 			theme.BentoAccentCard(c.Key("sc-m-gpa"), func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() {
-					md3e.LabelText(c, "必修 GPA（五分制）", md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.acad.reqGPA"), md3e.TextOptions{
 						Role:       tokens.LabelMedium,
 						Emphasized: true,
 						Color:      cs.OnPrimaryContainer,
@@ -98,11 +98,11 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					})
 					if stats.GPAAvailable {
 						md3e.LinearWavyProgress(c.Key("sc-m-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
-							Label:     "GPA 进度",
+							Label:     s.T("desktop.dash.gpaProgress"),
 							Thickness: 4,
 						})
 					}
-					md3e.LabelText(c, fmt.Sprintf("已出分 %d / %d 门必修课", stats.GradedCourseCount, stats.CourseCount), md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.acad.gradedCount", "graded", fmt.Sprintf("%d", stats.GradedCourseCount), "total", fmt.Sprintf("%d", stats.CourseCount)), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
 						Color:       cs.OnPrimaryContainer,
 						TabularNums: true,
@@ -119,19 +119,19 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				Radius:         theme.RadiusBentoCard,
 			})
 
-			scoreMetricCard(c, "sc-m-avg", "加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), excellentLabel, cs.OnSurface)
-			scoreMetricCard(c, "sc-m-cred", "已获必修 / 已修必修", fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), "未出分/非必修规则以培养方案页为准", cs.OnSurface)
+			scoreMetricCard(c, "sc-m-avg", s.T("desktop.acad.weightedAvg"), academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), excellentLabel, cs.OnSurface)
+			scoreMetricCard(c, "sc-m-cred", s.T("desktop.acad.earnedTotal"), fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), s.T("desktop.acad.earnedNote"), cs.OnSurface)
 			failPal := theme.SuccessColorsFor(th)
 			if stats.FailedCount > 0 {
 				failPal = theme.DangerColorsFor(th)
 			}
-			scoreMetricCard(c, "sc-m-fail", "挂科门数", fmt.Sprintf("%d 门", stats.FailedCount), fmt.Sprintf("挂科学分 %s · 重修 %d", app.FormatCredits(stats.FailedCredits), stats.RetakeCount), failPal.Accent)
+			scoreMetricCard(c, "sc-m-fail", s.T("desktop.acad.failCount"), s.T("desktop.acad.coursesCount", "n", fmt.Sprintf("%d", stats.FailedCount)), s.T("desktop.acad.failSub", "credits", app.FormatCredits(stats.FailedCredits), "retake", fmt.Sprintf("%d", stats.RetakeCount)), failPal.Accent)
 		}, md3e.BentoGridOptions{
 			CompactColumns:  2,
 			MediumColumns:   2,
 			ExpandedColumns: 4,
 			Gap:             12,
-			Label:           "成绩核心指标",
+			Label:           s.T("desktop.acad.metricsLabel"),
 		})
 
 		buildGradeForecastPanel(c, s, th)
@@ -140,16 +140,16 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		md3e.BentoGrid(c.Key("scores-3-algo"), func() {
 			// 学位资格
 			degPal := theme.WarningColorsFor(th)
-			degTag := "未达门槛"
+			degTag := s.T("desktop.acad.degBelow")
 			if !stats.Degree.GPAAvailable {
-				degTag = "待出分"
+				degTag = s.T("desktop.acad.degPending")
 			} else if stats.Degree.Qualified {
 				degPal = theme.SuccessColorsFor(th)
-				degTag = "已达标"
+				degTag = s.T("desktop.acad.degPass")
 			}
-			algoCard(c, "sc-algo-degree", "学位证资格", degTag,
-				fmt.Sprintf("绩点 %s · 门槛 %.1f", academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), stats.Degree.Threshold),
-				fmt.Sprintf("纳入 %d 门学位课 · 已获 %s / %s 学分", stats.Degree.CourseCount, app.FormatCredits(stats.Degree.EarnedCredits), app.FormatCredits(stats.Degree.RequiredCredits)),
+			algoCard(c, "sc-algo-degree", s.T("desktop.acad.degTitle"), degTag,
+				s.T("desktop.acad.degVal", "gpa", academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), "threshold", fmt.Sprintf("%.1f", stats.Degree.Threshold)),
+				s.T("desktop.acad.degSub", "count", fmt.Sprintf("%d", stats.Degree.CourseCount), "earned", app.FormatCredits(stats.Degree.EarnedCredits), "req", app.FormatCredits(stats.Degree.RequiredCredits)),
 				degPal)
 
 			recommendConditionCard(c, s, stats.Recommend)
@@ -161,8 +161,8 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			} else if stats.Risk.Level == "expel" {
 				riskPal = theme.DangerColorsFor(th)
 			}
-			algoCard(c, "sc-algo-risk", "学业风险预警", stats.Risk.Label,
-				fmt.Sprintf("累计挂科 %s 学分", app.FormatCredits(stats.Risk.FailedCredits)),
+			algoCard(c, "sc-algo-risk", s.T("desktop.acad.riskTitle"), stats.Risk.Label,
+				s.T("desktop.acad.riskVal", "credits", app.FormatCredits(stats.Risk.FailedCredits)),
 				stats.Risk.Description,
 				riskPal)
 		}, md3e.BentoGridOptions{
@@ -170,7 +170,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			MediumColumns:   3,
 			ExpandedColumns: 3,
 			Gap:             12,
-			Label:           "学位推免与学业风险评估",
+			Label:           s.T("desktop.acad.algoLabel"),
 		})
 
 		// 3. 图表区：GPA 走势图 + 分数分布柱状图
@@ -187,12 +187,12 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			md3e.BentoGrid(c.Key("scores-charts-grid"), func() {
 				theme.TonalSurfaceCard(c.Key("scores-gpa-chart-card"), func() {
 					ui.Column(c).FillWidth().Gap(10).Children(func() {
-						md3e.TextWith(c, "各学期 GPA 走势", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.acad.gpaTrend"), md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
 						if len(trend) == 0 {
-							md3e.TextWith(c, "暂无可绘制的学期绩点数据", md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
+							md3e.TextWith(c, s.T("desktop.acad.noTrendData"), md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
 							return
 						}
 						labels := make([]string, len(trend))
@@ -203,7 +203,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						}
 						charts.LineChart(c.Key("scores-gpa-line-chart"), []charts.LineSeries{
 							{
-								Name:       "学期 GPA",
+								Name:       s.T("desktop.acad.termGPA"),
 								Values:     vals,
 								FillArea:   true,
 								ShowPoints: true,
@@ -212,13 +212,13 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							Labels:     labels,
 							MaxXLabels: 6,
 							Curve:      charts.CurveLinear,
-							EmptyText:  "暂无可绘制的学期绩点数据",
+							EmptyText:  s.T("desktop.acad.noTrendData"),
 							Height:     200,
 							YMin:       0,
 							YMax:       5.0,
 							HasYDomain: true,
 							YTicks:     5,
-							Label:      "各学期 GPA 走势图",
+							Label:      s.T("desktop.acad.gpaChartLabel"),
 							ValueFormatter: func(v float64) string {
 								return fmt.Sprintf("%.2f", v)
 							},
@@ -231,13 +231,13 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 				theme.TonalSurfaceCard(c.Key("scores-dist-chart-card"), func() {
 					ui.Column(c).FillWidth().Gap(10).Children(func() {
-						md3e.TextWith(c, "分数段分布（去重后）", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.acad.distTitle"), md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
-						md3e.TextWith(c, "仅已出分必修课", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+						md3e.TextWith(c, s.T("desktop.acad.distSub"), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 						if total == 0 {
-							md3e.TextWith(c, "暂无可统计的分数", md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
+							md3e.TextWith(c, s.T("desktop.acad.noDistData"), md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
 							return
 						}
 						// 单序列优先延续品牌辅助色，对比不足时采用图表色板。
@@ -253,18 +253,18 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						}
 						charts.BarChart(c.Key("scores-dist-bar-chart"), []charts.BarSeries{
 							{
-								Name:   "课程数",
+								Name:   s.T("desktop.acad.courseCount"),
 								Values: distCounts,
 								Color:  barColor,
 							},
 						}, charts.BarChartOptions{
 							Categories: distLabels,
-							EmptyText:  "暂无可统计的分数",
+							EmptyText:  s.T("desktop.acad.noDistData"),
 							Height:     200,
 							ShowValues: true,
-							Label:      "分数段分布柱状图",
+							Label:      s.T("desktop.acad.distChartLabel"),
 							ValueFormatter: func(v float64) string {
-								return fmt.Sprintf("%.0f 门", v)
+								return fmt.Sprintf("%.0f", v)
 							},
 						})
 					})
@@ -277,7 +277,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				MediumColumns:   2,
 				ExpandedColumns: 2,
 				Gap:             12,
-				Label:           "成绩图表分析",
+				Label:           s.T("desktop.acad.chartsLabel"),
 			})
 		}
 
@@ -286,71 +286,71 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.End).Wrap().Children(func() {
 					sf := theme.TextInput(c, "scores-search-input", &s.Academic.ScoreQuery, theme.TextInputOptions{
-						Placeholder: "搜索课程名称或课程号…",
+						Placeholder: s.T("desktop.acad.searchPh"),
 						LeadingIcon: symbols.Search.Draw,
 					})
 					sf.Grow(1).MinWidth(220)
 
 					semesterChoices := make([]md3e.SelectChoice[string], 0, len(semesters)+1)
-					semesterChoices = append(semesterChoices, md3e.SelectChoice[string]{Value: "", Label: "全部学期"})
+					semesterChoices = append(semesterChoices, md3e.SelectChoice[string]{Value: "", Label: s.T("desktop.academic.allSemesters")})
 					for _, semester := range semesters {
 						semesterChoices = append(semesterChoices, md3e.SelectChoice[string]{Value: semester, Label: semester})
 					}
 					md3e.Select(c.Key("scores-semester"), &s.Academic.ScoreSemester, semesterChoices, md3e.SelectOptions[string]{
-						Label:   "学期",
+						Label:   s.T("desktop.acad.semester"),
 						Variant: md3e.TextFieldOutlined,
 					}).MinWidth(170)
 				})
 
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
 					theme.GlassSegmentedTabs(c.Key("scores-prop-filter"), []md3e.TabItem{
-						{Key: "all", Label: "全部"},
-						{Key: "req", Label: "必修"},
-						{Key: "lim", Label: "限选"},
-						{Key: "ele", Label: "任选"},
-						{Key: "other", Label: "其它"},
+						{Key: "all", Label: s.T("desktop.acad.propAll")},
+						{Key: "req", Label: s.T("desktop.acad.propReq")},
+						{Key: "lim", Label: s.T("desktop.acad.propLim")},
+						{Key: "ele", Label: s.T("desktop.acad.propEle")},
+						{Key: "other", Label: s.T("desktop.acad.propOther")},
 					}, md3e.PillTabsOptions{
 						Selected:   &s.Academic.PropertyFilter,
-						Label:      "选课属性筛选",
+						Label:      s.T("desktop.acad.propFilterLabel"),
 						Scrollable: true,
 					})
 
 					theme.GlassSegmentedTabs(c.Key("scores-pass-filter"), []md3e.TabItem{
-						{Key: "all", Label: "全部状态"},
-						{Key: "passed", Label: "仅及格"},
-						{Key: "failed", Label: "未通过"},
-						{Key: "pending", Label: "待出分"},
+						{Key: "all", Label: s.T("desktop.acad.statusAll")},
+						{Key: "passed", Label: s.T("desktop.acad.statusPassed")},
+						{Key: "failed", Label: s.T("desktop.acad.statusFailed")},
+						{Key: "pending", Label: s.T("desktop.acad.statusPending")},
 					}, md3e.PillTabsOptions{
 						Selected:   &s.Academic.PassFilter,
-						Label:      "及格状态筛选",
+						Label:      s.T("desktop.acad.statusLabel"),
 						Scrollable: true,
 					})
 
-					md3e.FilterChip(c.Key("scores-merged-toggle"), &s.Academic.MergedScores, "合并重修")
+					md3e.FilterChip(c.Key("scores-merged-toggle"), &s.Academic.MergedScores, s.T("desktop.acad.mergeRetake"))
 				})
 
 				if s.Academic.MergedScores {
-					md3e.TextWith(c, fmt.Sprintf("共 %d 门课程（去重合并，筛选后）", len(courses)), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.acad.mergedSummary", "n", fmt.Sprintf("%d", len(courses))), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
 					if len(courses) == 0 {
-						emptyHint(c, cs, "暂无符合条件的成绩记录")
+						emptyHint(c, cs, s.T("desktop.acad.noScores"))
 					} else {
 						for i, entry := range courses {
-							buildScoreRow(c, th, fmt.Sprintf("sc-m-row-%d", i), entry.Record, entry.IsRetake, entry.RecordCount)
+							buildScoreRow(c, s, th, fmt.Sprintf("sc-m-row-%d", i), entry.Record, entry.IsRetake, entry.RecordCount)
 						}
 					}
 				} else {
-					md3e.TextWith(c, fmt.Sprintf("共 %d 条成绩记录（总计 %d 条）", len(scores), data.Total), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.acad.rawSummary", "n", fmt.Sprintf("%d", len(scores)), "total", fmt.Sprintf("%d", data.Total)), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
 					if len(scores) == 0 {
-						emptyHint(c, cs, "暂无符合条件的成绩记录")
+						emptyHint(c, cs, s.T("desktop.acad.noScores"))
 					} else {
 						for i, rec := range scores {
-							buildScoreRow(c, th, fmt.Sprintf("sc-row-%d", i), rec, false, 1)
+							buildScoreRow(c, s, th, fmt.Sprintf("sc-row-%d", i), rec, false, 1)
 						}
 					}
 				}
@@ -487,7 +487,7 @@ func algoCard(c *ui.Context, key, title, badge, headline, desc string, pal theme
 	})
 }
 
-func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRecord, isRetake bool, count int) {
+func buildScoreRow(c *ui.Context, s *app.State, th *md3e.Theme, key string, rec model.ScoreRecord, isRetake bool, count int) {
 	cs := th.Colors
 	gp := academic.GradePoint(rec.Score)
 	scoreColor := cs.OnSurface
@@ -523,7 +523,7 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 						Color:      cs.OnSurface,
 					})
 					if prop := academic.ResolveProperty(rec.Property).Label(); prop != "" {
-						theme.MetricPill(c, prop, theme.MetricPillOptions{
+						theme.MetricPill(c, app.CourseTypeLabel(s.Locale(), prop), theme.MetricPillOptions{
 							ContainerColor: cs.SecondaryContainer,
 							ContentColor:   cs.OnSecondaryContainer,
 							Radius:         theme.RadiusBentoTag,
@@ -531,14 +531,14 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 					}
 					if isRetake || count > 1 {
 						warnPal := theme.WarningColorsFor(th)
-						theme.MetricPill(c, fmt.Sprintf("重修×%d", count), theme.MetricPillOptions{
+						theme.MetricPill(c, s.T("desktop.acad.retakeTimes", "n", fmt.Sprintf("%d", count)), theme.MetricPillOptions{
 							ContainerColor: warnPal.Container,
 							ContentColor:   warnPal.Content,
 							Radius:         theme.RadiusBentoTag,
 						})
 					}
 				})
-				meta := fmt.Sprintf("%s %s · %s 学分", rec.Year, rec.Term, app.FormatCredits(rec.Credit))
+				meta := s.T("desktop.acad.recMeta", "year", rec.Year, "term", rec.Term, "credit", app.FormatCredits(rec.Credit))
 				if rec.CourseID != "" {
 					meta += " · " + rec.CourseID
 				}
@@ -562,7 +562,7 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 					Radius:         theme.RadiusBentoTag,
 					TabularNums:    true,
 				})
-				md3e.TextWith(c, "绩点 "+academic.FormatRecordGradePoint(rec, 1), md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.acad.gpPrefix", "gp", academic.FormatRecordGradePoint(rec, 1)), md3e.TextOptions{
 					Role:        tokens.LabelSmall,
 					Color:       cs.OnSurfaceVariant,
 					TabularNums: true,
@@ -598,31 +598,31 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				scopeIdx = 1
 			}
 			theme.GlassSegmentedTabs(c.Key("exams-scope-tabs"), []md3e.TabItem{
-				{Key: "recent", Label: "近期考试"},
-				{Key: "all", Label: "全部考试"},
+				{Key: "recent", Label: s.T("desktop.acad.examRecent")},
+				{Key: "all", Label: s.T("desktop.acad.examAll")},
 			}, md3e.PillTabsOptions{
 				Selected: &scopeIdx,
-				Label:    "考试范围切换",
+				Label:    s.T("desktop.acad.examScopeLabel"),
 				Changed: func(i int) {
 					s.Academic.ExamsAll = i == 1
 				},
 			})
 
 			theme.GlassSegmentedTabs(c.Key("exams-status-tabs"), []md3e.TabItem{
-				{Key: "all", Label: "全部"},
-				{Key: "upcoming", Label: "待考试"},
-				{Key: "finished", Label: "已结束"},
+				{Key: "all", Label: s.T("desktop.acad.propAll")},
+				{Key: "upcoming", Label: s.T("desktop.acad.examUpcoming")},
+				{Key: "finished", Label: s.T("desktop.acad.examFinished")},
 			}, md3e.PillTabsOptions{
 				Selected: &s.Academic.ExamStatus,
-				Label:    "考试状态筛选",
+				Label:    s.T("desktop.acad.examStatusLabel"),
 			})
 
 			ef := theme.TextInput(c, "exams-search", &s.Academic.ExamQuery, theme.TextInputOptions{
-				Placeholder: "搜索考试科目或地点…",
+				Placeholder: s.T("desktop.acad.examSearchPh"),
 				LeadingIcon: symbols.Search.Draw,
 			})
 			ef.Grow(1).MinWidth(220)
-			if md3e.Button(c.Key("exam-export"), "导出考试日历 (.ics)", md3e.ButtonOptions{
+			if md3e.Button(c.Key("exam-export"), s.T("desktop.acad.examExportICS"), md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
 				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Download.Draw,
@@ -634,7 +634,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 		guideAnchor(c, s, "calendar", guideArea)
 
 		if len(filtered) == 0 {
-			theme.EmptyStateCard(c, "exams-empty-card", symbols.Schedule.Draw, "暂无考试安排记录", "同步教务数据或切换「全部考试」以查看历史考试记录。", "", nil)
+			theme.EmptyStateCard(c, "exams-empty-card", symbols.Schedule.Draw, s.T("desktop.acad.examEmptyTitle"), s.T("desktop.acad.examEmptyDesc"), "", nil)
 			return
 		}
 
@@ -665,17 +665,17 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 					iconCol = cs.OnSurfaceVariant
 				}
 
-				countBig, countSub := "待定", ""
+				countBig, countSub := s.T("desktop.acad.tbd"), ""
 				if isFinished {
-					countBig = "已考"
-					countSub = "已结束"
+					countBig = s.T("desktop.acad.taken")
+					countSub = s.T("desktop.acad.examFinished")
 				} else if hasDate {
 					if days <= 0 {
-						countBig = "今天"
-						countSub = "开考"
+						countBig = s.T("desktop.dash.today")
+						countSub = s.T("desktop.acad.starts")
 					} else {
 						countBig = fmt.Sprintf("%d", days)
-						countSub = "天后"
+						countSub = s.T("desktop.dash.daysLater")
 					}
 				}
 
@@ -730,7 +730,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							ui.Box(c).Size(14, 14).Shrink(0).Margin(iconTop, 0, 0, 0).Draw(func(p *ui.Painter, r ui.Rect) {
 								symbols.Schedule.Draw(p, r, col)
 							})
-							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Time, "时间待定"), md3e.TextOptions{
+							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Time, s.T("desktop.tt.timeTBD")), md3e.TextOptions{
 								Role:        tokens.BodyMedium,
 								Color:       cardFg.Alpha(0.88),
 								TabularNums: true,
@@ -741,7 +741,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							ui.Box(c).Size(14, 14).Shrink(0).Margin(iconTop, 0, 0, 0).Draw(func(p *ui.Painter, r ui.Rect) {
 								symbols.NearMe.Draw(p, r, col)
 							})
-							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Location, "考场待定"), md3e.TextOptions{
+							md3e.BodyText(c, nonEmptyText(itemCopy.Exam.Location, s.T("desktop.dash.roomTBD")), md3e.TextOptions{
 								Role:       tokens.BodyMedium,
 								Emphasized: true,
 								Color:      cardFg.Alpha(0.92),
@@ -758,12 +758,12 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 								})
 							}
 							if !isFinished {
-								if md3e.Button(c.Key(fmt.Sprintf("exam-ics-%d", i)), "加到日历", md3e.ButtonOptions{
+								if md3e.Button(c.Key(fmt.Sprintf("exam-ics-%d", i)), s.T("desktop.acad.addToCalendar"), md3e.ButtonOptions{
 									Variant:     md3e.ButtonTonal,
 									Size:        buttonSize,
 									LeadingIcon: symbols.Download.Draw,
 									Disabled:    s.ExportingCalendar,
-									Label:       "加到日历：" + itemCopy.Exam.CourseName,
+									Label:       s.T("desktop.acad.addToCalAlt", "name", itemCopy.Exam.CourseName),
 								}).Clicked() {
 									s.ExportExamCalendar([]query.ExamWithStatus{itemCopy})
 								}
@@ -802,7 +802,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			MediumColumns:   1,
 			ExpandedColumns: 2,
 			Gap:             14,
-			Label:           "考试安排卡片网格",
+			Label:           s.T("desktop.acad.examGridLabel"),
 		})
 	})
 }
@@ -835,31 +835,31 @@ func recommendConditionCard(c *ui.Context, s *app.State, r academic.RecommendSta
 	theme.TonalSurfaceCard(c.Key("sc-algo-recommend"), func() {
 		ui.Column(c).FillWidth().Gap(7).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(4).Children(func() {
-				md3e.TextWith(c, "推免资格自检（成绩条件）", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant})
+				md3e.TextWith(c, s.T("desktop.acad.recTitle"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurfaceVariant})
 				theme.StatusPill(c, r.StatusLabel(), tone, theme.StatusPillOptions{})
 			})
 			md3e.TextWith(c, r.ScopeLabel(), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
 			headline := r.RetakeText()
 			if r.Policy == nil && headline != "—" {
-				headline = "已记录 " + headline
+				headline = s.T("desktop.acad.recRecorded", "val", headline)
 			}
 			md3e.TextWith(c, headline, md3e.TextOptions{Role: tokens.HeadlineSmall, Emphasized: true, TabularNums: true, Color: cs.OnSurface})
 			md3e.TextWith(c, r.RetakeLabel(), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
-			label := "必修成绩"
+			label := s.T("desktop.acad.recReqGrade")
 			if r.Policy != nil {
-				label = "非任选成绩"
+				label = s.T("desktop.acad.recNonEleGrade")
 			}
 			md3e.TextWith(c, label+" · "+r.PassText(), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurface})
 			if pending := r.PendingText(); pending != "" {
 				md3e.TextWith(c, pending, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 			}
 			if r.Policy != nil {
-				md3e.TextWith(c, "核对第4条两项成绩条件，不含排名及其他资格条件。", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
-				if md3e.Button(c.Key("recommend-source"), "学院细则 · "+r.Policy.Date, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
+				md3e.TextWith(c, s.T("desktop.acad.recNote"), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+				if md3e.Button(c.Key("recommend-source"), s.T("desktop.acad.recPolicy", "date", r.Policy.Date), md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
 					s.OpenExternal(r.Policy.Reference)
 				}
 			} else {
-				md3e.TextWith(c, "所在学院对应年级的正式条件待核对。", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+				md3e.TextWith(c, s.T("desktop.acad.recPending"), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
 			}
 		})
 	}, theme.TonalSurfaceCardOptions{Padding: 16, Radius: theme.RadiusBentoCard})

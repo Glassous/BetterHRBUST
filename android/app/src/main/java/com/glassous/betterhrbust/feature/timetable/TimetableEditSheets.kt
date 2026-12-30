@@ -20,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
@@ -81,6 +84,7 @@ internal fun CustomCourseEditorSheet(
     var showWeekMenu by remember { mutableStateOf(false) }
     var editingTimeTarget by remember { mutableStateOf<String?>(null) } // "start" | "end" | null
 
+    val english = isEnglish()
     val slots = if (slotType == "base") BaseSlots else CombineSlots
 
     FloatingBottomSheet(
@@ -98,7 +102,7 @@ internal fun CustomCourseEditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = if (isEditing) "编辑实验 / 自定义课程" else "添加实验 / 自定义课程",
+                text = if (isEditing) L("编辑实验 / 自定义课程", "Edit Lab / Custom Class") else L("添加实验 / 自定义课程", "Add Lab / Custom Class"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -108,7 +112,7 @@ internal fun CustomCourseEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("lab" to "实验课", "custom" to "自定义课程").forEach { (value, label) ->
+                listOf("lab" to L("实验课", "Lab"), "custom" to L("自定义课程", "Custom Class")).forEach { (value, label) ->
                     val selected = category == value
                     FilterChip(
                         enabled = !saving,
@@ -127,7 +131,7 @@ internal fun CustomCourseEditorSheet(
             if (!isEditing && quickSuggestions.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "快捷填入本学期课程（可选）",
+                        text = L("快捷填入本学期课程（可选）", "Quick fill from enrolled courses (optional)"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -162,8 +166,8 @@ internal fun CustomCourseEditorSheet(
                     courseName = it
                     if (nameError.isNotEmpty() && it.isNotBlank()) nameError = ""
                 },
-                label = { Text(if (category == "lab") "实验名称 *" else "课程名称 *") },
-                placeholder = { Text(if (category == "lab") "如：大学物理实验（一）" else "如：学科竞赛培训") },
+                label = { Text(if (category == "lab") L("实验名称 *", "Lab Name *") else L("课程名称 *", "Title *")) },
+                placeholder = { Text(if (category == "lab") L("如：大学物理实验（一）", "e.g. Physics Lab I") else L("如：学科竞赛培训", "e.g. Study Group")) },
                 singleLine = true,
                 isError = nameError.isNotEmpty(),
                 supportingText = if (nameError.isNotEmpty()) {
@@ -184,7 +188,7 @@ internal fun CustomCourseEditorSheet(
                         onClick = { showWeekMenu = true },
                         shape = AppShapes.InnerCard
                     ) {
-                        Text("第 $week 周")
+                        Text(AppLocale.weekLabel(week, english))
                     }
                     DropdownMenu(
                         expanded = showWeekMenu && !saving,
@@ -193,7 +197,7 @@ internal fun CustomCourseEditorSheet(
                     ) {
                         (1..maxTeachingWeek).forEach { w ->
                             DropdownMenuItem(
-                                text = { Text("第 $w 周") },
+                                text = { Text(AppLocale.weekLabel(w, english)) },
                                 onClick = {
                                     week = w
                                     showWeekMenu = false
@@ -215,7 +219,7 @@ internal fun CustomCourseEditorSheet(
                             enabled = !saving,
                             selected = selected,
                             onClick = { day = d },
-                            label = { Text(DayShortNames[d - 1]) }
+                            label = { Text(if (english) AppLocale.weekdayShort(d, true) else DayShortNames[d - 1]) }
                         )
                     }
                 }
@@ -232,7 +236,7 @@ internal fun CustomCourseEditorSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "时间安排",
+                        text = L("时间安排", "Time"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -241,7 +245,7 @@ internal fun CustomCourseEditorSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("slot" to "选择第几节", "custom" to "自定义时间").forEach { (mode, label) ->
+                        listOf("slot" to L("选择第几节", "By Period"), "custom" to L("自定义时间", "Custom Time")).forEach { (mode, label) ->
                             FilterChip(
                                 enabled = !saving,
                                 selected = timeMode == mode,
@@ -266,7 +270,7 @@ internal fun CustomCourseEditorSheet(
                                         slotPeriod = ((slotPeriod + 1) / 2).coerceIn(1, CombineSlots.size)
                                     }
                                 },
-                                label = { Text("按大节 (1-6)") }
+                                label = { Text(L("按大节 (1-6)", "Block (1–6)")) }
                             )
                             FilterChip(
                                 enabled = !saving,
@@ -277,7 +281,7 @@ internal fun CustomCourseEditorSheet(
                                         slotPeriod = ((slotPeriod - 1) * 2 + 1).coerceIn(1, BaseSlots.size)
                                     }
                                 },
-                                label = { Text("按小节 (1-12)") }
+                                label = { Text(L("按小节 (1-12)", "Period (1–12)")) }
                             )
                         }
 
@@ -294,8 +298,8 @@ internal fun CustomCourseEditorSheet(
                                     onClick = { slotPeriod = slot.period },
                                     label = {
                                         Text(
-                                            if (slotType == "combine") "第${slot.period}大节 (${slot.start})"
-                                            else "第${slot.period}节 (${slot.start})"
+                                            if (slotType == "combine") L("第${slot.period}大节 (${slot.start})", "B${slot.period} (${slot.start})")
+                                            else L("第${slot.period}节 (${slot.start})", "P${slot.period} (${slot.start})")
                                         )
                                     }
                                 )
@@ -309,7 +313,7 @@ internal fun CustomCourseEditorSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "连堂：",
+                                    text = L("连堂：", "Length: "),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -318,7 +322,7 @@ internal fun CustomCourseEditorSheet(
                                         enabled = !saving,
                                         selected = slotSpan == span,
                                         onClick = { slotSpan = span },
-                                        label = { Text("${span}节") }
+                                        label = { Text(L("${span}节", "$span p")) }
                                     )
                                 }
                             }
@@ -329,14 +333,14 @@ internal fun CustomCourseEditorSheet(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             TimePickBox(
-                                label = "开始时间",
+                                label = L("开始时间", "Start"),
                                 timeText = startTime,
                                 onClick = { editingTimeTarget = "start" },
                                 enabled = !saving,
                                 modifier = Modifier.weight(1f)
                             )
                             TimePickBox(
-                                label = "结束时间",
+                                label = L("结束时间", "End"),
                                 timeText = endTime,
                                 onClick = { editingTimeTarget = "end" },
                                 enabled = !saving,
@@ -353,7 +357,7 @@ internal fun CustomCourseEditorSheet(
                         } else {
                             val anchor = TimetableOverrides.resolveCustomTimeAnchor(startTime, endTime)
                             Text(
-                                text = "将停靠在第 ${anchor.combineSection} 大节格，并保留显示 $startTime - $endTime",
+                                text = L("将停靠在第 ${anchor.combineSection} 大节格，并保留显示 $startTime - $endTime", "Anchored at Block ${anchor.combineSection} · shows $startTime–$endTime"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -367,8 +371,8 @@ internal fun CustomCourseEditorSheet(
                 enabled = !saving,
                 value = location,
                 onValueChange = { location = it },
-                label = { Text(if (category == "lab") "实验室 / 教室" else "上课地点") },
-                placeholder = { Text("如：西区实验楼 B304") },
+                label = { Text(if (category == "lab") L("实验室 / 教室", "Lab / Room") else L("上课地点", "Location")) },
+                placeholder = { Text(if (english) "e.g. West Building B304" else "如：西区实验楼 B304") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -381,7 +385,7 @@ internal fun CustomCourseEditorSheet(
                     enabled = !saving,
                     value = teacher,
                     onValueChange = { teacher = it },
-                    label = { Text("指导教师") },
+                    label = { Text(L("指导教师", "Instructor")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -389,7 +393,7 @@ internal fun CustomCourseEditorSheet(
                     enabled = !saving,
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注 / 分组") },
+                    label = { Text(L("备注 / 分组", "Note / Group")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -410,24 +414,24 @@ internal fun CustomCourseEditorSheet(
                     ) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("删除")
+                        Text(L("删除", "Delete"))
                     }
                 } else {
-                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text("取消") }
+                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text(L("取消", "Cancel")) }
                 }
 
                 Button(
                     enabled = !saving,
                     onClick = {
                         if (courseName.isBlank()) {
-                            nameError = "请填写实验或课程名称"
+                            nameError = if (english) "Please enter a name" else "请填写实验或课程名称"
                             return@Button
                         }
                         if (timeMode == "custom") {
                             val s = TimetableOverrides.parseTimeToMinutes(startTime)
                             val e = TimetableOverrides.parseTimeToMinutes(endTime)
                             if (s == null || e == null || e <= s) {
-                                timeError = "结束时间必须晚于开始时间"
+                                timeError = if (english) "End time must be after start time" else "结束时间必须晚于开始时间"
                                 return@Button
                             }
                         }
@@ -452,7 +456,7 @@ internal fun CustomCourseEditorSheet(
                         )
                     }
                 ) {
-                    Text(if (saving) "正在保存…" else if (isEditing) "保存修改" else "添加到课表")
+                    Text(if (saving) L("正在保存…", "Saving…") else if (isEditing) L("保存修改", "Save") else L("添加到课表", "Add to Timetable"))
                 }
             }
         }
@@ -469,7 +473,7 @@ internal fun CustomCourseEditorSheet(
         )
         LiquidGlassAlertDialog(
             onDismissRequest = { editingTimeTarget = null },
-            title = { Text(if (activeTimeTarget == "start") "选择开始时间" else "选择结束时间") },
+            title = { Text(if (activeTimeTarget == "start") L("选择开始时间", "Start Time") else L("选择结束时间", "End Time")) },
             text = { TimePicker(state = pickerState) },
             confirmButton = {
                 TextButton(
@@ -479,10 +483,10 @@ internal fun CustomCourseEditorSheet(
                         timeError = ""
                         editingTimeTarget = null
                     }
-                ) { Text("确定") }
+                ) { Text(L("确定", "OK")) }
             },
             dismissButton = {
-                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text("取消") }
+                TextButton(onClick = LocalLiquidGlassDialogDismiss.current) { Text(L("取消", "Cancel")) }
             }
         )
     }
@@ -555,6 +559,7 @@ internal fun RescheduleCourseSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { value -> value != FloatingSheetValue.Hidden || !latestSaving }
     )
+    val english = isEnglish()
     val slots = slotsOf(sectionMode)
 
     var targetWeek by rememberSaveable(sourceMatch, initialTargetWeek) {
@@ -609,7 +614,7 @@ internal fun RescheduleCourseSheet(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = if (existingId.isNotEmpty()) "修改临时调课" else "确认临时调课",
+                    text = if (existingId.isNotEmpty()) L("修改临时调课", "Edit Reschedule") else L("确认临时调课", "Confirm Reschedule"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -641,7 +646,7 @@ internal fun RescheduleCourseSheet(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = if (targetWeek == sourceWeek) "第 $sourceWeek 周" else "第 $sourceWeek → $targetWeek 周",
+                                text = if (targetWeek == sourceWeek) AppLocale.weekLabel(sourceWeek, english) else L("第 $sourceWeek → $targetWeek 周", "Week $sourceWeek → $targetWeek"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -649,7 +654,7 @@ internal fun RescheduleCourseSheet(
                         }
                     }
                     Text(
-                        text = "原安排：第 $sourceWeek 周 ${TimetableOverrides.formatDaySectionLabel(sourceMatch.originDay, originPeriod, sectionMode)} · ${sourceMatch.originLocation.ifBlank { "待定" }}",
+                        text = L("原安排：第 $sourceWeek 周 ${TimetableOverrides.formatDaySectionLabel(sourceMatch.originDay, originPeriod, sectionMode)} · ${sourceMatch.originLocation.ifBlank { "待定" }}", "Original: Week $sourceWeek ${AppLocale.weekdayShort(sourceMatch.originDay, true)} ${if (sectionMode == SectionMode.BASE) "P" else "B"}$originPeriod · ${sourceMatch.originLocation.ifBlank { "TBA" }}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -659,7 +664,7 @@ internal fun RescheduleCourseSheet(
             // 调整到周次（支持跨周）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "调整到教学周",
+                    text = L("调整到教学周", "Target Week"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium
                 )
@@ -675,7 +680,7 @@ internal fun RescheduleCourseSheet(
                             selected = targetWeek == w,
                             onClick = { targetWeek = w },
                             label = {
-                                Text(if (w == sourceWeek) "第${w}周(原)" else "第${w}周")
+                                Text(if (w == sourceWeek) L("第${w}周(原)", "W$w (orig)") else L("第${w}周", "W$w"))
                             }
                         )
                     }
@@ -684,7 +689,7 @@ internal fun RescheduleCourseSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "调整到星期",
+                    text = L("调整到星期", "Target Day"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium
                 )
@@ -699,7 +704,7 @@ internal fun RescheduleCourseSheet(
                             enabled = !saving,
                             selected = targetDay == d,
                             onClick = { targetDay = d },
-                            label = { Text(DayNames[d - 1]) }
+                            label = { Text(AppLocale.weekdayShort(d, english)) }
                         )
                     }
                 }
@@ -707,7 +712,7 @@ internal fun RescheduleCourseSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (sectionMode == SectionMode.BASE) "调整到第几小节" else "调整到第几大节",
+                    text = if (sectionMode == SectionMode.BASE) L("调整到第几小节", "Target Period") else L("调整到第几大节", "Target Block"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium
                 )
@@ -724,8 +729,8 @@ internal fun RescheduleCourseSheet(
                             onClick = { targetPeriod = slot.period },
                             label = {
                                 Text(
-                                    if (sectionMode == SectionMode.BASE) "第${slot.period}节 (${slot.start})"
-                                    else "第${slot.period}大节 (${slot.start})"
+                                    if (sectionMode == SectionMode.BASE) L("第${slot.period}节 (${slot.start})", "P${slot.period} (${slot.start})")
+                                    else L("第${slot.period}大节 (${slot.start})", "B${slot.period} (${slot.start})")
                                 )
                             }
                         )
@@ -740,7 +745,7 @@ internal fun RescheduleCourseSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "调整后的课所在位置必须与原有位置不同，请选择其它星期或节次",
+                        text = L("调整后的课所在位置必须与原有位置不同，请选择其它星期或节次", "Choose a different day, period, or week than the original slot"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -753,8 +758,8 @@ internal fun RescheduleCourseSheet(
                 enabled = !saving,
                 value = location,
                 onValueChange = { location = it },
-                label = { Text("调整后教室（可单独自定义）") },
-                placeholder = { Text("留空则显示“待定”") },
+                label = { Text(L("调整后教室（可单独自定义）", "New Room (optional)")) },
+                placeholder = { Text(L("留空则显示“待定”", "Leave blank for TBA")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -767,7 +772,7 @@ internal fun RescheduleCourseSheet(
                     enabled = !saving,
                     value = teacher,
                     onValueChange = { teacher = it },
-                    label = { Text("任课教师") },
+                    label = { Text(L("任课教师", "Instructor")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -775,8 +780,8 @@ internal fun RescheduleCourseSheet(
                     enabled = !saving,
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("调课备注") },
-                    placeholder = { Text("选填") },
+                    label = { Text(L("调课备注", "Note")) },
+                    placeholder = { Text(L("选填", "Optional")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -791,10 +796,10 @@ internal fun RescheduleCourseSheet(
                     OutlinedButton(enabled = !saving, onClick = { onRestore(existingId) }) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("还原原排课")
+                        Text(L("还原原排课", "Restore Original"))
                     }
                 } else {
-                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text("取消") }
+                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text(L("取消", "Cancel")) }
                 }
 
                 Button(
@@ -829,7 +834,7 @@ internal fun RescheduleCourseSheet(
                         )
                     }
                 ) {
-                    Text(if (saving) "正在保存…" else "确认调课")
+                    Text(if (saving) L("正在保存…", "Saving…") else L("确认调课", "Confirm Move"))
                 }
             }
         }

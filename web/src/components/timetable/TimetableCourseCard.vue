@@ -13,9 +13,9 @@
   >
     <div class="flex items-center justify-between gap-1.5 min-w-0">
       <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-        已调出
+        {{ t('ttCard.movedOut') }}
       </span>
-      <span v-if="!rescheduleMode" class="text-[10px] text-[var(--md-sys-color-primary)] font-medium shrink-0">还原/编辑</span>
+      <span v-if="!rescheduleMode" class="text-[10px] text-[var(--md-sys-color-primary)] font-medium shrink-0">{{ t('ttCard.restoreOrEdit') }}</span>
     </div>
     <div class="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] line-clamp-1 line-through decoration-[var(--app-color-on-surface-muted)]/60">
       {{ course.courseName }}
@@ -51,7 +51,7 @@
       :role="expanded ? 'dialog' : 'button'"
       :tabindex="expanded ? undefined : 0"
       :aria-modal="expanded ? 'true' : null"
-      :aria-label="expanded ? `${course.courseName} 课程详情` : cardAriaLabel"
+      :aria-label="expanded ? t('ttCard.detailsAria', { name: course.courseName }) : cardAriaLabel"
       @click.stop="onCardClick"
       @dragstart="onDragStart"
       @dragend="onDragEnd"
@@ -76,11 +76,11 @@
             v-if="hasBadges"
             class="tt-badges flex flex-wrap items-center gap-1 mb-1.5"
           >
-            <span v-if="course.isExam" class="tt-tag tt-tag--exam">考试</span>
-            <span v-else-if="course.isCancelled" class="tt-tag">已停课</span>
-            <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">实验</span>
-            <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">自定</span>
-            <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">调课</span>
+            <span v-if="course.isExam" class="tt-tag tt-tag--exam">{{ t('classroom.legendExam') }}</span>
+            <span v-else-if="course.isCancelled" class="tt-tag">{{ t('ttCard.cancelled') }}</span>
+            <span v-else-if="course.category === 'lab'" class="tt-tag tt-tag--lab">{{ t('scenic.tagLab') }}</span>
+            <span v-else-if="course.category === 'custom'" class="tt-tag tt-tag--custom">{{ t('scenic.tagCustom') }}</span>
+            <span v-if="course.isRescheduled" class="tt-tag tt-tag--resched">{{ t('timetable.moveCourse') }}</span>
             <span v-if="course.customTimeText" class="tt-tag tt-tag--time num-tabular">{{ course.customTimeText }}</span>
           </div>
 
@@ -94,13 +94,13 @@
               ref="closeRef"
               type="button"
               class="tt-close"
-              aria-label="关闭"
+              :aria-label="t('common.close')"
               @click.stop="requestClose"
             >
               <Icon name="x" customClass="h-[18px] w-[18px]" />
             </button>
           </div>
-          <div ref="locationRef" class="tt-location">{{ course.location || '待定' }}</div>
+          <div ref="locationRef" class="tt-location">{{ course.location || t('exam.tbd') }}</div>
         </div>
 
         <div ref="teacherRef" class="tt-teacher relative z-10">
@@ -121,37 +121,37 @@
           <template v-if="course.isCustomCourse">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('edit', course)">
               <Icon name="edit" customClass="w-3.5 h-3.5" />
-              <span>编辑</span>
+              <span>{{ t('common.edit') }}</span>
             </button>
             <button type="button" class="tt-action-btn tt-action-btn--danger" @click.stop="triggerAction('delete', course)">
               <Icon name="trash" customClass="w-3.5 h-3.5" />
-              <span>删除</span>
+              <span>{{ t('common.delete') }}</span>
             </button>
           </template>
           <template v-else-if="course.isCancelled">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('restore-cancelled', course.cancelledId)">
               <Icon name="refresh" customClass="w-3.5 h-3.5" />
-              <span>恢复</span>
+              <span>{{ t('timetable.restoreClass') }}</span>
             </button>
           </template>
           <template v-else-if="course.isRescheduled">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('reschedule', course)">
               <Icon name="swap" customClass="w-3.5 h-3.5" />
-              <span>修改调课</span>
+              <span>{{ t('ttCard.editMove') }}</span>
             </button>
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('restore', course)">
               <Icon name="refresh" customClass="w-3.5 h-3.5" />
-              <span>还原原排课</span>
+              <span>{{ t('ttCard.restoreOrigin') }}</span>
             </button>
           </template>
           <template v-else-if="active && !course.isExam">
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('reschedule', course)">
               <Icon name="swap" customClass="w-3.5 h-3.5" />
-              <span>本周调课</span>
+              <span>{{ t('ttCard.moveThisWeek') }}</span>
             </button>
             <button type="button" class="tt-action-btn" @click.stop="triggerAction('hide-week', course)">
               <Icon name="eye-off" customClass="w-3.5 h-3.5" />
-              <span>本周停课</span>
+              <span>{{ t('ttCard.cancelThisWeek') }}</span>
             </button>
           </template>
         </div>
@@ -181,6 +181,9 @@ import UiOrganicShape from '@/components/ui/UiOrganicShape.vue';
 import { useTheme } from '@/composables/useTheme.js';
 import { COURSE_MUTED, getCourseColor } from '@/utils/courseColors.js';
 import { BASE_SLOT_TIMES, COMBINE_SLOT_TIMES } from '@/utils/periodTimes.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   course: { type: Object, required: true },
@@ -260,9 +263,9 @@ const hasBadges = computed(() =>
 );
 
 const cardAriaLabel = computed(() => {
-  const name = props.course?.courseName || '课程';
-  const loc = props.course?.location || '待定';
-  return props.rescheduleMode ? `选择 ${name}（${loc}）进行调课` : `${name}，${loc}`;
+  const name = props.course?.courseName || t('course.courseLabel');
+  const loc = props.course?.location || t('exam.tbd');
+  return props.rescheduleMode ? t('ttCard.selectForMoveAria', { name, loc }) : `${name}, ${loc}`;
 });
 
 const reduceMotion = () =>
@@ -301,8 +304,8 @@ const sectionText = computed(() => {
   if (slot) {
     parts.push(
       props.viewMode === 'combine'
-        ? `第 ${course.sectionIndex} 大节 ${slot.time}`
-        : `第 ${course.sectionIndex} 节 ${slot.time}`
+        ? `${t('timetable.periodBlock', { n: course.sectionIndex })} ${slot.time}`
+        : `${t('timetable.period', { n: course.sectionIndex })} ${slot.time}`
     );
   }
   return parts.join(' · ');
@@ -311,18 +314,18 @@ const sectionText = computed(() => {
 const rows = computed(() => {
   const course = props.course;
   const list = [
-    { label: '上课周次', value: course.weeks || '—' },
-    { label: course.customTimeText ? '时间安排' : '节次安排', value: sectionText.value || '—' }
+    { label: t('ttCard.rowWeeks'), value: course.weeks || '—' },
+    { label: course.customTimeText ? t('ttEditor.timeSchedule') : t('ttCard.rowPeriod'), value: sectionText.value || '—' }
   ];
   if (!course.isCustomCourse) {
-    list.push({ label: '学分', value: Number.isFinite(props.credit) ? String(props.credit) : '—' });
+    list.push({ label: t('course.credit'), value: Number.isFinite(props.credit) ? String(props.credit) : '—' });
   }
   if (course.isRescheduled && course.originSummary) {
-    list.push({ label: '原排课', value: course.originSummary });
+    list.push({ label: t('ttCard.rowOrigin'), value: course.originSummary });
   }
-  if (course.hoursType) list.push({ label: '类型', value: course.hoursType });
-  if (course.note) list.push({ label: '备注', value: course.note });
-  if (course.courseSeq) list.push({ label: '课程序号', value: course.courseSeq });
+  if (course.hoursType) list.push({ label: t('course.type'), value: course.hoursType });
+  if (course.note) list.push({ label: t('ttCard.rowNote'), value: course.note });
+  if (course.courseSeq) list.push({ label: t('ttCard.rowSeq'), value: course.courseSeq });
   return list;
 });
 

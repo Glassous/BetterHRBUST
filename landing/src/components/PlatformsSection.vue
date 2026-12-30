@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { gsap } from 'gsap'
 import PlatformIcon from './PlatformIcon.vue'
 import {
@@ -13,68 +13,74 @@ import {
   WINDOWS_PORTABLE,
   WINDOWS_SETUP
 } from '../links.js'
+import { useI18n } from '../composables/useI18n.js'
 
+const { t } = useI18n()
 const root = ref(null)
 let ctx
 let observers = []
 
-// 六端卡片：真实品牌 SVG 图标 + 一句话说明 + 真实跳转链接；未上线平台以 soon 标记「敬请期待」
-// logoClass 单独给：Android 机器人头为宽幅，Apple / Linux(Tux) 为竖向比例，各自约束以对齐视觉重量
-const platforms = [
+const platforms = computed(() => [
   {
-    name: '油猴脚本',
+    key: 'userscript',
+    name: t('legacy.platforms.userscript.name'),
     logo: '/Tampermonkey_logo.svg',
     logoClass: 'h-14 w-14',
-    desc: '一键安装，自动接管旧版教务页面',
-    links: [{ label: '一键安装', href: USERSCRIPT, primary: true }]
+    desc: t('legacy.platforms.userscript.desc'),
+    links: [{ label: t('legacy.platforms.userscript.install'), href: USERSCRIPT, primary: true }]
   },
   {
-    name: 'Windows 桌面版',
+    key: 'windows',
+    name: t('legacy.platforms.windows.name'),
     logo: '/Windows_logo.svg',
     logoClass: 'h-14 w-14',
-    desc: '独立桌面应用，离线可用',
+    desc: t('legacy.platforms.windows.desc'),
     links: [
-      { label: '下载安装版', href: WINDOWS_SETUP, primary: true },
-      { label: '便携版 ZIP', href: WINDOWS_PORTABLE, primary: false },
-      { label: '含 Linux 整合包', href: DESKTOP_ALL, primary: false }
+      { label: t('legacy.platforms.windows.setup'), href: WINDOWS_SETUP, primary: true },
+      { label: t('legacy.platforms.windows.portable'), href: WINDOWS_PORTABLE, primary: false },
+      { label: t('legacy.platforms.windows.all'), href: DESKTOP_ALL, primary: false }
     ]
   },
   {
-    name: 'Android 版',
+    key: 'android',
+    name: t('legacy.platforms.android.name'),
     logo: '/Android_logo.svg',
     logoClass: 'w-20',
-    desc: '独立Android应用，离线可用',
-    links: [{ label: '下载 APK', href: ANDROID_APK, primary: true }]
+    desc: t('legacy.platforms.android.desc'),
+    links: [{ label: t('legacy.platforms.android.apk'), href: ANDROID_APK, primary: true }]
   },
   {
-    name: 'Linux 版',
+    key: 'linux',
+    name: t('legacy.platforms.linux.name'),
     logo: '/Linux_logo.svg',
     logoClass: 'h-16 w-auto',
-    desc: 'deb / rpm 双发行版，与 Windows 同一套内核',
+    desc: t('legacy.platforms.linux.desc'),
     links: [
-      { label: '下载整合包', href: DESKTOP_ALL, primary: true },
-      { label: 'deb', href: LINUX_DEB, primary: false },
-      { label: 'rpm', href: LINUX_RPM, primary: false }
+      { label: t('legacy.platforms.linux.all'), href: DESKTOP_ALL, primary: true },
+      { label: t('legacy.platforms.linux.deb'), href: LINUX_DEB, primary: false },
+      { label: t('legacy.platforms.linux.rpm'), href: LINUX_RPM, primary: false }
     ]
   },
   {
-    name: 'Mac 版',
+    key: 'mac',
+    name: t('legacy.platforms.mac.name'),
     logo: '/Apple_logo.svg',
     logoClass: 'h-16 w-auto',
-    desc: 'Apple Silicon 原生客户端，与 Windows / Linux 同源',
+    desc: t('legacy.platforms.mac.desc'),
     links: [
-      { label: '下载 pkg', href: MACOS_PKG, primary: true },
-      { label: '含 macOS 整合包', href: DESKTOP_ALL, primary: false }
+      { label: t('legacy.platforms.mac.pkg'), href: MACOS_PKG, primary: true },
+      { label: t('legacy.platforms.mac.all'), href: DESKTOP_ALL, primary: false }
     ]
   },
   {
-    name: 'App Store',
+    key: 'ios',
+    name: t('legacy.platforms.ios.name'),
     logo: '/App_Store_logo.svg',
     logoClass: 'h-14 w-14',
-    desc: 'iPhone / iPad 版本，准备上架中',
-    links: [{ label: '敬请期待', soon: true }]
+    desc: t('legacy.platforms.ios.desc'),
+    links: [{ label: t('legacy.platforms.ios.soon'), soon: true }]
   }
-]
+])
 
 // 入场动画：元素先隐藏，进入视口后依次淡入上移，只播放一次。
 // 用 IntersectionObserver 触发而非滚动库，行为可预测且零额外依赖；
@@ -135,13 +141,13 @@ onUnmounted(() => {
       <!-- 区标题 -->
       <div class="section-head mx-auto max-w-2xl text-center">
         <p class="text-xs font-semibold uppercase tracking-[0.28em] text-brand-300/90">
-          Everywhere
+          {{ t('legacy.platformsEyebrow') }}
         </p>
         <h2 class="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-          随处可用
+          {{ t('legacy.platformsTitle') }}
         </h2>
         <p class="mt-4 text-base leading-relaxed text-white/55">
-          同一套业务内核与数据口径，选你习惯的设备打开校园生活
+          {{ t('legacy.platformsDesc') }}
         </p>
       </div>
 
@@ -149,7 +155,7 @@ onUnmounted(() => {
       <div class="platform-grid mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
         <article
           v-for="platform in platforms"
-          :key="platform.name"
+          :key="platform.key"
           class="platform-card glass-card group flex flex-col rounded-3xl p-7 transition-all duration-300 hover:-translate-y-1.5 hover:border-white/20 hover:shadow-[0_32px_70px_-32px_rgba(99,102,241,0.6)] sm:p-8"
         >
           <div
@@ -206,7 +212,7 @@ onUnmounted(() => {
       </div>
 
       <p class="mt-12 text-center text-sm text-white/40">
-        更多历史版本与更新日志：
+        {{ t('legacy.moreReleases') }}
         <a
           :href="RELEASES"
           target="_blank"

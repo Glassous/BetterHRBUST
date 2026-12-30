@@ -11,19 +11,19 @@
       @login="$emit('navigate', 'login')"
     />
 
-    <UiCard v-if="state.search.keyword" title="搜索结果" :subtitle="`关键词：${state.search.keyword}`">
+    <UiCard v-if="state.search.keyword" :title="t('portal.searchResultsTitle')" :subtitle="t('portal.searchKeyword', { keyword: state.search.keyword })">
       <template #header-action>
-        <UiButton variant="ghost" size="sm" @click="clearSearch">清除</UiButton>
+        <UiButton variant="ghost" size="sm" @click="clearSearch">{{ t('common.clear') }}</UiButton>
       </template>
       <div v-if="state.search.loading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        正在检索教务处公告…
+        {{ t('portal.searchingNotices') }}
       </div>
       <div v-else-if="state.search.error" class="py-6 text-center space-y-3">
         <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ state.search.error }}</p>
-        <UiButton variant="outline" size="sm" @click="onSearch(state.search.keyword)">重试</UiButton>
+        <UiButton variant="outline" size="sm" @click="onSearch(state.search.keyword)">{{ t('common.retry') }}</UiButton>
       </div>
       <div v-else-if="state.search.items.length === 0" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        未找到匹配的公告，试试更短的关键词。
+        {{ t('portal.noSearchMatches') }}
       </div>
       <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
         <button
@@ -48,24 +48,24 @@
       <div class="xl:col-span-2 space-y-5">
         <PortalSection
           id="portal-notices"
-          title="教务公告"
-          subtitle="考试、选课、学籍与教学安排的最新通知"
+          :title="t('portal.notices')"
+          :subtitle="t('portal.noticesSubtitle')"
           :items="state.notices.data?.items"
           :loading="state.notices.loading"
           :error="state.notices.error"
-          empty-text="教务处暂未发布公告"
+          :empty-text="t('portal.noticesEmpty')"
           @open="openArticle"
           @retry="loadAll"
         />
 
         <PortalSection
           id="portal-news"
-          title="教学新闻"
-          subtitle="教学改革、竞赛与校园教学活动"
+          :title="t('portal.newsTitle')"
+          :subtitle="t('portal.newsSubtitle')"
           :items="state.news.data?.items"
           :loading="state.news.loading"
           :error="state.news.error"
-          empty-text="暂无教学新闻"
+          :empty-text="t('portal.newsEmpty')"
           @open="openArticle"
           @retry="loadAll"
         />
@@ -73,8 +73,8 @@
         <section id="portal-downloads" class="space-y-3">
           <div class="flex items-end justify-between gap-3 px-1">
             <div>
-              <h2 class="text-[17px] font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">资料下载</h2>
-              <p class="mt-0.5 text-[12.5px] text-[var(--app-color-on-surface-muted)]">按用途分区，附件直接取自教务处官网</p>
+              <h2 class="text-[17px] font-semibold tracking-tight text-[var(--md-sys-color-on-surface)]">{{ t('portal.downloadsTitle') }}</h2>
+              <p class="mt-0.5 text-[12.5px] text-[var(--app-color-on-surface-muted)]">{{ t('portal.downloadsSubtitle') }}</p>
             </div>
           </div>
 
@@ -88,7 +88,7 @@
           </div>
           <div v-else-if="state.downloads.error" class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] p-6 text-center space-y-3">
             <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ state.downloads.error }}</p>
-            <UiButton variant="outline" size="sm" @click="loadAll">重新加载</UiButton>
+            <UiButton variant="outline" size="sm" @click="loadAll">{{ t('common.reload') }}</UiButton>
           </div>
           <UiWaterfall v-else :max-cols="2" gap-class="gap-3.5">
             <UiCard
@@ -115,41 +115,41 @@
         </section>
 
         <PortalSection
-          title="教学成果"
-          subtitle="教学改革与成果展示"
+          :title="t('portal.achievementsTitle')"
+          :subtitle="t('portal.achievementsSubtitle')"
           :items="state.achievements.data?.items"
           :loading="state.achievements.loading"
           :error="state.achievements.error"
-          empty-text="暂无成果展示"
+          :empty-text="t('portal.achievementsEmpty')"
           @open="openArticle"
           @retry="loadAll"
         />
 
         <PortalSection
-          title="创新创业"
-          subtitle="大创项目、竞赛与双创通知"
+          :title="t('portal.innovationTitle')"
+          :subtitle="t('portal.innovationSubtitle')"
           :items="state.innovation.data?.items"
           :loading="state.innovation.loading"
           :error="state.innovation.error"
-          empty-text="暂无双创通知"
+          :empty-text="t('portal.innovationEmpty')"
           @open="openArticle"
           @retry="loadAll"
         />
 
         <PortalSection
-          title="关于教务处"
-          subtitle="处室介绍与联系方式"
+          :title="t('portal.aboutTitle')"
+          :subtitle="t('portal.aboutSubtitle')"
           :items="state.hot.data?.items"
           :loading="state.hot.loading"
           :error="state.hot.error"
-          empty-text="暂无介绍"
+          :empty-text="t('portal.aboutEmpty')"
           @open="openArticle"
           @retry="loadAll"
         />
       </div>
 
       <div class="space-y-5">
-        <UiCard id="portal-useful" title="常用资料" subtitle="校历、作息与教学工作要点">
+        <UiCard id="portal-useful" :title="t('portal.usefulTitle')" :subtitle="t('portal.usefulSubtitle')">
           <div class="space-y-2">
             <PortalTile
               v-for="item in state.useful"
@@ -162,7 +162,7 @@
           </div>
         </UiCard>
 
-        <UiCard title="机构与制度" subtitle="教务处组织架构与办事依据">
+        <UiCard :title="t('portal.orgTitle')" :subtitle="t('portal.orgSubtitle')">
           <div class="grid grid-cols-1 gap-2">
             <PortalTile
               v-for="page in pages"
@@ -175,21 +175,21 @@
           </div>
         </UiCard>
 
-        <UiCard title="教务处处长信箱" subtitle="对教学工作有建议或意见，可直接来信">
+        <UiCard :title="t('portal.mailboxTitle')" :subtitle="t('portal.mailboxSubtitle')">
           <div class="space-y-3">
             <p class="text-[12.5px] leading-6 text-[var(--md-sys-color-on-surface-variant)]">
-              教务处会尽快答复，或将问题转交上级部门处理。来信可实名也可匿名。
+              {{ t('portal.mailboxDesc') }}
             </p>
             <div class="mailbox-row">
               <Icon name="mail" customClass="w-4 h-4 shrink-0 text-[var(--app-color-on-surface-muted)]" />
               <code class="flex-1 min-w-0 truncate text-[12.5px] text-[var(--md-sys-color-on-surface)]">{{ mailbox }}</code>
               <button type="button" class="mailbox-copy" @click="copyMailbox">
-                {{ copied ? '已复制' : '复制' }}
+                {{ copied ? t('common.copied') : t('common.copy') }}
               </button>
             </div>
             <a :href="`mailto:${mailbox}`" class="mailbox-link">
               <Icon name="send" customClass="w-3.5 h-3.5" />
-              打开邮件应用写信
+              {{ t('portal.openMailClient') }}
             </a>
           </div>
         </UiCard>
@@ -197,7 +197,7 @@
     </div>
 
     <p class="px-1 pt-1 text-[11.5px] leading-5 text-[var(--app-color-on-surface-muted)]">
-      信息来自哈尔滨理工大学教务处官网（jwzx.hrbust.edu.cn），以官网为准。门户内容为公开信息，未登录也可查看。
+      {{ t('portal.disclaimer') }}
     </p>
 
     <PortalArticleModal
@@ -225,6 +225,9 @@ import { usePortalData } from '@/composables/usePortalData.js';
 import { useSession } from '@/composables/useSession.js';
 import { getPortalArticle } from '@/services/portal/api.js';
 import { PORTAL_MAILBOX } from '@/services/portal/columns.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 /**
  * 需要硬编码的栏目正文。
@@ -289,7 +292,7 @@ async function loadArticle(articleId) {
   try {
     article.value = await getPortalArticle(articleId);
   } catch (error) {
-    articleError.value = error?.message || '文章加载失败';
+    articleError.value = error?.message || t('portal.articleLoadFailed');
   } finally {
     articleLoading.value = false;
   }
@@ -301,7 +304,7 @@ function reloadArticle() {
 
 function openArticle(item) {
   if (!item?.articleId) {
-    openPlaceholder(item?.title || '文章详情', '该文章发布在校级新闻网，门户只收录标题与日期。');
+    openPlaceholder(item?.title || t('portal.articleDetails'), t('portal.externalNewsNote'));
     return;
   }
   loadArticle(item.articleId);
@@ -336,7 +339,7 @@ function openPage(page) {
     modalVisible.value = true;
     return;
   }
-  openPlaceholder(page.name, '该栏目暂无独立文章，内容以教务处官网为准。');
+  openPlaceholder(page.name, t('portal.noSectionArticleNote'));
 }
 
 function openPlaceholder(title, note) {

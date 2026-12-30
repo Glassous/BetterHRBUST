@@ -1,0 +1,434 @@
+{
+  "common": {
+    "language": "Language",
+    "languageSystem": "System Default",
+    "languageZhCN": "简体中文",
+    "languageEn": "English",
+    "skipToContent": "Skip to content",
+    "brandIconAlt": "BetterHRBUST icon",
+    "backToTop": "Back to top",
+    "close": "Close",
+    "github": "GitHub",
+    "mitLicense": "MIT License",
+    "contributors": "Contributors",
+    "beianIcp": "粤ICP备2026170015号",
+    "beianGongan": "粤公网安备 44011802001668号",
+    "beianGonganAlt": "Public Security Filing icon",
+    "switchToLight": "Switch to light theme",
+    "switchToDark": "Switch to dark theme",
+    "pageTitle": "BetterHRBUST · Modern HRBUST Academic Portal"
+  },
+  "releaseStatus": {
+    "loading": "Checking release information…",
+    "unavailable": "Unable to fetch release info. Please verify assets on GitHub Releases.",
+    "stale": "{tag} · Cached mirror data, may not be the latest release",
+    "mirror": "{tag} · Release metadata from mirror API (source: GitHub Release)",
+    "github": "{tag} · Release metadata from GitHub Release"
+  },
+  "nav": {
+    "mainLabel": "Primary navigation",
+    "features": "Features",
+    "downloads": "Downloads",
+    "faq": "FAQ",
+    "guide": "Guide",
+    "docsLabel": "Docs navigation",
+    "backHome": "← Home",
+    "allDownloads": "All Downloads"
+  },
+  "toc": {
+    "label": "On this page",
+    "heading": "On this page",
+    "open": "Open table of contents",
+    "close": "Close table of contents",
+    "button": "Contents",
+    "dialogLabel": "Page table of contents",
+    "overview": "Overview",
+    "timetable": "01 Timetable",
+    "gpa": "02 Grades & GPA",
+    "plan": "03 Plan & Exams",
+    "resources": "04 Resources & Notices",
+    "ai": "05 AI Assistant",
+    "tui": "06 TUI & CLI",
+    "ios": "07 iOS",
+    "downloads": "Downloads",
+    "faq": "FAQ",
+    "guide": "Quick Start"
+  },
+  "release": {
+    "ghostLines": [
+      "Campus life, clear and calm",
+      "Multi-platform, local-first",
+      "Keep your focus on learning"
+    ],
+    "eyebrow": "Built for every day at HRBUST",
+    "tagline": "Your academic life, organized.",
+    "descriptionLine1": "Timetable, grades & GPA, exam schedules, and an AI academic assistant — all where you expect them.",
+    "descriptionLine2": "Available on Windows / macOS / Linux desktop, native Android / iOS, terminal (TUI), and Userscript.",
+    "downloadNow": "Download Now ↗",
+    "usageGuide": "Quick Start",
+    "githubRepo": "GitHub Repo ↗",
+    "openSourceMit": "Open Source · MIT",
+    "platformsMeta": "Windows · macOS · Linux / Android · iOS / TUI / Userscript",
+    "scrollCue": "Scroll to explore",
+    "overviewEyebrow": "Overview",
+    "overviewTitleLine1": "What matters most,",
+    "overviewTitleLine2": "clear at a glance.",
+    "overviewDesc": "Track GPA (5.0 Scale), Academic Plan credit progress, remaining classes today, and upcoming exams on one screen. All screenshots are captured from real builds with redacted sample data.",
+    "overviewTags": ["Unified metrics", "Offline Cache first", "Sample data"],
+    "desktopFrame": "Windows · Linux Desktop",
+    "desktopOverviewAlt": "Desktop overview dashboard with sample data",
+    "desktopOverviewZoom": "Zoom desktop overview screenshot",
+    "desktopOverviewTitle": "Windows · Linux Desktop · Overview",
+    "desktopOverviewAltZoom": "Desktop overview dashboard sample screenshot",
+    "androidFrame": "Android Native",
+    "androidOverviewAlt": "Android overview dashboard with sample data",
+    "androidOverviewZoom": "Zoom Android overview screenshot",
+    "androidOverviewTitle": "Android Native · Overview",
+    "androidOverviewAltZoom": "Android overview dashboard sample screenshot",
+    "tuiFrame": "TUI Terminal",
+    "tuiOverviewAlt": "TUI overview dashboard with sample data",
+    "tuiOverviewZoom": "Zoom TUI overview screenshot",
+    "tuiOverviewTitle": "TUI Terminal · Overview",
+    "tuiOverviewAltZoom": "TUI overview dashboard sample screenshot",
+    "zoomPrefix": "Zoom {label}",
+    "shotAlt": "{label} with sample data",
+    "shotAltZoom": "{label} sample screenshot",
+    "cliMockLabel": "BetterHRBUSTCLI sample output",
+    "iosNumber": "07 / Native iOS",
+    "iosTitle": "From pocket to desk, natively crafted.",
+    "iosDesc": "Built with SwiftUI for iOS 26 / 27 adaptive layouts across iPhone, iPhone Duo (open & folded), and iPad landscape split view. Demo data is stripped from Release builds; install via SideStore.",
+    "iosTags": ["iPhone", "iPhone Duo", "iPad Landscape", "SideStore"],
+    "iosDocLink": "View iOS sideload guide →",
+    "iosDuoFrame": "iPhone Duo · Open & Folded",
+    "iosDuoOpenCaption": "Open · Overview",
+    "iosDuoClosedCaption": "Folded · Timetable",
+    "iosDuoOpenZoom": "Zoom iPhone Duo open overview",
+    "iosDuoOpenTitle": "iPhone Duo Open · Overview",
+    "iosDuoOpenAlt": "iPhone Duo open overview with sample data",
+    "iosDuoClosedZoom": "Zoom iPhone Duo folded timetable",
+    "iosDuoClosedTitle": "iPhone Duo Folded · Timetable",
+    "iosDuoClosedAlt": "iPhone Duo folded timetable with sample data",
+    "iosPhoneFrame": "iPhone · Academics",
+    "iosPhoneZoom": "Zoom iPhone academics screenshot",
+    "iosPhoneAlt": "iPhone academics screen with sample data",
+    "iosIpadFrame": "iPad Landscape · Overview",
+    "iosIpadZoom": "Zoom iPad landscape overview",
+    "iosIpadAlt": "iPad landscape overview with sample data",
+    "taglineEyebrow": "Principles",
+    "taglineAria": "Core principles",
+    "taglineTokens": [
+      "100%",
+      "direct Academic Portal access,",
+      "stored only on your device.",
+      "One calculation model,",
+      "consistent from desktop to terminal."
+    ],
+    "downloadsEyebrow": "Get Started",
+    "downloadsTitle": "Pick the client you prefer.",
+    "viewReleasePrefix": "View release ({label})",
+    "viewReleaseSuffix": "{label} (view release)",
+    "downloadNoteBefore": "The terminal UI (TUI) and CLI are bundled with Windows / macOS / Linux desktop packages. Build from source in ",
+    "downloadNoteTuiLink": "GitHub tui/ directory",
+    "downloadNoteMiddle": ". For older versions and changelogs: ",
+    "downloadNoteAllReleases": "View all releases",
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Good to know before you start.",
+    "guideEyebrow": "Quick Start",
+    "guideTitle": "Three steps back to your routine.",
+    "guideSteps": {
+      "s1Title": "Choose a client",
+      "s1Before": "Download Windows, macOS, Linux (deb / rpm), or Android. On iOS, follow the ",
+      "s1Link": "iOS installation guide",
+      "s1After": " to sideload with SideStore. Terminal users can run the bundled TUI.",
+      "s2Title": "Connect & sign in",
+      "s2Desc": "Sign in with your student ID, password, and captcha (TUI renders half-block true-color captchas inline). Off campus, connect to the campus VPN or Off-Campus aTrust VPN first.",
+      "s3Title": "Sync once, browse offline",
+      "s3Desc": "After signing in, data syncs to your local Offline Cache for instant navigation. Course Evaluation and AI actions always require your explicit confirmation."
+    },
+    "guideFullReadme": "Read full README ↗",
+    "closingTitle": "Keep your focus on learning.",
+    "closingDesc1": "BetterHRBUST is an open-source third-party client, not an official university product.",
+    "closingDesc2": "Contributions and issue reports are always welcome.",
+    "closingCta": "Feedback & Issues ↗",
+    "lightboxFallback": "Screenshot preview",
+    "features": [
+      {
+        "id": "feat-timetable",
+        "number": "01 / Smart Timetable",
+        "title": "Your whole week, clearly mapped.",
+        "desc": "Switch by Teaching Week, distinguish Odd/Even Weeks and lab hours, and surface unscheduled courses. Know which building to head to at a glance.",
+        "tags": ["Odd/Even Weeks", "Daily Timeline", "Home Widgets"],
+        "desktopLabel": "Desktop · Timetable",
+        "androidLabel": "Android · Timetable",
+        "tuiLabel": "TUI · Timetable"
+      },
+      {
+        "id": "feat-gpa",
+        "number": "02 / Grades & GPA Analytics",
+        "title": "Every effort, clearly measured.",
+        "desc": "Uses the official HRBUST GPA (5.0 Scale) with separate Required course stats, automatic Retake and Makeup Exam merging, Degree GPA, Postgraduate Recommendation checks, and Failed Course warnings.",
+        "tags": ["GPA (5.0 Scale)", "Degree GPA", "Required Courses"],
+        "desktopLabel": "Desktop · Grades",
+        "androidLabel": "Android · Grades & Detail",
+        "tuiLabel": "TUI · Grade Distribution"
+      },
+      {
+        "id": "feat-plan",
+        "number": "03 / Academic Plan & Exams",
+        "title": "Track graduation credits and exam seats.",
+        "desc": "Aligned with your official Academic Plan Course Groups to track earned Credits in real time, with automatic exam countdowns, rooms, and seat numbers.",
+        "tags": ["Course Group Credits", "Exam Countdown", "Room & Seat"],
+        "desktopLabel": "Desktop · Academic Plan",
+        "androidLabel": "Android · Exam Schedule",
+        "tuiLabel": "TUI · Academic Plan"
+      },
+      {
+        "id": "feat-resources",
+        "number": "04 / Resources & Announcements",
+        "title": "Forms and notices, even offline.",
+        "desc": "Indexes 97 public downloads from the Academic Portal with category and title search, alongside synced announcements and notice details.",
+        "tags": ["9 Categories", "Synced Notices", "Offline Index"],
+        "desktopLabel": "Desktop · Resources",
+        "androidLabel": "Android · Notices",
+        "tuiLabel": "TUI · Notices"
+      },
+      {
+        "id": "feat-ai",
+        "number": "05 / Conversational AI Assistant",
+        "title": "Ask naturally, edit schedules safely.",
+        "desc": "Android supports voice, text, and screenshot recognition with confirmation cards written to a local overlay. Desktop and TUI share read-only tools, with Enrollment Record fields Redacted before leaving the process.",
+        "tags": ["Read-only Tools", "Screenshot Parsing", "Local Redaction"],
+        "desktopLabel": "Desktop · AI Assistant",
+        "androidLabel": "Android · AI Assistant",
+        "tuiLabel": "TUI · AI Drawer"
+      },
+      {
+        "id": "feat-tui",
+        "number": "06 / Terminal UI & CLI",
+        "title": "Full workflow without opening a browser.",
+        "desc": "An 11-page card-grid terminal client built with Go and Charm, featuring half-block true-color captcha login, three themes, shared Offline Cache, and --json CLI output.",
+        "tags": ["Standalone Login", "Half-block Captcha", "--json CLI"],
+        "desktopLabel": "BetterHRBUSTCLI · CLI Mode",
+        "androidLabel": "Android · Academics",
+        "tuiLabel": "TUI · Exam Countdown"
+      }
+    ],
+    "platforms": {
+      "windows": {
+        "name": "Windows Desktop",
+        "description": "Standalone desktop app with built-in local reverse proxy, BetterHRBUSTCLI / TUI, and Offline Cache.",
+        "requirement": "Windows 10 / 11 (x64 / ARM64)",
+        "primaryLabel": "Download Installer",
+        "subPortable": "Portable ZIP",
+        "subArm64Setup": "ARM64 Installer",
+        "subArm64Portable": "ARM64 Portable",
+        "subAll": "All-in-one Bundle"
+      },
+      "linux": {
+        "name": "Linux Desktop",
+        "description": "Available in .deb and .rpm packages with the same core, local proxy, and terminal client.",
+        "requirement": "Debian / Ubuntu / Fedora / openSUSE · x86_64 / ARM64",
+        "primaryLabel": "Download All-in-one",
+        "subDeb": ".deb Package",
+        "subRpm": ".rpm Package",
+        "subArm64Deb": "ARM64 .deb",
+        "subArm64Rpm": "ARM64 .rpm"
+      },
+      "macos": {
+        "name": "macOS Desktop",
+        "description": "Native mygo desktop client with timetable, grades, exams, built-in WebView, and betterhrbust:// deep links.",
+        "requirement": "macOS 12+ · Apple Silicon",
+        "primaryLabel": "Download .pkg",
+        "subDmg": "DMG Disk Image",
+        "subAppZip": ".app.zip",
+        "subAll": "All-in-one Bundle"
+      },
+      "android": {
+        "name": "Android App",
+        "description": "Native Kotlin + Compose app with Class Alert Live Notifications, home widgets, and conversational AI.",
+        "requirement": "Android 11 or later",
+        "primaryLabel": "Download Android"
+      },
+      "ios": {
+        "name": "iOS App",
+        "description": "Native SwiftUI app for iPhone, iPhone Duo, and iPad. Install via SideStore sideloading.",
+        "requirement": "iOS 26.0+ · Sideload required",
+        "primaryLabel": "iOS Install Guide"
+      },
+      "userscript": {
+        "name": "Userscript",
+        "description": "No extra installation needed — transforms the existing Academic Portal directly in your browser.",
+        "requirement": "Edge / Chrome + Tampermonkey",
+        "primaryLabel": "Install Userscript"
+      }
+    },
+    "faqs": [
+      {
+        "q": "I cannot reach the Academic Portal from off campus. What should I do?",
+        "a": "BetterHRBUST connects directly to the official Harbin University of Science and Technology (HRBUST) Academic Portal with no third-party relay. Connect to campus VPN or Off-Campus aTrust VPN first."
+      },
+      {
+        "q": "Where are my student ID, password, and grades uploaded?",
+        "a": "Nowhere. All credentials and Offline Cache data stay solely on your device (such as the shared storage.json for desktop and TUI). Even with the optional AI assistant enabled, sensitive Enrollment Record fields are Redacted locally before leaving the process."
+      },
+      {
+        "q": "Which package should Linux users download?",
+        "a": "Debian, Ubuntu, and derivatives should use .deb; Fedora, RHEL, and openSUSE should use .rpm. You can also download the all-in-one bundle and extract what you need."
+      },
+      {
+        "q": "Do I need to sign in again in the TUI?",
+        "a": "No. TUI shares the same local cache and session with the desktop app. You can also sign in independently inside TUI page 9 using the inline half-block true-color captcha and run a Full Sync."
+      },
+      {
+        "q": "Why do desktop and TUI ask for my own AI API key?",
+        "a": "This project does not host a shared model proxy. You can connect DeepSeek, OpenAI, or a local Ollama endpoint directly from your device; your key is never uploaded to our servers."
+      },
+      {
+        "q": "Does the Course Evaluation helper submit ratings automatically?",
+        "a": "No. Ratings and comments are configured and explicitly confirmed by you before submitting one course at a time. Each course re-fetches hidden fields and stops immediately on unexpected responses or duplicates."
+      }
+    ]
+  },
+  "iosDocs": {
+    "eyebrow": "iOS Install Guide · SideStore Sideloading",
+    "titleLine1": "Install BetterHRBUST",
+    "titleLine2": "on iPhone & iPad.",
+    "leadBefore": "BetterHRBUST for iOS is built with native SwiftUI for iPhone, iPhone Duo, and iPad. Because it is not yet on the App Store, releases provide an ",
+    "leadStrong": "unsigned Release .ipa",
+    "leadAfter": " to sideload locally with SideStore.",
+    "targetVersion": "Target version: {version}",
+    "unverified": "Unverified",
+    "sysReq": "Requires: iOS 26.0+",
+    "signMethod": "Signing: SideStore / AltStore",
+    "cardTitle": "Unsigned IPA Download",
+    "statusLoading": "Checking IPA asset…",
+    "statusUnavailable": "Unable to fetch release info. Check GitHub Releases for the IPA asset.",
+    "statusStaleSuffix": " · Cached mirror data, may not be latest",
+    "statusNoIpa": "No IPA asset listed for {version}{stale}",
+    "statusMirror": "Mirror CDN",
+    "statusGithub": "GitHub Release",
+    "cardNoteBefore": "This is an unsigned ",
+    "cardNoteAfter": ". Safari cannot install it directly; save it to Files and import it into SideStore below.",
+    "downloadIpa": "Download Unsigned IPA ({version})",
+    "viewReleaseIpa": "View Release (IPA)",
+    "viewReleasePage": "View {version} Release Page ↗",
+    "latest": "latest",
+    "sidestoreSite": "SideStore Website ↗",
+    "historyVersions": "Release History ↗",
+    "stepsEyebrow": "Installation Steps",
+    "stepsTitle": "Five steps to sideload.",
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Sideloading & renewal notes.",
+    "bottomBackHome": "← Back to overview",
+    "bottomFeedback": "Need help? Submit feedback ↗",
+    "steps": [
+      {
+        "num": "01",
+        "title": "Prepare your devices",
+        "desc": "You need an iPhone or iPad running iOS 26.0+ (iPhone, iPhone Duo, or iPad), a free Apple ID, and a Windows or macOS computer (required only for initial SideStore pairing)."
+      },
+      {
+        "num": "02",
+        "title": "Download the unsigned .ipa",
+        "desc": "Tap “Download Unsigned IPA” above and save the Release package to the Files app. No paid developer account is needed, and the package contains zero demo data."
+      },
+      {
+        "num": "03",
+        "title": "Install & pair SideStore",
+        "desc": "Follow the official SideStore docs to install AltServer / iloader on your computer and put SideStore on your device. Sign in with your free Apple ID and generate the pairing file."
+      },
+      {
+        "num": "04",
+        "title": "Enable local VPN & import .ipa",
+        "desc": "Turn on SideStore’s required local VPN (e.g. LocalDevVPN / WireGuard), open SideStore → My Apps → tap “+”, pick the BetterHRBUST .ipa, and wait for on-device signing to finish."
+      },
+      {
+        "num": "05",
+        "title": "Sign in & get started",
+        "desc": "Open BetterHRBUST from your Home Screen. On campus, use direct campus network login; off campus, switch to the Off-Campus aTrust VPN channel."
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Why isn’t it on the App Store yet?",
+        "a": "App Store distribution is not yet available, so GitHub Actions builds an unsigned Release .ipa on macOS for SideStore sideloading. All build workflows are open and verifiable on GitHub."
+      },
+      {
+        "q": "Do I share my Apple ID with the developer?",
+        "a": "Never. Your Apple ID is used strictly on your own device by SideStore for local signing and refreshing. The developer never sees your credentials or certificates."
+      },
+      {
+        "q": "What are the limits of a free Apple ID?",
+        "a": "Apps signed with a free account must be refreshed every 7 days (turn on local VPN in SideStore and tap Refresh — no PC needed). You can keep up to 3 active sideloaded apps (SideStore typically uses 1 slot)."
+      },
+      {
+        "q": "Will updating erase my timetable or login?",
+        "a": "No. Import the newer .ipa with the same Apple ID in SideStore to update in place while keeping your Offline Cache and Keychain data. Uninstalling or switching Apple IDs requires signing in again."
+      },
+      {
+        "q": "What if the download link returns 404 or is missing?",
+        "a": "This page only provides a direct link when the release API lists an unsigned .ipa asset. Check back later or visit GitHub Releases for status."
+      },
+      {
+        "q": "How are privacy and security ensured?",
+        "a": "All demo data and debug hooks are stripped at compile time for Release builds and verified by binary scanning in CI. Your credentials, records, and optional AI API keys stay strictly in local Keychain and cache."
+      }
+    ]
+  },
+  "legacy": {
+    "mascotAlt": "BetterHRBUST mascot",
+    "heroSub": "Modern HRBUST Academic Portal · Timetable · Grades & GPA · Exams",
+    "downloadWindows": "Download for Windows",
+    "downloadAndroid": "Download Android APK",
+    "downloadLinux": "Download Linux Bundle",
+    "macSoon": "macOS Coming Soon",
+    "iosSoon": "iOS Coming Soon",
+    "choosePlatform": "Choose your platform",
+    "viewAllVersions": "View all platforms",
+    "badgeLocal": "Local-only data",
+    "badgeMit": "Open Source · MIT",
+    "platformsEyebrow": "Everywhere",
+    "platformsTitle": "Available Everywhere",
+    "platformsDesc": "One core engine and unified calculation model across the devices you love.",
+    "moreReleases": "More versions and changelogs: ",
+    "footerCopyright": "© 2026 BetterHRBUST · MIT License",
+    "footerPrivacy": "Stored locally only, never uploaded to third parties",
+    "platforms": {
+      "userscript": {
+        "name": "Userscript",
+        "desc": "One-click install to upgrade the legacy Academic Portal",
+        "install": "Install"
+      },
+      "windows": {
+        "name": "Windows Desktop",
+        "desc": "Standalone desktop app with offline support",
+        "setup": "Installer",
+        "portable": "Portable ZIP",
+        "all": "All-in-one Bundle"
+      },
+      "android": {
+        "name": "Android",
+        "desc": "Native Android app with offline support",
+        "apk": "Download APK"
+      },
+      "linux": {
+        "name": "Linux",
+        "desc": ".deb / .rpm packages sharing the same core as Windows",
+        "all": "All-in-one Bundle",
+        "deb": "deb",
+        "rpm": "rpm"
+      },
+      "mac": {
+        "name": "Mac",
+        "desc": "Native Apple Silicon client aligned with Windows / Linux",
+        "pkg": "Download pkg",
+        "all": "All-in-one Bundle"
+      },
+      "ios": {
+        "name": "App Store",
+        "desc": "iPhone / iPad app coming soon",
+        "soon": "Coming Soon"
+      }
+    }
+  }
+}

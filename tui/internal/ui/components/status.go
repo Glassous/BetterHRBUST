@@ -7,6 +7,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
 )
 
@@ -20,6 +21,8 @@ type State struct {
 	Empty bool
 	// EmptyText 是空态文案；不同页面给出不同原因。
 	EmptyText string
+	// Locale 是可选的界面语言代码（"zh-CN" / "en"）。
+	Locale string
 }
 
 // Active 表示当前需要显示占位而不是内容。
@@ -30,19 +33,22 @@ func (s State) Render(th theme.Theme, width, height int, loadingText string) (st
 	if !s.Active() {
 		return "", false
 	}
+	loc := s.Locale
 	var text string
 	switch {
 	case s.Loading:
 		if loadingText == "" {
-			loadingText = "正在读取本地缓存…"
+			loadingText = i18n.Text(loc, "正在读取本地缓存…", "Reading local cache…")
 		}
 		text = th.MutedStyle().Render(loadingText)
 	case s.Err != nil:
 		text = th.LevelColorStyle("fail").Render(th.Glyphs.Cross+" "+s.Err.Error()) + "\n\n" +
-			th.SubtleStyle().Render("提示：按 ctrl+r 重读缓存；若仍失败，到图形界面刷新一次")
+			th.SubtleStyle().Render(i18n.Text(loc,
+				"提示：按 ctrl+r 重读缓存；若仍失败，到图形界面刷新一次",
+				"Tip: Press ctrl+r to reload cache; if it persists, refresh in Desktop"))
 	default:
 		if s.EmptyText == "" {
-			s.EmptyText = "暂无数据"
+			s.EmptyText = i18n.Text(loc, "暂无数据", "No data")
 		}
 		text = th.SubtleStyle().Render(s.EmptyText)
 	}
@@ -172,6 +178,7 @@ type HelpOverlay struct {
 	Sections []HelpSection
 	Width    int
 	Height   int
+	Locale   string
 }
 
 // HelpSection 是帮助浮层里的一组按键。
@@ -197,6 +204,6 @@ func (h HelpOverlay) Render(th theme.Theme) string {
 		}
 		lines = append(lines, "")
 	}
-	lines = append(lines, th.SubtleStyle().Render("按 esc 或 ? 关闭"))
+	lines = append(lines, th.SubtleStyle().Render(i18n.Text(h.Locale, "按 esc 或 ? 关闭", "Press esc or ? to close")))
 	return strings.Join(lines, "\n")
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -70,6 +71,19 @@ type Courses struct {
 	}
 }
 
+func (s *Courses) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("课程名录", "Courses")
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜索", "Search")))
+	s.keys.Mode = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", t("本学期/课程库", "Term/Catalog")))
+	s.keys.KwType = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", t("名/号", "Name/Code")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Materials = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", t("课程资料", "Materials")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦详情", "Details")))
+}
+
 // NewCourses 构造课程名录页。
 func NewCourses(deps ui.Deps) ui.Screen {
 	screen := &Courses{
@@ -78,16 +92,9 @@ func NewCourses(deps ui.Deps) ui.Screen {
 		kwType: campus.CourseKeywordName,
 	}
 	screen.ScreenID = ui.ScreenCourses
-	screen.ScreenTitle = "课程名录"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(coursesPaneCount))
-	screen.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索"))
-	screen.keys.Mode = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "本学期/课程库"))
-	screen.keys.KwType = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "名/号"))
-	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	screen.keys.Materials = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "课程资料"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -109,13 +116,15 @@ func (s *Courses) loadLocal() tea.Cmd {
 }
 
 func (s *Courses) searchLibrary() tea.Cmd {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	kw := strings.TrimSpace(s.search.text)
 	if kw == "" {
-		s.libErr = "请按 / 输入课程名或课程号关键词后回车检索"
+		s.libErr = t("请按 / 输入课程名或课程号关键词后回车检索", "Press / to enter a course name or code keyword")
 		return nil
 	}
 	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
-		s.libErr = "全校课程库需登录后检索，请先按 9 前往登录与同步"
+		s.libErr = t("全校课程库需登录后检索，请先按 9 前往登录与同步", "Catalog search requires sign-in. Press 9 to go to Sign In / Sync")
 		return nil
 	}
 	s.libLoading = true
@@ -135,6 +144,10 @@ func (s *Courses) searchLibrary() tea.Cmd {
 // Update 处理消息。
 func (s *Courses) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenCourses {
 			return s, nil
@@ -147,7 +160,7 @@ func (s *Courses) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.state.Err = nil
 		s.data, _ = typed.Data.(courseDetailData)
 		s.state.Empty = len(s.data.Courses) == 0
-		s.state.EmptyText = "本地缓存中没有本学期课程名录（上下文接口未返回课程表）"
+		s.state.EmptyText = i18n.Text(s.deps.Locale(), "本地缓存中没有本学期课程名录（上下文接口未返回课程表）", "No current term courses in local cache")
 		if !s.libraryMode {
 			s.win.Clamp(len(s.data.Courses))
 		}
@@ -209,12 +222,14 @@ func (s *Courses) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.openMaterialPanel()
 		return s, nil
 	case key.Matches(msg, s.keys.Search):
-		label := "搜索课程"
+		locale := s.deps.Locale()
+		t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+		label := t("搜索课程", "Search courses")
 		if s.libraryMode {
 			if s.kwType == campus.CourseKeywordID {
-				label = "检索课程号"
+				label = t("检索课程号", "Search by code")
 			} else {
-				label = "检索课程名"
+				label = t("检索课程名", "Search by name")
 			}
 		}
 		s.search.Open(label)
@@ -286,12 +301,13 @@ func (s *Courses) Keys() []key.Binding {
 
 // View 渲染课程名录或在线课程库。
 func (s *Courses) View() string {
+	locale := s.deps.Locale()
 	th := s.deps.Themes.Get()
 	if s.materials != nil {
-		return s.materials.view(th, s.Width, s.Height)
+		return s.materials.view(th, s.Width, s.Height, locale)
 	}
 	if !s.libraryMode {
-		if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课程名录…"); handled {
+		if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(locale, "正在读取课程名录…", "Loading courses…")); handled {
 			return content
 		}
 	}
@@ -309,22 +325,24 @@ func (s *Courses) View() string {
 }
 
 func (s *Courses) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.libraryMode {
 		return s.renderLibraryList(th, width, height)
 	}
 	inner := maxInt(16, width-4)
 	if len(s.data.Courses) == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Courses, Title: "本学期课程",
+			Icon: th.Glyphs.Icons.Courses, Title: t("本学期课程", "Current Term Courses"),
 			Body: th.SubtleStyle().Render(s.state.EmptyText), Width: width, Height: height,
 		}.Render(th)
 	}
 
 	columns := []components.Column{
-		{Title: "课程号", Min: 8, Max: 12},
-		{Title: "课程名称", Flex: true},
-		{Title: "教师", Max: 12},
-		{Title: "学分", Align: components.Right, Min: 4},
+		{Title: t("课程号", "Code"), Min: 8, Max: 12},
+		{Title: t("课程名称", "Course"), Flex: true},
+		{Title: t("教师", "Teacher"), Max: 12},
+		{Title: t("学分", "Credits"), Align: components.Right, Min: 4},
 	}
 	s.win.Size = maxInt(1, height-2-3)
 	s.win.Clamp(len(s.data.Courses))
@@ -347,17 +365,17 @@ func (s *Courses) renderList(th theme.Theme, width, height int) string {
 			start+1, end, len(s.data.Courses)))
 	}
 
-	footer := "f 课程资料 · / 搜课名或课程号"
+	footer := t("f 课程资料 · / 搜课名或课程号", "f Materials · / Search name or code")
 	if s.search.text != "" {
-		footer = "f 课程资料 · 关键字：" + s.search.text
+		footer = t("f 课程资料 · 关键字：", "f Materials · Filter: ") + s.search.text
 	}
 	if s.search.Active() {
 		footer = s.search.Render(th, inner, "")
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "本学期课程",
-		Subtitle: fmt.Sprintf("%d 门", s.data.Total),
+		Title:    t("本学期课程", "Current Term Courses"),
+		Subtitle: i18n.Textf(locale, "%d 门", "%d courses", s.data.Total),
 		Body:     body,
 		Footer:   footer,
 		Focused:  s.focus.Is(int(paneCourseList)),
@@ -367,33 +385,35 @@ func (s *Courses) renderList(th theme.Theme, width, height int) string {
 }
 
 func (s *Courses) renderLibraryList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
-	kwModeLabel := "课程名"
+	kwModeLabel := t("课程名", "Name")
 	if s.kwType == campus.CourseKeywordID {
-		kwModeLabel = "课程号"
+		kwModeLabel = t("课程号", "Code")
 	}
-	footer := s.search.Render(th, inner, "f 课程资料 · 回车检索 · m 名/号 · t 切换")
+	footer := s.search.Render(th, inner, t("f 课程资料 · 回车检索 · m 名/号 · t 切换", "f Materials · Enter Search · m Name/Code · t Mode"))
 
 	var body string
 	switch {
 	case s.libLoading:
-		body = th.SubtleStyle().Render("正在向教务课程库检索…")
+		body = th.SubtleStyle().Render(t("正在向教务课程库检索…", "Searching course catalog…"))
 	case s.libErr != "":
 		body = th.LevelColorStyle("fail").Render(s.libErr)
 	case len(s.libItems) == 0:
-		msg := "按 / 输入课程名或课程号并回车，在线查询全校课程库"
+		msg := t("按 / 输入课程名或课程号并回车，在线查询全校课程库", "Press / and Enter to search the full course catalog")
 		if s.libNotice != "" {
 			msg = s.libNotice
 		} else if s.libSearched != "" {
-			msg = fmt.Sprintf("未找到匹配「%s」的课程", s.libSearched)
+			msg = i18n.Textf(locale, "未找到匹配「%s」的课程", "No courses match \"%s\"", s.libSearched)
 		}
 		body = th.MutedStyle().Render(msg)
 	default:
 		columns := []components.Column{
-			{Title: "课程号", Min: 8, Max: 12},
-			{Title: "课程名称", Flex: true},
-			{Title: "开课院系", Max: 14},
-			{Title: "学分", Align: components.Right, Min: 4},
+			{Title: t("课程号", "Code"), Min: 8, Max: 12},
+			{Title: t("课程名称", "Course"), Flex: true},
+			{Title: t("开课院系", "Dept"), Max: 14},
+			{Title: t("学分", "Credits"), Align: components.Right, Min: 4},
 		}
 		s.win.Size = maxInt(1, height-2-3)
 		s.win.Clamp(len(s.libItems))
@@ -411,8 +431,8 @@ func (s *Courses) renderLibraryList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "全校课程库 · 按" + kwModeLabel,
-		Subtitle: fmt.Sprintf("%d 条", len(s.libItems)),
+		Title:    t("全校课程库 · 按", "Course Catalog · By ") + kwModeLabel,
+		Subtitle: i18n.Textf(locale, "%d 条", "%d items", len(s.libItems)),
 		Body:     body,
 		Footer:   footer,
 		Focused:  s.focus.Is(int(paneCourseList)),
@@ -423,11 +443,13 @@ func (s *Courses) renderLibraryList(th theme.Theme, width, height int) string {
 
 // renderDetail 渲染课程详情。
 func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.libraryMode {
 		if s.win.Cursor < 0 || s.win.Cursor >= len(s.libItems) {
 			return components.Card{
-				Icon: th.Glyphs.Icons.Courses, Title: "课程库详情",
-				Body:    th.SubtleStyle().Render("在左侧检索并选择一门课程"),
+				Icon: th.Glyphs.Icons.Courses, Title: t("课程库详情", "Catalog Details"),
+				Body:    th.SubtleStyle().Render(t("在左侧检索并选择一门课程", "Search and select a course on the left")),
 				Focused: s.focus.Is(int(paneCourseDetail)), Width: width, Height: height,
 			}.Render(th)
 		}
@@ -440,17 +462,17 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 		lines := []string{
 			th.Heading().Render(components.Truncate(item.Name, inner)),
 			"",
-			line("课程号", item.Code),
-			line("课程ID", item.CID),
-			line("学分", item.Credit),
-			line("学时", item.Hours),
-			line("院系", item.Department),
-			line("考核", item.Exam),
-			line("教师", item.Teacher),
+			line(t("课程号", "Code"), item.Code),
+			line(t("课程ID", "ID"), item.CID),
+			line(t("学分", "Credits"), item.Credit),
+			line(t("学时", "Hours"), item.Hours),
+			line(t("院系", "Dept"), item.Department),
+			line(t("考核", "Exam"), item.Exam),
+			line(t("教师", "Teacher"), item.Teacher),
 		}
 		return components.Card{
 			Icon:     th.Glyphs.Icons.Courses,
-			Title:    "课程库详情",
+			Title:    t("课程库详情", "Catalog Details"),
 			Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.libItems)),
 			Body:     strings.Join(lines, "\n"),
 			Focused:  s.focus.Is(int(paneCourseDetail)),
@@ -461,8 +483,8 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.data.Courses) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Courses, Title: "课程详情",
-			Body:    th.SubtleStyle().Render("在左侧选择一门课程"),
+			Icon: th.Glyphs.Icons.Courses, Title: t("课程详情", "Course Details"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择一门课程", "Select a course on the left")),
 			Focused: s.focus.Is(int(paneCourseDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -472,17 +494,18 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 		return th.SubtleStyle().Render(components.PadRight(label, 6)) +
 			th.Body().Render(components.Truncate(value, maxInt(4, inner-7)))
 	}
+	notRec := t("未记录", "Not recorded")
 
 	lines := []string{
 		th.Heading().Render(components.Truncate(course.CourseName, inner)),
 		"",
-		line("课程号", orDefault(course.CourseID, "未记录")),
-		line("课序号", orDefault(course.CourseSeq, "未记录")),
-		line("教师", orDefault(course.Teacher, "未记录")),
-		line("学分", formatFloat(course.Credit)),
-		line("学时", formatFloat(course.Hours)),
+		line(t("课程号", "Code"), orDefault(course.CourseID, notRec)),
+		line(t("课序号", "Seq"), orDefault(course.CourseSeq, notRec)),
+		line(t("教师", "Teacher"), orDefault(course.Teacher, notRec)),
+		line(t("学分", "Credits"), formatFloat(course.Credit)),
+		line(t("学时", "Hours"), formatFloat(course.Hours)),
 	}
-	for _, part := range components.Wrap("考核方式："+orDefault(course.ExamWay, "教务未提供"), inner) {
+	for _, part := range components.Wrap(t("考核方式：", "Assessment: ")+orDefault(course.ExamWay, t("教务未提供", "Not provided")), inner) {
 		lines = append(lines, th.Body().Render(part))
 	}
 	for _, part := range components.Wrap(s.data.examBriefs[course.CourseID].Label(), inner) {
@@ -490,7 +513,7 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "课程详情",
+		Title:    t("课程详情", "Course Details"),
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.data.Courses)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneCourseDetail)),

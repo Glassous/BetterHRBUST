@@ -30,12 +30,16 @@ object WearSnapshotPublisher {
 
     fun publishAsync(context: Context, snapshot: WidgetSnapshot?, force: Boolean = false) {
         val appContext = context.applicationContext
-        val watchSnapshot = snapshot?.let { WatchSnapshotMapper.fromWidgetSnapshot(it) }
-            ?: WatchSnapshot(
-                schemaVersion = 1,
-                updatedAtEpochMs = System.currentTimeMillis(),
-                message = "打开手机应用登录并同步"
-            )
+        val resolvedLocale = com.glassous.betterhrbust.core.i18n.AppLocale.resolveCurrentLocale(appContext)
+        val english = resolvedLocale == com.glassous.betterhrbust.core.i18n.AppLocale.EN
+        val watchSnapshot = snapshot?.let {
+            WatchSnapshotMapper.fromWidgetSnapshot(it, locale = resolvedLocale)
+        } ?: WatchSnapshot(
+            schemaVersion = 1,
+            updatedAtEpochMs = System.currentTimeMillis(),
+            message = if (english) "Open the phone app to sign in and sync" else "打开手机应用登录并同步",
+            locale = resolvedLocale
+        )
         scope.launch {
             publish(appContext, watchSnapshot, force = force)
         }

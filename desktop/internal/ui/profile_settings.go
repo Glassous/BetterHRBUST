@@ -29,14 +29,14 @@ func buildProfileView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.ProfileScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-			md3e.TextWith(c, "学籍档案", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.profile.title"), md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			label := "显示完整信息"
+			label := s.T("desktop.profile.showFull")
 			if s.ProfileReveal {
-				label = "脱敏隐私信息"
+				label = s.T("desktop.profile.maskPrivate")
 			}
 			if md3e.Button(c.Key("profile-reveal-toggle"), label, md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
@@ -199,7 +199,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	cs := th.Colors
 
 	pageContainer(c, &s.SettingsScroll, func() {
-		md3e.TextWith(c, "设置", md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
+		md3e.TextWith(c, s.T("desktop.settings.title"), md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
 
 		// 保留原卡片和入口；展开内容区域双列，紧凑区域单列。
 		md3e.BentoGrid(c.Key("settings-start-grid"), func() {
@@ -214,21 +214,21 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 							IconColor:      cs.OnSecondaryContainer,
 						})
 						ui.Column(c).Gap(3).Children(func() {
-							md3e.TextWith(c, "功能导览", md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.settings.guideTitle"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 							})
-							md3e.BodyText(c, "分步了解顶栏同步、课表、成绩、考试、校园工具与 AI 助手", md3e.TextOptions{
+							md3e.BodyText(c, s.T("desktop.settings.guideDesc1"), md3e.TextOptions{
 								Role:  tokens.BodySmall,
 								Color: cs.OnSurfaceVariant,
 							})
-							md3e.BodyText(c, "可随时重看，选配功能不必全部开启", md3e.TextOptions{
+							md3e.BodyText(c, s.T("desktop.settings.guideDesc2"), md3e.TextOptions{
 								Role:  tokens.BodySmall,
 								Color: cs.OnSurfaceVariant,
 							})
 						})
 					})
-					if md3e.Button(c.Key("settings-guide"), "开始导览", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-guide"), s.T("desktop.settings.startGuide"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Explore.Draw,
@@ -251,29 +251,29 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						})
 						ui.Column(c).Gap(3).Children(func() {
 							ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-								md3e.TextWith(c, "AI 学业助手设置", md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.settings.aiTitle"), md3e.TextOptions{
 									Role:       tokens.TitleMedium,
 									Emphasized: true,
 								})
 								tone := theme.StatusWarning
-								text := "未就绪"
+								text := s.T("desktop.settings.aiNotReady")
 								if s.CanUseAI() {
-									tone, text = theme.StatusSuccess, "已就绪"
+									tone, text = theme.StatusSuccess, s.T("desktop.settings.aiReady")
 								}
 								theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
 							})
-							modelSummary := nonEmptyText(s.Settings.AIModel, "未指定模型")
-							md3e.BodyText(c, "OpenAI 兼容接口 · 当前模型："+modelSummary, md3e.TextOptions{
+							modelSummary := nonEmptyText(s.Settings.AIModel, s.T("desktop.settings.aiModelUnset"))
+							md3e.BodyText(c, s.T("desktop.settings.aiModelSummary", "model", modelSummary), md3e.TextOptions{
 								Role:  tokens.BodySmall,
 								Color: cs.OnSurfaceVariant,
 							})
-							md3e.BodyText(c, "接口地址、模型、密钥、连接测试与出网说明", md3e.TextOptions{
+							md3e.BodyText(c, s.T("desktop.settings.aiDesc"), md3e.TextOptions{
 								Role:  tokens.BodySmall,
 								Color: cs.OnSurfaceVariant,
 							})
 						})
 					})
-					if md3e.Button(c.Key("settings-open-ai-dialog"), "配置 AI 助手", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-open-ai-dialog"), s.T("desktop.settings.configAI"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Tune.Draw,
@@ -295,20 +295,20 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
-				md3e.TextWith(c, "外观与主题", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.settings.appearanceTitle"), md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
-					md3e.TextWith(c, "深浅外观模式", md3e.TextOptions{Role: tokens.BodyMedium})
+					md3e.TextWith(c, s.T("desktop.settings.themeMode"), md3e.TextOptions{Role: tokens.BodyMedium})
 					modeIdx := int(s.ThemeMode)
 					theme.GlassSegmentedTabs(c.Key("settings-theme-mode"), []md3e.TabItem{
-						{Key: "auto", Label: "跟随系统", Icon: symbols.Contrast.Draw},
-						{Key: "light", Label: "浅色", Icon: symbols.LightMode.Draw},
-						{Key: "dark", Label: "深色", Icon: symbols.DarkMode.Draw},
+						{Key: "auto", Label: s.T("desktop.settings.themeAuto"), Icon: symbols.Contrast.Draw},
+						{Key: "light", Label: s.T("desktop.settings.themeLight"), Icon: symbols.LightMode.Draw},
+						{Key: "dark", Label: s.T("desktop.settings.themeDark"), Icon: symbols.DarkMode.Draw},
 					}, md3e.PillTabsOptions{
 						Selected: &modeIdx,
-						Label:    "主题模式切换",
+						Label:    s.T("desktop.settings.themeMode"),
 						Changed: func(i int) {
 							s.SetThemeMode(app.ThemeMode(i))
 						},
@@ -334,9 +334,14 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						}
 					})
 				}
-				if md3e.Button(c.Key("settings-appearance"), "界面设置", md3e.ButtonOptions{Variant: md3e.ButtonTonal, LeadingIcon: symbols.Palette.Draw}).Clicked() {
-					s.Navigate("appearance")
-				}
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					settingsNavCardRow(c, cs, "settings-appearance", symbols.Palette.Draw, s.T("desktop.settings.interfaceSettings"), "", func() {
+						s.Navigate("appearance")
+					})
+					settingsNavCardRow(c, cs, "settings-language", symbols.Public.Draw, s.T("desktop.settings.language"), languageOptionLabel(s.Locale(), s.LanguagePreference()), func() {
+						s.Navigate("language")
+					})
+				})
 
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
@@ -344,7 +349,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 		// 2. 教务连接与共享目录
 		theme.TonalSurfaceCard(c.Key("settings-campus-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				md3e.TextWith(c, "教务系统连接与账号", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.settings.campusTitle"), md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 				})
@@ -360,10 +365,10 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					})
 				}
 				theme.TextInput(c, "settings-academic-base", &s.Settings.AcademicBaseURL, theme.TextInputOptions{
-					Label:          "教务在线地址",
+					Label:          s.T("desktop.settings.baseLabel"),
 					Placeholder:    campus.OfficialBaseURL,
 					LeadingIcon:    symbols.Lan.Draw,
-					SupportingText: "留空自动使用官方默认地址；校外访问推荐切换到「校外 aTrust」或填写反向代理地址",
+					SupportingText: s.T("desktop.settings.baseSupport"),
 					OnChanged: func(string) {
 						_ = s.SaveSettingsQuiet()
 					},
@@ -373,14 +378,14 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				})
 				ui.Row(c).Gap(8).Wrap().Children(func() {
 					if customActive {
-						if md3e.Button(c.Key("settings-base-apply"), "应用自定义地址", md3e.ButtonOptions{
+						if md3e.Button(c.Key("settings-base-apply"), s.T("desktop.settings.applyCustomBase"), md3e.ButtonOptions{
 							Variant: md3e.ButtonTonal,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
 							_ = s.SaveSettings()
 						}
 					}
-					if md3e.Button(c.Key("settings-base-reset"), "恢复官方默认", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-base-reset"), s.T("desktop.settings.resetBase"), md3e.ButtonOptions{
 						Variant: md3e.ButtonOutlined,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
@@ -393,7 +398,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						}
 					}
 					if s.Snapshot.LoggedIn() {
-						if md3e.Button(c.Key("settings-logout"), "退出当前教务登录", md3e.ButtonOptions{
+						if md3e.Button(c.Key("settings-logout"), s.T("desktop.settings.logout"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeXS,
 							LeadingIcon: symbols.PowerSettingsNew.Draw,
@@ -401,7 +406,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 							s.Logout()
 						}
 					} else {
-						if md3e.Button(c.Key("settings-goto-login"), "前往登录页", md3e.ButtonOptions{
+						if md3e.Button(c.Key("settings-goto-login"), s.T("desktop.settings.gotoLogin"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeXS,
 							LeadingIcon: symbols.VpnKey.Draw,
@@ -410,7 +415,7 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 						}
 					}
 				})
-				md3e.TextWith(c, fmt.Sprintf("共享数据目录（%s）：%s", s.DirSource, s.DataDir), md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.settings.dataDir", "source", string(s.DirSource), "dir", s.DataDir), md3e.TextOptions{
 					Role:  tokens.LabelSmall,
 					Color: cs.OnSurfaceVariant,
 				})

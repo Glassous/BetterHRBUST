@@ -1,14 +1,14 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    :title="isEditing ? '编辑实验 / 自定义课程' : '添加实验 / 自定义课程'"
+    :title="isEditing ? t('ttEditor.titleEdit') : t('ttEditor.titleAdd')"
     max-width="md"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <form :id="formId" class="space-y-4" novalidate @submit.prevent="onSubmit">
       <!-- 课程类型 -->
       <fieldset class="space-y-1.5">
-        <legend class="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">课程类型</legend>
+        <legend class="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttEditor.courseType') }}</legend>
         <div class="grid grid-cols-2 gap-2">
           <label
             v-for="item in CUSTOM_COURSE_CATEGORIES"
@@ -35,7 +35,7 @@
 
       <!-- 快捷填充本学期课程 / 未排课实验 -->
       <div v-if="!isEditing && quickCourseSuggestions.length > 0" class="space-y-1.5">
-        <div class="text-xs font-medium text-[var(--app-color-on-surface-muted)]">快捷填入本学期课程（可选）</div>
+        <div class="text-xs font-medium text-[var(--app-color-on-surface-muted)]">{{ t('ttEditor.quickFillLabel') }}</div>
         <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
           <button
             v-for="item in quickCourseSuggestions"
@@ -53,7 +53,7 @@
       <!-- 课程名称 -->
       <div class="space-y-1">
         <label :for="`${uid}-name`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-          {{ form.category === 'lab' ? '实验名称' : '课程名称' }}
+          {{ form.category === 'lab' ? t('ttEditor.labName') : t('courseSearch.colName') }}
           <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
         </label>
         <input
@@ -64,7 +64,7 @@
           name="courseName"
           required
           maxlength="60"
-          :placeholder="form.category === 'lab' ? '例如：大学物理实验（一）' : '例如：学科竞赛培训'"
+          :placeholder="form.category === 'lab' ? t('ttEditor.labNamePlaceholder') : t('ttEditor.courseNamePlaceholder')"
           :aria-invalid="errors.courseName ? 'true' : 'false'"
           :aria-describedby="errors.courseName ? `${uid}-name-err` : undefined"
           class="tt-form-input"
@@ -79,13 +79,13 @@
       <!-- 周次与星期 -->
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">所在教学周</label>
+          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttEditor.teachingWeek') }}</label>
           <select :id="`${uid}-week`" v-model.number="form.week" name="week" class="tt-form-input">
-            <option v-for="w in weekOptions" :key="w" :value="w">第 {{ w }} 周</option>
+            <option v-for="w in weekOptions" :key="w" :value="w">{{ formatWeek(w) }}</option>
           </select>
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">星期</label>
+          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('classroom.weekday') }}</label>
           <select :id="`${uid}-day`" v-model.number="form.day" name="day" class="tt-form-input">
             <option v-for="(label, idx) in TIMETABLE_DAY_NAMES" :key="label" :value="idx + 1">
               {{ label }}
@@ -96,12 +96,12 @@
 
       <!-- 上课时间方式：按节次 或 自定义几点到几点 -->
       <fieldset class="space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container)]/65 p-3.5 border border-[var(--app-color-outline-hairline)]">
-        <legend class="px-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">时间安排</legend>
+        <legend class="px-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttEditor.timeSchedule') }}</legend>
         <UiTabs
           v-model="form.timeMode"
           :items="[
-            { label: '选择第几节', value: 'slot' },
-            { label: '自定义几点到几点', value: 'custom' }
+            { label: t('ttEditor.modeSlot'), value: 'slot' },
+            { label: t('ttEditor.modeCustom'), value: 'custom' }
           ]"
           :check-icon="false"
           customClass="w-full"
@@ -111,7 +111,7 @@
         <div v-if="form.timeMode === 'slot'" class="space-y-2.5">
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
-              <label :for="`${uid}-slot-type`" class="block text-xs text-[var(--app-color-on-surface-muted)]">节次粒度</label>
+              <label :for="`${uid}-slot-type`" class="block text-xs text-[var(--app-color-on-surface-muted)]">{{ t('ttEditor.granularity') }}</label>
               <select
                 :id="`${uid}-slot-type`"
                 v-model="form.slotType"
@@ -119,13 +119,13 @@
                 class="tt-form-input"
                 @change="onSlotTypeChange"
               >
-                <option value="combine">按大节（1–6 大节）</option>
-                <option value="base">按小节（1–12 小节）</option>
+                <option value="combine">{{ t('ttEditor.byBlock') }}</option>
+                <option value="base">{{ t('ttEditor.byPeriod') }}</option>
               </select>
             </div>
             <div class="space-y-1">
               <label :for="`${uid}-slot-period`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
-                {{ form.slotType === 'combine' ? '第几大节' : '起始小节' }}
+                {{ form.slotType === 'combine' ? t('ttEditor.whichBlock') : t('ttEditor.startPeriod') }}
               </label>
               <select
                 :id="`${uid}-slot-period`"
@@ -134,19 +134,19 @@
                 class="tt-form-input"
               >
                 <option v-for="slot in slotPeriodOptions" :key="slot.period" :value="slot.period">
-                  {{ form.slotType === 'combine' ? `第 ${slot.period} 大节` : `第 ${slot.period} 节` }} ({{ slot.time }})
+                  {{ form.slotType === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) }} ({{ slot.time }})
                 </option>
               </select>
             </div>
           </div>
 
           <div v-if="form.slotType === 'base'" class="space-y-1">
-            <label :for="`${uid}-slot-span`" class="block text-xs text-[var(--app-color-on-surface-muted)]">连续小节数</label>
+            <label :for="`${uid}-slot-span`" class="block text-xs text-[var(--app-color-on-surface-muted)]">{{ t('ttEditor.consecutivePeriods') }}</label>
             <select :id="`${uid}-slot-span`" v-model.number="form.slotSpan" name="slotSpan" class="tt-form-input">
-              <option :value="1">1 小节（单节）</option>
-              <option :value="2">2 小节（连堂）</option>
-              <option :value="3">3 小节</option>
-              <option :value="4">4 小节</option>
+              <option :value="1">{{ t('ttEditor.span1') }}</option>
+              <option :value="2">{{ t('ttEditor.span2') }}</option>
+              <option :value="3">{{ t('ttEditor.span3') }}</option>
+              <option :value="4">{{ t('ttEditor.span4') }}</option>
             </select>
           </div>
         </div>
@@ -156,7 +156,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1">
               <label :for="`${uid}-start-time`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
-                开始时间 <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
+                {{ t('ttEditor.startTime') }} <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
               </label>
               <input
                 :id="`${uid}-start-time`"
@@ -174,7 +174,7 @@
             </div>
             <div class="space-y-1">
               <label :for="`${uid}-end-time`" class="block text-xs text-[var(--app-color-on-surface-muted)]">
-                结束时间 <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
+                {{ t('ttEditor.endTime') }} <span class="text-[var(--app-color-danger)]" aria-hidden="true">*</span>
               </label>
               <input
                 :id="`${uid}-end-time`"
@@ -204,7 +204,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
           <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-            {{ form.category === 'lab' ? '实验室 / 教室' : '上课地点' }}
+            {{ form.category === 'lab' ? t('ttEditor.labRoom') : t('ttEditor.classLocation') }}
           </label>
           <input
             :id="`${uid}-location`"
@@ -212,19 +212,19 @@
             type="text"
             name="location"
             maxlength="60"
-            placeholder="例如：西区实验楼 B304"
+            :placeholder="t('ttEditor.locationPlaceholder')"
             class="tt-form-input"
           />
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">指导教师</label>
+          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttEditor.instructor') }}</label>
           <input
             :id="`${uid}-teacher`"
             v-model="form.teacher"
             type="text"
             name="teacher"
             maxlength="40"
-            placeholder="选填"
+            :placeholder="t('ttEditor.optional')"
             class="tt-form-input"
           />
         </div>
@@ -232,14 +232,14 @@
 
       <!-- 备注 -->
       <div class="space-y-1">
-        <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">备注 / 分组批号</label>
+        <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttEditor.noteLabel') }}</label>
         <input
           :id="`${uid}-note`"
           v-model="form.note"
           type="text"
           name="note"
           maxlength="80"
-          placeholder="选填，如：第一组、需带实验报告"
+          :placeholder="t('ttEditor.notePlaceholder')"
           class="tt-form-input"
         />
       </div>
@@ -257,16 +257,16 @@
           <template #prefix>
             <Icon name="trash" customClass="w-3.5 h-3.5" />
           </template>
-          删除
+          {{ t('common.delete') }}
         </UiButton>
         <span v-else />
 
         <div class="flex items-center gap-2">
           <UiButton type="button" variant="outline" size="sm" @click="$emit('update:modelValue', false)">
-            取消
+            {{ t('common.cancel') }}
           </UiButton>
           <UiButton type="submit" :form="formId" variant="primary" size="sm">
-            {{ isEditing ? '保存修改' : '添加到课表' }}
+            {{ isEditing ? t('ttEditor.saveChanges') : t('timetable.toastCourseAdded') }}
           </UiButton>
         </div>
       </div>
@@ -287,6 +287,9 @@ import {
   normalizeCustomCourse,
   resolveCustomTimeAnchor
 } from '@/utils/timetableOverrides.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -356,10 +359,10 @@ const anchorPreviewText = computed(() => {
   const startMin = parseTimeToMinutes(form.startTime);
   const endMin = parseTimeToMinutes(form.endTime);
   if (startMin === null || endMin === null || endMin <= startMin) {
-    return '填写开始与结束时间后，将自动对齐到最相近的课表时段格';
+    return t('ttEditor.anchorEmptyHint');
   }
   const anchor = resolveCustomTimeAnchor(form.startTime, form.endTime);
-  return `将停靠在课表第 ${anchor.combineSection} 大节（第 ${anchor.baseSection} 小节）网格位，卡片展示精确时间 ${form.startTime} - ${form.endTime}`;
+  return t('ttEditor.anchorPreview', { block: anchor.combineSection, period: anchor.baseSection, start: form.startTime, end: form.endTime });
 });
 
 function defaultTimesForSlot(slotType, period) {
@@ -419,7 +422,7 @@ function applyQuickSuggestion(item) {
 
 function validateCourseName() {
   if (!form.courseName.trim()) {
-    errors.courseName = '请填写实验或课程名称';
+    errors.courseName = t('ttEditor.errCourseName');
     return false;
   }
   errors.courseName = '';
@@ -434,11 +437,11 @@ function validateCustomTime() {
   const startMin = parseTimeToMinutes(form.startTime);
   const endMin = parseTimeToMinutes(form.endTime);
   if (startMin === null || endMin === null) {
-    errors.customTime = '请完整填写开始和结束时间';
+    errors.customTime = t('ttEditor.errTimeRequired');
     return false;
   }
   if (endMin <= startMin) {
-    errors.customTime = '结束时间必须晚于开始时间';
+    errors.customTime = t('ttEditor.errTimeOrder');
     return false;
   }
   errors.customTime = '';

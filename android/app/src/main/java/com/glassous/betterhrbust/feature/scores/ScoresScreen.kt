@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
@@ -74,9 +77,18 @@ fun ScoresScreen(
         ?.failures?.get(AcademicSyncManager.Item.SCORES)
     val emptyReason = syncFailure?.reason ?: cacheError
     val refreshing = isRefreshing || isSyncing
+    val english = isEnglish()
+    fun localizedFilterLabel(value: String): String = when {
+        !english -> value
+        value == ScorePresentation.ALL -> "All"
+        value == "通过" -> "Passed"
+        value == "未通过" -> "Failed"
+        value == "待确定" -> "Pending"
+        else -> AppLocale.localizedCourseProperty(value, true)
+    }
     GuideHint(GuidePage.SCORES, when {
-        refreshing -> "正在同步教务数据…"
-        emptyReason.isNotBlank() -> "成绩读取失败，可重试。"
+        refreshing -> L("正在同步教务数据…", "Syncing academic data…")
+        emptyReason.isNotBlank() -> L("成绩读取失败，可重试。", "Failed to load grades. Pull to retry.")
         else -> null
     })
 
@@ -180,7 +192,7 @@ fun ScoresScreen(
         minMain = 500.dp,
         detail = { item, inPane ->
             DetailSurface(
-                inPane, "成绩详情", onDismiss = { selectedCourseKey = null },
+                inPane, L("成绩详情", "Grade Details"), onDismiss = { selectedCourseKey = null },
                 topInset = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 16.dp
             ) { _, top ->
                 ScoreDetailContent(
@@ -211,7 +223,7 @@ fun ScoresScreen(
                     )
                 ) {
                     if (!embedded) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("成绩单", emphasized = true) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle(L("成绩单", "Grades"), emphasized = true) }
                     }
                     item(key = "grade-forecast", span = { GridItemSpan(maxLineSpan) }) {
                         GradeForecastCard()
@@ -229,7 +241,7 @@ fun ScoresScreen(
                                 ),
                                 detail = emptyReason.takeIf { it.isNotBlank() },
                                 busy = refreshing || (scoreResult == null && emptyReason.isBlank() && !account.isNullOrBlank()),
-                                action = if (!account.isNullOrBlank() && !refreshing && emptyReason.isNotBlank()) "重试同步" else null,
+                                action = if (!account.isNullOrBlank() && !refreshing && emptyReason.isNotBlank()) L("重试同步", "Retry Sync") else null,
                                 onAction = { refreshAll() },
                                 modifier = Modifier.guideHighlight(GuidePage.SCORES)
                             )
@@ -237,8 +249,8 @@ fun ScoresScreen(
                     } else {
                         if (emptyReason.isNotBlank()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
-                                ScoreStateCard("显示本机成绩", emptyReason, refreshing,
-                                    if (refreshing) null else "重试同步", { refreshAll() })
+                                ScoreStateCard(L("显示本机成绩", "Showing cached grades"), emptyReason, refreshing,
+                                    if (refreshing) null else L("重试同步", "Retry Sync"), { refreshAll() })
                             }
                         }
 
@@ -259,11 +271,11 @@ fun ScoresScreen(
                                         OutlinedTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
-                                            placeholder = { Text("搜索课程") },
-                                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "搜索课程名或课号") },
+                                            placeholder = { Text(L("搜索课程", "Search courses")) },
+                                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = L("搜索课程名或课号", "Search course name or code")) },
                                             trailingIcon = {
                                                 if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) {
-                                                    Icon(Icons.Default.Close, contentDescription = "清除搜索")
+                                                    Icon(Icons.Default.Close, contentDescription = L("清除搜索", "Clear search"))
                                                 }
                                             },
                                             singleLine = true,
@@ -284,7 +296,7 @@ fun ScoresScreen(
                                         ) {
                                             Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(if (activeFilters.isEmpty()) "筛选" else "筛选 (${activeFilters.size})")
+                                            Text(if (activeFilters.isEmpty()) L("筛选", "Filter") else L("筛选 (${activeFilters.size})", "Filter (${activeFilters.size})"))
                                         }
                                     }
                                     if (maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f) {
@@ -306,13 +318,14 @@ fun ScoresScreen(
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         activeFilters.forEach { filter ->
                                             FilterChip(selected = true, onClick = { showFilterSheet = true },
-                                                label = { Text(filter) }, shape = AppShapes.Pill)
+                                                label = { Text(localizedFilterLabel(filter)) }, shape = AppShapes.Pill)
                                         }
-                                        AssistChip(onClick = { clearFilters() }, label = { Text("清除") }, shape = AppShapes.Pill)
+                                        AssistChip(onClick = { clearFilters() }, label = { Text(L("清除", "Clear")) }, shape = AppShapes.Pill)
                                     }
                                 }
                                 Text(
-                                    if (hasFilters) "找到 ${filteredScores.size} 门课程" else "${scoreItems.size} 门课程",
+                                    if (hasFilters) L("找到 ${filteredScores.size} 门课程", "${filteredScores.size} courses found")
+                                    else L("${scoreItems.size} 门课程", "${scoreItems.size} courses"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -323,7 +336,7 @@ fun ScoresScreen(
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 ScoreStateCard(
                                     title = ScorePresentation.emptyTitle(true, true, false, false, filtered = true),
-                                    detail = null, busy = false, action = "清除筛选",
+                                    detail = null, busy = false, action = L("清除筛选", "Clear Filters"),
                                     onAction = { clearFilters() }
                                 )
                             }
@@ -364,21 +377,21 @@ fun ScoresScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "筛选成绩",
+                        text = L("筛选成绩", "Filter Grades"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                     TextButton(
                         onClick = { clearFilters() }
                     ) {
-                        Text("全部重置")
+                        Text(L("全部重置", "Reset All"))
                     }
                 }
 
                 if (semesterOptions.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "学期",
+                            text = L("学期", "Semester"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -389,7 +402,7 @@ fun ScoresScreen(
                             FilterChip(
                                 selected = selectedSemester == "全部",
                                 onClick = { selectedSemester = "全部" },
-                                label = { Text("全部学期") },
+                                label = { Text(L("全部学期", "All Semesters")) },
                                 shape = AppShapes.Pill
                             )
                             semesterOptions.forEach { label ->
@@ -406,28 +419,28 @@ fun ScoresScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "课程性质",
+                        text = L("课程性质", "Course Type"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ScorePresentation.propertyOptions.forEach { value ->
                             FilterChip(selected = selectedProperty == value,
-                                onClick = { selectedProperty = value }, label = { Text(value) }, shape = AppShapes.Pill)
+                                onClick = { selectedProperty = value }, label = { Text(localizedFilterLabel(value)) }, shape = AppShapes.Pill)
                         }
                     }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "通过状态",
+                        text = L("通过状态", "Status"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ScorePresentation.passOptions.forEach { value ->
                             FilterChip(selected = selectedPassStatus == value,
-                                onClick = { selectedPassStatus = value }, label = { Text(value) }, shape = AppShapes.Pill)
+                                onClick = { selectedPassStatus = value }, label = { Text(localizedFilterLabel(value)) }, shape = AppShapes.Pill)
                         }
                     }
                 }
@@ -437,7 +450,7 @@ fun ScoresScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = AppShapes.Pill
                 ) {
-                    Text("完成（${filteredScores.size} 门）")
+                    Text(L("完成（${filteredScores.size} 门）", "Done (${filteredScores.size})"))
                 }
             }
         }
@@ -472,9 +485,11 @@ private fun ScoreDetailContent(
         }
 
         DetailSection(visible = contentVisible, index = 1) {
+            val english = isEnglish()
+            val scoreLabel = L("总评分数", "Final Grade")
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val metrics = listOf("总评分数" to ScorePresentation.displayScore(item),
-                    "学分" to ScorePresentation.credit(item.credit), "学时" to item.hours.toString())
+                val metrics = listOf(scoreLabel to AppLocale.localizedScoreText(ScorePresentation.displayScore(item), english),
+                    L("学分", "Credits") to ScorePresentation.credit(item.credit), L("学时", "Hours") to item.hours.toString())
                 val scale = LocalDensity.current.fontScale
                 val columns = if (maxWidth >= 300.dp && scale < 1.3f) 3 else
                     if (maxWidth >= 200.dp && scale < 1.5f) 2 else 1
@@ -482,7 +497,7 @@ private fun ScoreDetailContent(
                     metrics.chunked(columns).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { (label, value) ->
-                                ScoreMetricTile(label,value,Modifier.weight(1f), highlighted = label == "总评分数")
+                                ScoreMetricTile(label,value,Modifier.weight(1f), highlighted = label == scoreLabel)
                             }
                             repeat(columns-row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -492,25 +507,26 @@ private fun ScoreDetailContent(
         }
 
         val sheetMetrics = LocalFloatingSheetMetrics.current
+        val englishDetail = isEnglish()
         DetailSection(visible = contentVisible, index = 2) {
             DetailGroup(
-                title = "修读信息",
+                title = L("修读信息", "Course Info"),
                 shape = if (inSheet) {
                     sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Middle, insetPadding = 20.dp)
                 } else {
                     AppShapes.Card
                 }
             ) {
-                ScoreDetailRow("修读学年学期", "${item.year} 学年 第 ${item.term} 学期")
-                ScoreDetailRow("选课属性", item.property)
-                ScoreDetailRow("所属课组", item.courseGroup.ifEmpty { "无" })
-                ScoreDetailRow("考试性质", item.examType)
+                ScoreDetailRow(L("修读学年学期", "Semester"), L("${item.year} 学年 第 ${item.term} 学期", "${item.year} Term ${item.term}"))
+                ScoreDetailRow(L("选课属性", "Course Type"), AppLocale.localizedCourseProperty(item.property, englishDetail))
+                ScoreDetailRow(L("所属课组", "Course Group"), item.courseGroup.ifEmpty { L("无", "None") })
+                ScoreDetailRow(L("考试性质", "Exam Type"), item.examType)
             }
         }
 
         DetailSection(visible = contentVisible, index = 3) {
             DetailGroup(
-                title = "成绩信息",
+                title = L("成绩信息", "Grade Info"),
                 shape = if (inSheet) {
                     sheetMetrics.concentricCardShape(FloatingSheetSectionPosition.Bottom, insetPadding = 20.dp)
                 } else {
@@ -518,12 +534,12 @@ private fun ScoreDetailContent(
                 }
             ) {
                 ScoreDetailRow(
-                    label = "及格状态",
+                    label = L("及格状态", "Result"),
                     value = ScorePresentation.detailStatus(item),
                     valueColor = if (ScorePresentation.phase(item) == ScorePhase.FAILED)
                         MaterialTheme.colorScheme.error else Color.Unspecified
                 )
-                ScoreDetailRow("备注", item.remark.ifEmpty { "无" })
+                ScoreDetailRow(L("备注", "Note"), item.remark.ifEmpty { L("无", "None") })
             }
         }
     }

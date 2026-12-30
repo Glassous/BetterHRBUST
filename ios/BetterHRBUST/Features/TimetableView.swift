@@ -90,7 +90,7 @@ struct TimetableView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(app.timetableViewMode == .lesson ? "课表" : "第 \(app.selectedWeek) 周")
+        .navigationTitle(app.timetableViewMode == .lesson ? L10n.t("课表", "Schedule") : L10n.weekLabel(app.selectedWeek))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -98,7 +98,7 @@ struct TimetableView: View {
                     showWeekPicker = true
                 } label: {
                     HStack(spacing: 4) {
-                        Text("第 \(app.selectedWeek) 周")
+                        Text(L10n.weekLabel(app.selectedWeek))
                             .font(.headline)
                             .foregroundStyle(.primary)
                         Image(systemName: "chevron.down")
@@ -113,7 +113,7 @@ struct TimetableView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !atNow {
-                    Button(app.timetableViewMode == .day ? "今天" : "本周") {
+                    Button(app.timetableViewMode == .day ? L10n.t("今天", "Today") : L10n.t("本周", "This Week")) {
                         app.selectedWeek = app.currentWeek
                         app.selectedDay = TimetableLogic.todayDayOfWeek()
                     }
@@ -124,7 +124,7 @@ struct TimetableView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("添加实验或自定义课程")
+                .accessibilityLabel(L10n.t("添加实验或自定义课程", "Add Lab or Custom Class"))
 
                 Button {
                     optionsScope = app.timetableEditingScope
@@ -133,7 +133,7 @@ struct TimetableView: View {
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
-                .accessibilityLabel("课表显示与工具")
+                .accessibilityLabel(L10n.t("课表显示与工具", "Schedule Options"))
             }
         }
         .refreshable {
@@ -188,11 +188,11 @@ struct TimetableView: View {
                             rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
                         }
                     )
-                    .navigationTitle("课程详情")
+                    .navigationTitle(L10n.t("课程详情", "Course Details"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("关闭") { selectedCell = nil }
+                            Button(L10n.t("关闭", "Close")) { selectedCell = nil }
                         }
                     }
                 }
@@ -254,7 +254,7 @@ struct TimetableView: View {
                     .foregroundStyle(app.selectedWeek == app.currentWeek ? AppTheme.brand : .secondary)
                     .lineLimit(1)
                 Spacer()
-                Picker("视图", selection: $app.timetableViewMode) {
+                Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
                     ForEach(TimetableViewMode.allCases) { mode in
                         Text(mode.label).tag(mode)
                     }
@@ -280,12 +280,12 @@ struct TimetableView: View {
             let date = TimetableLogic.dateFor(week: app.selectedWeek, day: app.selectedDay, currentWeek: app.currentWeek)
             let isToday = app.selectedWeek == app.currentWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
             let count = weekCells.filter { $0.day == app.selectedDay && !$0.isMovedOut && !$0.isCancelled }.count
-            return "\(TimetableLogic.monthDayText(date)) · \(isToday ? "今天" : TimetableLogic.dayNames[app.selectedDay - 1]) · \(count > 0 ? "\(count) 节课" : "无课")"
+            return "\(L10n.shortDate(date)) · \(isToday ? L10n.t("今天", "Today") : L10n.weekdayShort(app.selectedDay)) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("无课", "Free"))"
         } else {
             let month = TimetableLogic.monthTitle(week: app.selectedWeek, currentWeek: app.currentWeek)
-            let weekTag = app.selectedWeek == app.currentWeek ? "本周" : "非本周"
+            let weekTag = app.selectedWeek == app.currentWeek ? L10n.t("本周", "Current") : L10n.t("非本周", "Other Week")
             let count = weekCells.filter { !$0.isMovedOut && !$0.isCancelled }.count
-            return "\(month) · \(weekTag) · \(count > 0 ? "\(count) 节课" : "本周无课")"
+            return "\(month) · \(weekTag) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("本周无课", "No Classes"))"
         }
     }
 
@@ -293,15 +293,15 @@ struct TimetableView: View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.left.arrow.right")
                 .foregroundStyle(AppTheme.amber)
-            Text(pendingMove == nil ? "第 \(app.selectedWeek) 周调课：轻点选课" : "已选「\(pendingMove?.courseName ?? "")」，轻点目标格")
+            Text(pendingMove == nil ? (L10n.isEnglish ? "Week \(app.selectedWeek) Move: tap a class" : "第 \(app.selectedWeek) 周调课：轻点选课") : (L10n.isEnglish ? "Selected \"\(pendingMove?.courseName ?? "")\" — tap destination" : "已选「\(pendingMove?.courseName ?? "")」，轻点目标格"))
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
             Spacer()
             if pendingMove != nil {
-                Button("重选") { pendingMove = nil }
+                Button(L10n.t("重选", "Reselect")) { pendingMove = nil }
                     .font(.caption.weight(.semibold))
             }
-            Button("退出") {
+            Button(L10n.t("退出", "Exit")) {
                 pendingMove = nil
                 app.rescheduleMode = false
             }
@@ -350,7 +350,7 @@ struct TimetableView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if app.timetable.cells.isEmpty && app.overrides.customCourses.isEmpty {
-                        ContentUnavailableView("暂无课表数据", systemImage: "calendar", description: Text("下拉刷新同步教务课表，或点击右上角 + 添加课程"))
+                        ContentUnavailableView(L10n.t("暂无课表数据", "No Schedule Data"), systemImage: "calendar", description: Text(L10n.t("下拉刷新同步教务课表，或点击右上角 + 添加课程", "Pull to refresh or tap + to add a custom class")))
                             .padding(.top, 60)
                     } else {
                         Group {
@@ -495,7 +495,7 @@ struct TimetableView: View {
 
             if matches.isEmpty {
                 if app.rescheduleMode && pendingMove != nil {
-                    Text("调至")
+                    Text(L10n.t("调至", "Move"))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(AppTheme.brand)
                 }
@@ -535,7 +535,7 @@ struct TimetableView: View {
         return Group {
             if cell.isMovedOut {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("已调出")
+                    Text(L10n.t("已调出", "Moved"))
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(cell.courseName)
@@ -572,7 +572,7 @@ struct TimetableView: View {
                         .minimumScaleFactor(0.86)
                     if !compact {
                         Spacer(minLength: 1)
-                        Text(cell.location.ifEmpty("待定"))
+                        Text(cell.location.ifEmpty(L10n.t("待定", "TBD")))
                             .font(.system(size: showTeacher ? 10.5 : 9.5, weight: .medium))
                             .opacity(0.94)
                             .lineLimit(2)
@@ -619,24 +619,24 @@ struct TimetableView: View {
             Button {
                 selectedCell = cell
             } label: {
-                Label("查看详情", systemImage: "info.circle")
+                Label(L10n.t("查看详情", "Details"), systemImage: "info.circle")
             }
             if !cell.isExam && !cell.isMovedOut && !cell.isCustomCourse && !cell.isCancelled {
                 Button {
                     rescheduleRequest = RescheduleRequest(cell: cell, expectedScope: app.timetableEditingScope)
                 } label: {
-                    Label("临时调课", systemImage: "arrow.left.arrow.right")
+                    Label(L10n.t("临时调课", "Reschedule"), systemImage: "arrow.left.arrow.right")
                 }
             }
         }
     }
 
     private func cellBadge(_ cell: TimetableCell, isWeekActive: Bool) -> String? {
-        if cell.isCancelled { return "停课" }
-        if cell.isExam { return "考试" }
-        if cell.isCustomCourse { return cell.customCategory == "lab" ? "实验" : "自定" }
-        if cell.isRescheduled { return "调课" }
-        if !isWeekActive { return "非本周" }
+        if cell.isCancelled { return L10n.t("停课", "Off") }
+        if cell.isExam { return L10n.t("考试", "Exam") }
+        if cell.isCustomCourse { return cell.customCategory == "lab" ? L10n.t("实验", "Lab") : L10n.t("自定", "Custom") }
+        if cell.isRescheduled { return L10n.t("调课", "Moved") }
+        if !isWeekActive { return L10n.t("非本周", "Other") }
         return nil
     }
 
@@ -726,13 +726,13 @@ struct TimetableView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text("\(TimetableLogic.monthDayText(date)) · \(TimetableLogic.dayNames[app.selectedDay - 1])")
+                            Text("\(L10n.shortDate(date)) · \(L10n.weekdayShort(app.selectedDay))")
                                 .font(.headline)
                             if isToday {
-                                StatusPill(text: "今天", color: AppTheme.brand)
+                                StatusPill(text: L10n.t("今天", "Today"), color: AppTheme.brand)
                             }
                         }
-                        Text(activeCount == 0 ? "全天空闲，适合自习或休息" : "共 \(activeCount) 节课程 · 约 \(activeCount * 2) 学时")
+                        Text(activeCount == 0 ? L10n.t("全天空闲，适合自习或休息", "No classes today — free for study or rest") : (L10n.isEnglish ? "\(activeCount) classes · ~\(activeCount * 2) hrs" : "共 \(activeCount) 节课程 · 约 \(activeCount * 2) 学时"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -742,7 +742,7 @@ struct TimetableView: View {
                         let freeSlot = (1...6).first { !used.contains($0) } ?? 1
                         openAddSheet(day: app.selectedDay, section: freeSlot)
                     } label: {
-                        Label("添加", systemImage: "plus")
+                        Label(L10n.t("添加", "Add"), systemImage: "plus")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -752,13 +752,13 @@ struct TimetableView: View {
                     GlassCard(padding: 24) {
                         VStack(spacing: 10) {
                             IconTile(systemImage: "calendar.badge.checkmark", tint: AppTheme.emerald, size: 48)
-                            Text(isToday ? "今天没有安排课程" : "这一天没有安排课程")
+                            Text(isToday ? L10n.t("今天没有安排课程", "No Classes Today") : L10n.t("这一天没有安排课程", "No Classes on This Day"))
                                 .font(.headline)
-                            Text("好好休息、去自习，或手动补充实验课与个人日程")
+                            Text(L10n.t("好好休息、去自习，或手动补充实验课与个人日程", "Rest, study, or add a lab or personal event."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("添加实验 / 个人日程") {
+                            Button(L10n.t("添加实验 / 个人日程", "Add Lab / Event")) {
                                 openAddSheet(day: app.selectedDay, section: 1)
                             }
                             .buttonStyle(.borderedProminent)
@@ -806,9 +806,9 @@ struct TimetableView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     GlassCard(padding: 18) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("当日安排概览", systemImage: "sparkles")
+                            Label(L10n.t("当日安排概览", "Daily Summary"), systemImage: "sparkles")
                                 .font(.headline)
-                            Text(activeCount == 0 ? "当日没有排课，点击任意课程卡片可在此查看详情与调课操作。" : "轻点左侧课程查看时间、教室与快捷调课选项。")
+                            Text(activeCount == 0 ? L10n.t("当日没有排课，点击任意课程卡片可在此查看详情与调课操作。", "No classes scheduled. Tap any class card to inspect details or reschedule.") : L10n.t("轻点左侧课程查看时间、教室与快捷调课选项。", "Select a class on the left for time, room, and rescheduling options."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -836,7 +836,7 @@ struct TimetableView: View {
                 Text(range.end)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
-                Text("第\(cell.sectionIndex)大节")
+                Text(L10n.blockLabel(cell.sectionIndex))
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }
@@ -868,22 +868,22 @@ struct TimetableView: View {
                                 .foregroundStyle(cell.isMovedOut ? .secondary : .primary)
                             Spacer()
                             if cell.isMovedOut {
-                                StatusPill(text: "已调出", color: .secondary)
+                                StatusPill(text: L10n.t("已调出", "Moved"), color: .secondary)
                             } else if cell.isCancelled {
-                                StatusPill(text: "已停课", color: .red)
+                                StatusPill(text: L10n.t("已停课", "Cancelled"), color: .red)
                             } else if status.isOngoing {
-                                StatusPill(text: "上课中", color: AppTheme.brand)
+                                StatusPill(text: L10n.t("上课中", "Ongoing"), color: AppTheme.brand)
                             } else if let badge = cellBadge(cell, isWeekActive: true) {
                                 StatusPill(text: badge, color: color)
                             }
                         }
                         if cell.isMovedOut && !cell.movedToLabel.isEmpty {
-                            Text("已调出至 \(cell.movedToLabel)")
+                            Text(L10n.isEnglish ? "Moved to \(cell.movedToLabel)" : "已调出至 \(cell.movedToLabel)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
                             HStack(spacing: 12) {
-                                Label(cell.location.ifEmpty("地点待定"), systemImage: "mappin.and.ellipse")
+                                Label(cell.location.ifEmpty(L10n.t("地点待定", "Room TBD")), systemImage: "mappin.and.ellipse")
                                 if !cell.teacher.isEmpty {
                                     Label(cell.teacher, systemImage: "person")
                                 }
@@ -916,7 +916,7 @@ struct TimetableView: View {
             let useSplit = (isRegularWidth && geo.size.width >= 740) || reserved.hasActiveDivision
 
             VStack(spacing: 8) {
-                Picker("视图", selection: $app.timetableViewMode) {
+                Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
                     ForEach(TimetableViewMode.allCases) { mode in
                         Text(mode.label).tag(mode)
                     }
@@ -927,7 +927,7 @@ struct TimetableView: View {
                 .padding(.top, 8)
 
                 if cells.isEmpty {
-                    ContentUnavailableView("本周暂无课程", systemImage: "sparkles", description: Text("好好休息，或切换其他教学周查看"))
+                    ContentUnavailableView(L10n.t("本周暂无课程", "No Classes This Week"), systemImage: "sparkles", description: Text(L10n.t("好好休息，或切换其他教学周查看", "Take a break or switch to another teaching week")))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if useSplit {
                     AdaptiveSplitArrangement(
@@ -974,10 +974,10 @@ struct TimetableView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("本周课程队列")
+                    Text(L10n.t("本周课程队列", "This Week's Classes"))
                         .font(.headline)
                     Spacer()
-                    StatusPill(text: "\(cells.count) 节", color: AppTheme.brand)
+                    StatusPill(text: L10n.isEnglish ? "\(cells.count)" : "\(cells.count) 节", color: AppTheme.brand)
                 }
                 .padding(.horizontal, 4)
 
@@ -999,7 +999,7 @@ struct TimetableView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text("\(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) · \(range.start)-\(range.end) · \(cell.location.ifEmpty("待定"))")
+                                Text("\(L10n.weekdayShort(cell.day)) · \(range.start)–\(range.end) · \(cell.location.ifEmpty(L10n.t("待定", "TBD")))")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -1030,11 +1030,11 @@ struct TimetableView: View {
         let date = TimetableLogic.dateFor(week: app.selectedWeek, day: cell.day, currentWeek: app.currentWeek)
         let color = AppTheme.courseColor(cell.courseName)
         let statusText: String = {
-            if cell.isCancelled { return "已停课" }
-            if status.isOngoing { return cell.isExam ? "考试进行中" : "正在上课" }
-            if !status.isFinished && isNext { return cell.isExam ? "下场考试" : "下节课" }
-            if !status.isFinished { return cell.isExam ? "后续考试" : "后续课程" }
-            return cell.isExam ? "考试已结束" : "已结束"
+            if cell.isCancelled { return L10n.t("已停课", "Cancelled") }
+            if status.isOngoing { return cell.isExam ? L10n.t("考试进行中", "Exam Ongoing") : L10n.t("正在上课", "In Class") }
+            if !status.isFinished && isNext { return cell.isExam ? L10n.t("下场考试", "Next Exam") : L10n.t("下节课", "Next Class") }
+            if !status.isFinished { return cell.isExam ? L10n.t("后续考试", "Later Exam") : L10n.t("后续课程", "Later Class") }
+            return cell.isExam ? L10n.t("考试已结束", "Exam Done") : L10n.t("已结束", "Done")
         }()
         let titleSize: CGFloat = {
             let len = cell.courseName.count
@@ -1044,7 +1044,7 @@ struct TimetableView: View {
             if len <= 22 { return 28 }
             return 24
         }()
-        let scheduleHeader = "第 \(app.selectedWeek) 周 · \(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) · \(TimetableLogic.monthDayText(date))"
+        let scheduleHeader = "\(L10n.weekLabel(app.selectedWeek)) · \(L10n.weekdayShort(cell.day)) · \(L10n.shortDate(date))"
 
         return Button {
             selectedCell = cell
@@ -1098,7 +1098,7 @@ struct TimetableView: View {
                             .font(.system(size: 32, weight: .black, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
-                        Text(cell.isExam ? cell.examProperty.ifEmpty("考试安排") : (cell.customTimeText.isEmpty ? "第 \(cell.sectionIndex) 大节" : cell.sectionLabel.ifEmpty("自定义时段")))
+                        Text(cell.isExam ? cell.examProperty.ifEmpty(L10n.t("考试安排", "Exam")) : (cell.customTimeText.isEmpty ? L10n.blockLabel(cell.sectionIndex) : cell.sectionLabel.ifEmpty(L10n.t("自定义时段", "Custom Time"))))
                             .font(.headline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
@@ -1108,7 +1108,7 @@ struct TimetableView: View {
                             Image(systemName: "mappin.and.ellipse")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(color)
-                            Text(cell.location.ifEmpty(cell.isExam ? "考场待定" : "地点待定"))
+                            Text(cell.location.ifEmpty(cell.isExam ? L10n.t("考场待定", "Room TBD") : L10n.t("地点待定", "Room TBD")))
                                 .font(.title3.bold())
                                 .foregroundStyle(.primary)
                                 .lineLimit(2)
@@ -1135,7 +1135,7 @@ struct TimetableView: View {
                                 lessonMetaChip(icon: "calendar", text: cell.weeks)
                             }
                             if let credit = cell.credit, !cell.isCustomCourse {
-                                lessonMetaChip(icon: "graduationcap", text: "\(formatCleanNumber(credit)) 学分")
+                                lessonMetaChip(icon: "graduationcap", text: L10n.creditsLabel(credit))
                             }
                             if !cell.hoursType.isEmpty {
                                 lessonMetaChip(icon: "tag", text: cell.hoursType)
@@ -1144,12 +1144,12 @@ struct TimetableView: View {
                     }
 
                     if cell.isRescheduled && !cell.originSummary.isEmpty {
-                        Label("原排课：\(cell.originSummary)", systemImage: "arrow.left.arrow.right")
+                        Label(L10n.isEnglish ? "Original: \(cell.originSummary)" : "原排课：\(cell.originSummary)", systemImage: "arrow.left.arrow.right")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
                     if !cell.note.isEmpty {
-                        Label("备注：\(cell.note)", systemImage: "note.text")
+                        Label(L10n.isEnglish ? "Note: \(cell.note)" : "备注：\(cell.note)", systemImage: "note.text")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
@@ -1205,9 +1205,9 @@ struct TimetableView: View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("未排课课程").font(.headline)
+                    Text(L10n.t("未排课课程", "Unscheduled Courses")).font(.headline)
                     Spacer()
-                    StatusPill(text: "\(app.timetable.unarranged.count) 门", color: .orange)
+                    StatusPill(text: L10n.isEnglish ? "\(app.timetable.unarranged.count)" : "\(app.timetable.unarranged.count) 门", color: .orange)
                 }
                 ForEach(app.timetable.unarranged) { item in
                     HStack(spacing: 10) {
@@ -1227,7 +1227,7 @@ struct TimetableView: View {
                         }
                         .buttonStyle(.plain)
 
-                        Button("排入课表") {
+                        Button(L10n.t("排入课表", "Schedule")) {
                             openAddSheet(day: app.selectedDay, section: 1, name: item.courseName, teacher: item.teacher)
                         }
                         .buttonStyle(.bordered)
@@ -1244,7 +1244,7 @@ struct TimetableView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("共 \(app.semesterTotalWeeks) 教学周 · 当前第 \(app.currentWeek) 周")
+                    Text(L10n.isEnglish ? "\(app.semesterTotalWeeks) teaching weeks · Currently Week \(app.currentWeek)" : "共 \(app.semesterTotalWeeks) 教学周 · 当前第 \(app.currentWeek) 周")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isRegularWidth ? 7 : 5), spacing: 10) {
@@ -1257,7 +1257,7 @@ struct TimetableView: View {
                             } label: {
                                 VStack(spacing: 2) {
                                     Text("\(week)").font(.headline)
-                                    Text(current ? "本周" : "周").font(.caption2)
+                                    Text(current ? L10n.t("本周", "Now") : L10n.t("周", "Wk")).font(.caption2)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
@@ -1274,19 +1274,19 @@ struct TimetableView: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("选择教学周")
+            .navigationTitle(L10n.t("选择教学周", "Select Teaching Week"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if app.selectedWeek != app.currentWeek {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("回到本周") {
+                        Button(L10n.t("回到本周", "This Week")) {
                             app.selectedWeek = app.currentWeek
                             showWeekPicker = false
                         }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { showWeekPicker = false }
+                    Button(L10n.t("关闭", "Close")) { showWeekPicker = false }
                 }
             }
         }
@@ -1297,40 +1297,40 @@ struct TimetableView: View {
     private var optionsSheet: some View {
         NavigationStack {
             Form {
-                Section("显示偏好") {
-                    Picker("节次粒度", selection: $app.sectionMode) {
+                Section(L10n.t("显示偏好", "Display")) {
+                    Picker(L10n.t("节次粒度", "Granularity"), selection: $app.sectionMode) {
                         ForEach(SectionMode.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Toggle("智能隐藏无课周末", isOn: $app.hideWeekend)
-                    Toggle("仅看本周课程", isOn: $app.onlyThisWeek)
+                    Toggle(L10n.t("智能隐藏无课周末", "Hide Empty Weekends"), isOn: $app.hideWeekend)
+                    Toggle(L10n.t("仅看本周课程", "This Week Only"), isOn: $app.onlyThisWeek)
                 }
 
-                Section("快捷工具") {
+                Section(L10n.t("快捷工具", "Tools")) {
                     Button {
                         showOptions = false
                         app.requestAIAssistant()
                     } label: {
-                        Label("打开 AI 教务助手", systemImage: "sparkles")
+                        Label(L10n.t("打开 AI 教务助手", "Open AI Assistant"), systemImage: "sparkles")
                     }
                     Button {
                         pendingMove = nil
                         app.rescheduleMode.toggle()
                         showOptions = false
                     } label: {
-                        Label(app.rescheduleMode ? "退出调课模式" : "进入调课模式", systemImage: "arrow.left.arrow.right")
+                        Label(app.rescheduleMode ? L10n.t("退出调课模式", "Exit Move Mode") : L10n.t("进入调课模式", "Move Mode"), systemImage: "arrow.left.arrow.right")
                     }
                     Button {
                         showOptions = false
                         openAddSheet(day: app.selectedDay, section: 1)
                     } label: {
-                        Label("添加实验 / 自定义课程", systemImage: "plus.circle")
+                        Label(L10n.t("添加实验 / 自定义课程", "Add Lab / Custom Class"), systemImage: "plus.circle")
                     }
                 }
 
                 if optionsScope == nil || optionsScope != app.timetableEditingScope {
                     Section {
-                        Label("同步当前学期后即可修改课程", systemImage: "arrow.clockwise")
+                        Label(L10n.t("同步当前学期后即可修改课程", "Sync this term to edit classes"), systemImage: "arrow.clockwise")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -1347,31 +1347,31 @@ struct TimetableView: View {
                                 Text("\(item.kind.title) · \(item.detail)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Button("恢复至本学期") { legacyToRestore = item }
+                                Button(L10n.t("恢复至本学期", "Restore to Term")) { legacyToRestore = item }
                                     .buttonStyle(.borderless)
                                     .disabled(optionsScope == nil || optionsScope != app.timetableEditingScope)
                             }
                             .padding(.vertical, 3)
                         }
                     } header: {
-                        Text("旧版本的本地课程")
+                        Text(L10n.t("旧版本的本地课程", "Legacy Local Classes"))
                     } footer: {
-                        Text("旧版本没有记录学期。请核对每项安排，再选择是否恢复至当前学期。")
+                        Text(L10n.t("旧版本没有记录学期。请核对每项安排，再选择是否恢复至当前学期。", "Older versions did not record term metadata. Review each item before restoring."))
                     }
                 }
 
                 if !app.overrides.cancelledCourses.isEmpty {
-                    Section("已停课课程（\(app.overrides.cancelledCourses.count) 项）") {
+                    Section(L10n.isEnglish ? "Cancelled Classes (\(app.overrides.cancelledCourses.count))" : "已停课课程（\(app.overrides.cancelledCourses.count) 项）") {
                         ForEach(app.overrides.cancelledCourses) { item in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.courseName)
-                                    Text("第 \(item.week) 周")
+                                    Text(L10n.weekLabel(item.week))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Button("恢复") {
+                                Button(L10n.t("恢复", "Restore")) {
                                     if !app.updateTimetableOverrides(expected: optionsScope, { $0.cancelledCourses.removeAll { $0.id == item.id } }) {
                                         restoreError = app.lastError
                                     }
@@ -1382,23 +1382,23 @@ struct TimetableView: View {
                     }
                 }
             }
-            .navigationTitle("课表显示与工具")
+            .navigationTitle(L10n.t("课表显示与工具", "Schedule Options"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("恢复至当前学期？", isPresented: Binding(
+            .confirmationDialog(L10n.t("恢复至当前学期？", "Restore to Current Term?"), isPresented: Binding(
                 get: { legacyToRestore != nil },
                 set: { if !$0 { legacyToRestore = nil } }
             ), titleVisibility: .visible, presenting: legacyToRestore) { item in
-                Button("恢复该记录") {
+                Button(L10n.t("恢复该记录", "Restore Item")) {
                     if !app.restoreLegacyTimetableItem(item, expected: optionsScope) { restoreError = app.lastError }
                     legacyToRestore = nil
                 }
-                Button("取消", role: .cancel) { legacyToRestore = nil }
+                Button(L10n.t("取消", "Cancel"), role: .cancel) { legacyToRestore = nil }
             } message: { item in
                 Text("\(item.name) · \(item.detail)")
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
+                    Button(L10n.t("完成", "Done")) {
                         app.persistPreferences()
                         showOptions = false
                     }

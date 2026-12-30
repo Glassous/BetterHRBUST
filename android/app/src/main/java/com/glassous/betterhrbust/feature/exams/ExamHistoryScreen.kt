@@ -11,6 +11,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
@@ -21,10 +24,10 @@ import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 
-private enum class ExamStatusFilter(val label: String) {
-    ALL("全部"),
-    UPCOMING("未结束"),
-    FINISHED("已结束")
+private enum class ExamStatusFilter(val labelZh: String, val labelEn: String) {
+    ALL("全部", "All"),
+    UPCOMING("未结束", "Upcoming"),
+    FINISHED("已结束", "Finished")
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -102,12 +105,13 @@ fun ExamHistoryScreen(
         }
     }
 
+    val english = isEnglish()
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "全部考试", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("全部考试", "All Exams"), onBack = onBack) }
     ) {
         when {
-            isLoading && agenda.isEmpty() -> LoadingView(message = "正在读取考试记录…")
+            isLoading && agenda.isEmpty() -> LoadingView(message = L("正在读取考试记录…", "Loading exam records…"))
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -120,21 +124,21 @@ fun ExamHistoryScreen(
                     item(key = "error") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                if (agenda.isEmpty()) "考试记录读取失败" else "显示本机记录",
+                                if (agenda.isEmpty()) L("考试记录读取失败", "Failed to load exam records") else L("显示本机记录", "Showing offline cache"),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(cacheError, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton(onClick = onBack) { Text("返回考试日程") }
+                            TextButton(onClick = onBack) { Text(L("返回考试日程", "Back to Exams")) }
                         }
                     }
                 }
                 if (agenda.isEmpty() && cacheError.isBlank()) {
                     item(key = "empty") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (account.isNullOrBlank()) "登录后查看考试记录" else "暂无考试记录",
+                            Text(if (account.isNullOrBlank()) L("登录后查看考试记录", "Sign in to view exam records") else L("暂无考试记录", "No exam records"),
                                 style = MaterialTheme.typography.titleMedium)
-                            if (!account.isNullOrBlank()) Text("教务暂未公布考试安排",
+                            if (!account.isNullOrBlank()) Text(L("教务暂未公布考试安排", "No exam schedule published yet"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -144,7 +148,7 @@ fun ExamHistoryScreen(
                     item(key = "search") {
                         OutlinedTextField(
                             value = searchQuery, onValueChange = { searchQuery = it },
-                            placeholder = { Text("搜索课程、考场或课程号") },
+                            placeholder = { Text(L("搜索课程、考场或课程号", "Search course, room, or code")) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             singleLine = true,
                             shape = AppShapes.Pill,
@@ -166,7 +170,7 @@ fun ExamHistoryScreen(
                                     FilterChip(
                                         selected = statusFilter == filter,
                                         onClick = { statusFilter = filter },
-                                        label = { Text("${filter.label} ($count)") }
+                                        label = { Text("${if (english) filter.labelEn else filter.labelZh} ($count)") }
                                     )
                                 }
                             }
@@ -176,7 +180,7 @@ fun ExamHistoryScreen(
                                         FilterChip(
                                             selected = selectedProperty == prop,
                                             onClick = { selectedProperty = if (selectedProperty == prop) null else prop },
-                                            label = { Text(prop) }
+                                            label = { Text(AppLocale.localizedCourseProperty(prop, english)) }
                                         )
                                     }
                                 }
@@ -186,12 +190,12 @@ fun ExamHistoryScreen(
                     if (filtered.isEmpty()) {
                         item(key = "filtered-empty") {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("没有匹配的考试", style = MaterialTheme.typography.titleMedium)
+                                Text(L("没有匹配的考试", "No matching exams"), style = MaterialTheme.typography.titleMedium)
                                 TextButton(onClick = {
                                     searchQuery = ""
                                     statusFilter = ExamStatusFilter.ALL
                                     selectedProperty = null
-                                }) { Text("清空筛选") }
+                                }) { Text(L("清空筛选", "Clear filters")) }
                             }
                         }
                     } else {

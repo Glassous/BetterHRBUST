@@ -16,7 +16,7 @@
 
     <div v-else-if="error" class="px-5 sm:px-6 py-6 text-center space-y-3">
       <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
-      <UiButton variant="outline" size="sm" @click="$emit('retry')">重新加载</UiButton>
+      <UiButton variant="outline" size="sm" @click="$emit('retry')">{{ t('common.reload') }}</UiButton>
     </div>
 
     <div v-else-if="!items || items.length === 0" class="px-5 sm:px-6 py-7 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
@@ -45,7 +45,7 @@
           </span>
         </span>
         <span class="shrink-0 flex items-center gap-1.5 pt-0.5 text-[12px] text-[var(--app-color-on-surface-muted)] font-mono num-tabular">
-          <span v-if="item.external" class="portal-external">原文</span>
+          <span v-if="item.external" class="portal-external">{{ t('portalArticle.originalShort') }}</span>
           {{ item.date }}
         </span>
       </button>
@@ -61,6 +61,9 @@
 import UiCard from '@/components/ui/UiCard.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineProps({
   title: { type: String, required: true },
@@ -68,7 +71,7 @@ defineProps({
   items: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
-  emptyText: { type: String, default: '暂无内容' },
+  emptyText: { type: String, default: '' },
   dense: { type: Boolean, default: false }
 });
 

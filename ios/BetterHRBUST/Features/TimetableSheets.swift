@@ -33,15 +33,15 @@ struct CourseDetailContent: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         StatusPill(
-                            text: cell.isMovedOut ? "已调出" : (cell.isCancelled ? "已停课" : (weekActive ? "第 \(week) 周开设" : "非本周课程")),
+                            text: cell.isMovedOut ? L10n.t("已调出", "Moved Out") : (cell.isCancelled ? L10n.t("已停课", "Cancelled") : (weekActive ? (L10n.isEnglish ? "Week \(week)" : "第 \(week) 周开设") : L10n.t("非本周课程", "Not This Week"))),
                             color: cell.isCancelled ? .red : (weekActive ? color : .secondary)
                         )
                         if cell.isExam {
-                            StatusPill(text: cell.examProperty.ifEmpty("考试"), color: .orange)
+                            StatusPill(text: cell.examProperty.ifEmpty(L10n.t("考试", "Exam")), color: .orange)
                         } else if cell.isCustomCourse {
-                            StatusPill(text: cell.customCategory == "lab" ? "实验课" : "自定义", color: .teal)
+                            StatusPill(text: cell.customCategory == "lab" ? L10n.t("实验课", "Lab") : L10n.t("自定义", "Custom"), color: .teal)
                         } else if cell.isRescheduled {
-                            StatusPill(text: "已调课", color: .purple)
+                            StatusPill(text: L10n.t("已调课", "Moved"), color: .purple)
                         }
                     }
 
@@ -50,7 +50,7 @@ struct CourseDetailContent: View {
                         .strikethrough(cell.isMovedOut)
 
                     HStack(spacing: 14) {
-                        Label(cell.location.ifEmpty("地点待定"), systemImage: "mappin.and.ellipse")
+                        Label(cell.location.ifEmpty(L10n.t("地点待定", "Room TBD")), systemImage: "mappin.and.ellipse")
                         Label(cell.teacher.ifEmpty("—"), systemImage: "person")
                     }
                     .font(.subheadline)
@@ -59,71 +59,71 @@ struct CourseDetailContent: View {
                 .padding(.vertical, 4)
             }
 
-            Section("课程安排") {
-                LabeledContent("上课周次", value: cell.weeks.ifEmpty("全周"))
-                LabeledContent("节次时间", value: "\(TimetableLogic.dayNames[max(0, min(6, cell.day - 1))]) 第\(cell.sectionIndex)大节 · \(range.start)-\(range.end)")
+            Section(L10n.t("课程安排", "Schedule")) {
+                LabeledContent(L10n.t("上课周次", "Weeks"), value: cell.weeks.ifEmpty(L10n.t("全周", "All Weeks")))
+                LabeledContent(L10n.t("节次时间", "Time & Block"), value: "\(L10n.weekdayShort(cell.day)) \(L10n.blockLabel(cell.sectionIndex)) · \(range.start)–\(range.end)")
                 if let credit = cell.credit, !cell.isCustomCourse {
-                    LabeledContent("学分", value: formatCleanNumber(credit))
+                    LabeledContent(L10n.t("学分", "Credits"), value: formatCleanNumber(credit))
                 }
                 if cell.isMovedOut && !cell.movedToLabel.isEmpty {
-                    LabeledContent("已调至", value: cell.movedToLabel)
+                    LabeledContent(L10n.t("已调至", "Moved To"), value: cell.movedToLabel)
                 }
                 if cell.isRescheduled && !cell.originSummary.isEmpty {
-                    LabeledContent("原排课", value: cell.originSummary)
+                    LabeledContent(L10n.t("原排课", "Original Slot"), value: cell.originSummary)
                 }
                 if !cell.hoursType.isEmpty {
-                    LabeledContent("课程类型", value: cell.hoursType)
+                    LabeledContent(L10n.t("课程类型", "Course Type"), value: cell.hoursType)
                 }
                 if !cell.note.isEmpty {
-                    LabeledContent("备注", value: cell.note)
+                    LabeledContent(L10n.t("备注", "Note"), value: cell.note)
                 }
             }
 
             if !cell.isExam {
-                Section("快捷操作") {
+                Section(L10n.t("快捷操作", "Quick Actions")) {
                     if cell.isCustomCourse,
                        let entry = app.overrides.customCourses.first(where: { $0.id == cell.id }) {
                         Button {
                             onClose?()
                             onEditCustom?(entry)
                         } label: {
-                            Label("编辑课程", systemImage: "pencil")
+                            Label(L10n.t("编辑课程", "Edit Class"), systemImage: "pencil")
                         }
                         Button(role: .destructive) {
                             update { $0.customCourses.removeAll { $0.id == cell.id } }
                         } label: {
-                            Label("删除课程", systemImage: "trash")
+                            Label(L10n.t("删除课程", "Delete Class"), systemImage: "trash")
                         }
                     } else if cell.isRescheduled {
                         Button {
                             onClose?()
                             onReschedule?(cell)
                         } label: {
-                            Label("修改调课", systemImage: "arrow.left.arrow.right")
+                            Label(L10n.t("修改调课", "Edit Reschedule"), systemImage: "arrow.left.arrow.right")
                         }
                         Button(role: .destructive) {
                             update { $0.reschedules.removeAll { $0.id == cell.rescheduleId } }
                         } label: {
-                            Label("还原原排课", systemImage: "arrow.counterclockwise")
+                            Label(L10n.t("还原原排课", "Restore Original"), systemImage: "arrow.counterclockwise")
                         }
                     } else if cell.isMovedOut {
                         Button(role: .destructive) {
                             update { $0.reschedules.removeAll { $0.cellId == cell.id && $0.week == week } }
                         } label: {
-                            Label("取消本次调课并还原", systemImage: "arrow.counterclockwise")
+                            Label(L10n.t("取消本次调课并还原", "Undo Reschedule"), systemImage: "arrow.counterclockwise")
                         }
                     } else if cell.isCancelled {
                         Button {
                             update { $0.cancelledCourses.removeAll { $0.id == cell.cancelledId } }
                         } label: {
-                            Label("恢复本周上课", systemImage: "arrow.counterclockwise")
+                            Label(L10n.t("恢复本周上课", "Restore This Week"), systemImage: "arrow.counterclockwise")
                         }
                     } else if weekActive {
                         Button {
                             onClose?()
                             onReschedule?(cell)
                         } label: {
-                            Label("本周调课", systemImage: "arrow.left.arrow.right")
+                            Label(L10n.t("本周调课", "Reschedule This Week"), systemImage: "arrow.left.arrow.right")
                         }
                         Button(role: .destructive) {
                             update { value in value.cancelledCourses.append(
@@ -138,14 +138,14 @@ struct CourseDetailContent: View {
                                 )
                             ) }
                         } label: {
-                            Label("本周停课", systemImage: "eye.slash")
+                            Label(L10n.t("本周停课", "Cancel This Week"), systemImage: "eye.slash")
                         }
                     }
                 }
                 .disabled(!canUpdate)
                 if !canUpdate || !updateError.isEmpty {
                     Section {
-                        Text(updateError.isEmpty ? "同步当前学期课表后，即可调课、停课或编辑课程。" : updateError)
+                        Text(updateError.isEmpty ? L10n.t("同步当前学期课表后，即可调课、停课或编辑课程。", "Sync this term's schedule to reschedule, cancel, or edit classes.") : updateError)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -179,11 +179,11 @@ struct CourseDetailSheet: View {
                 onEditCustom: onEditCustom,
                 onReschedule: onReschedule
             )
-            .navigationTitle("课程详情")
+            .navigationTitle(L10n.t("课程详情", "Course Details"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(L10n.t("完成", "Done")) { dismiss() }
                 }
             }
         }
@@ -202,7 +202,7 @@ struct UnarrangedDetailSheet: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        StatusPill(text: "未排课课程", color: .orange)
+                        StatusPill(text: L10n.t("未排课课程", "Unscheduled"), color: .orange)
                         Text(item.courseName)
                             .font(.title3.bold())
                         HStack(spacing: 12) {
@@ -219,11 +219,11 @@ struct UnarrangedDetailSheet: View {
                     .padding(.vertical, 4)
                 }
 
-                Section("排课信息") {
-                    LabeledContent("教学周次", value: item.weeks.ifEmpty("待定"))
-                    LabeledContent("教学班级", value: item.mergeClass.ifEmpty("—"))
-                    LabeledContent("排课提示", value: item.day.ifEmpty("需手动排入课表"))
-                    LabeledContent("课程编号", value: item.courseId.ifEmpty("—"))
+                Section(L10n.t("排课信息", "Course Info")) {
+                    LabeledContent(L10n.t("教学周次", "Weeks"), value: item.weeks.ifEmpty(L10n.t("待定", "TBD")))
+                    LabeledContent(L10n.t("教学班级", "Class Group"), value: item.mergeClass.ifEmpty("—"))
+                    LabeledContent(L10n.t("排课提示", "Note"), value: item.day.ifEmpty(L10n.t("需手动排入课表", "Add manually")))
+                    LabeledContent(L10n.t("课程编号", "Course Code"), value: item.courseId.ifEmpty("—"))
                 }
 
                 Section {
@@ -231,18 +231,18 @@ struct UnarrangedDetailSheet: View {
                         dismiss()
                         onSchedule()
                     } label: {
-                        Label("排入课表", systemImage: "calendar.badge.plus")
+                        Label(L10n.t("排入课表", "Add to Schedule"), systemImage: "calendar.badge.plus")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .listRowBackground(Color.clear)
                 }
             }
-            .navigationTitle("未排课详情")
+            .navigationTitle(L10n.t("未排课详情", "Unscheduled Course"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L10n.t("关闭", "Close")) { dismiss() }
                 }
             }
         }
@@ -302,16 +302,16 @@ struct CustomCourseEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("类型") {
-                    Picker("课程类型", selection: $category) {
-                        Label("实验课", systemImage: "flask").tag("lab")
-                        Label("自定义课程", systemImage: "calendar.badge.plus").tag("custom")
+                Section(L10n.t("类型", "Type")) {
+                    Picker(L10n.t("课程类型", "Category"), selection: $category) {
+                        Label(L10n.t("实验课", "Lab"), systemImage: "flask").tag("lab")
+                        Label(L10n.t("自定义课程", "Custom Class"), systemImage: "calendar.badge.plus").tag("custom")
                     }
                     .pickerStyle(.segmented)
                 }
 
                 if editingEntry == nil && !suggestions.isEmpty {
-                    Section("快速填入") {
+                    Section(L10n.t("快速填入", "Quick Fill")) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(suggestions, id: \.name) { item in
@@ -327,42 +327,42 @@ struct CustomCourseEditorSheet: View {
                     }
                 }
 
-                Section("基本信息") {
-                    TextField(category == "lab" ? "实验名称 *" : "课程名称 *", text: $name)
-                    TextField(category == "lab" ? "实验室 / 教室" : "上课地点", text: $location)
-                    TextField("指导教师", text: $teacher)
-                    TextField("备注 / 分组", text: $note)
+                Section(L10n.t("基本信息", "Details")) {
+                    TextField(category == "lab" ? L10n.t("实验名称 *", "Lab Name *") : L10n.t("课程名称 *", "Class Name *"), text: $name)
+                    TextField(category == "lab" ? L10n.t("实验室 / 教室", "Lab / Room") : L10n.t("上课地点", "Location"), text: $location)
+                    TextField(L10n.t("指导教师", "Instructor"), text: $teacher)
+                    TextField(L10n.t("备注 / 分组", "Note / Group"), text: $note)
                 }
 
-                Section("时间安排") {
-                    Picker("教学周", selection: $week) {
+                Section(L10n.t("时间安排", "Time")) {
+                    Picker(L10n.t("教学周", "Week"), selection: $week) {
                         ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { w in
-                            Text("第 \(w) 周").tag(w)
+                            Text(L10n.weekLabel(w)).tag(w)
                         }
                     }
-                    Picker("星期", selection: $day) {
+                    Picker(L10n.t("星期", "Day"), selection: $day) {
                         ForEach(1...7, id: \.self) { d in
-                            Text(TimetableLogic.dayNames[d - 1]).tag(d)
+                            Text(L10n.weekdayShort(d)).tag(d)
                         }
                     }
-                    Picker("时间方式", selection: $timeMode) {
-                        Text("按节次").tag(0)
-                        Text("自定义时间").tag(1)
+                    Picker(L10n.t("时间方式", "Time Mode"), selection: $timeMode) {
+                        Text(L10n.t("按节次", "By Block")).tag(0)
+                        Text(L10n.t("自定义时间", "Custom Time")).tag(1)
                     }
                     .pickerStyle(.segmented)
 
                     if timeMode == 0 {
-                        Picker("大节", selection: $section) {
+                        Picker(L10n.t("大节", "Block"), selection: $section) {
                             ForEach(TimetableLogic.combineSlots) { slot in
-                                Text("第\(slot.period)大节（\(slot.start)-\(slot.end)）").tag(slot.period)
+                                Text(L10n.isEnglish ? "\(L10n.blockLabel(slot.period)) (\(slot.start)–\(slot.end))" : "第\(slot.period)大节（\(slot.start)-\(slot.end)）").tag(slot.period)
                             }
                         }
                     } else {
-                        DatePicker("开始时间", selection: $startDate, displayedComponents: .hourAndMinute)
-                        DatePicker("结束时间", selection: $endDate, displayedComponents: .hourAndMinute)
+                        DatePicker(L10n.t("开始时间", "Start"), selection: $startDate, displayedComponents: .hourAndMinute)
+                        DatePicker(L10n.t("结束时间", "End"), selection: $endDate, displayedComponents: .hourAndMinute)
                         let sText = Self.timeFormatter.string(from: startDate)
                         let eText = Self.timeFormatter.string(from: endDate)
-                        Text("将停靠在第 \(TimetableLogic.nearestCombineSection(for: sText)) 大节格，并显示 \(sText)-\(eText)")
+                        Text(L10n.isEnglish ? "Snaps to \(L10n.blockLabel(TimetableLogic.nearestCombineSection(for: sText))) and shows \(sText)–\(eText)" : "将停靠在第 \(TimetableLogic.nearestCombineSection(for: sText)) 大节格，并显示 \(sText)-\(eText)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -370,7 +370,7 @@ struct CustomCourseEditorSheet: View {
 
                 if expectedScope == nil || expectedScope != app.timetableEditingScope || !validationError.isEmpty {
                     Section {
-                        Text(validationError.isEmpty ? "当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。" : validationError)
+                        Text(validationError.isEmpty ? L10n.t("当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。", "Term changed or not synced yet. Sync and reopen this editor.") : validationError)
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
@@ -378,7 +378,7 @@ struct CustomCourseEditorSheet: View {
 
                 if let editingEntry {
                     Section {
-                        Button("删除此课程", role: .destructive) {
+                        Button(L10n.t("删除此课程", "Delete Class"), role: .destructive) {
                             if app.updateTimetableOverrides(expected: expectedScope, { $0.customCourses.removeAll { $0.id == editingEntry.id } }) {
                                 dismiss()
                             } else { validationError = app.lastError }
@@ -386,14 +386,14 @@ struct CustomCourseEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(editingEntry == nil ? "添加实验 / 自定义课程" : "编辑实验 / 自定义课程")
+            .navigationTitle(editingEntry == nil ? L10n.t("添加实验 / 自定义课程", "Add Lab / Custom Class") : L10n.t("编辑实验 / 自定义课程", "Edit Lab / Custom Class"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(L10n.t("取消", "Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editingEntry == nil ? "添加" : "保存") { save() }
+                    Button(editingEntry == nil ? L10n.t("添加", "Add") : L10n.t("保存", "Save")) { save() }
                         .disabled(expectedScope == nil || expectedScope != app.timetableEditingScope)
                 }
             }
@@ -435,7 +435,7 @@ struct CustomCourseEditorSheet: View {
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            validationError = "请填写实验或课程名称"
+            validationError = L10n.t("请填写实验或课程名称", "Please enter a class name")
             return
         }
         var startStr = ""
@@ -446,7 +446,7 @@ struct CustomCourseEditorSheet: View {
             endStr = Self.timeFormatter.string(from: endDate)
             guard let sm = TimetableLogic.minutes(from: startStr),
                   let em = TimetableLogic.minutes(from: endStr), em > sm else {
-                validationError = "结束时间必须晚于开始时间"
+                validationError = L10n.t("结束时间必须晚于开始时间", "End time must be after start time")
                 return
             }
             finalSection = TimetableLogic.nearestCombineSection(for: startStr)
@@ -515,56 +515,56 @@ struct RescheduleCourseSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("原排课") {
+                Section(L10n.t("原排课", "Original Slot")) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(cell.courseName).font(.headline)
                             Spacer()
                             StatusPill(
-                                text: targetWeek == baseOriginWeek ? "第 \(baseOriginWeek) 周" : "第 \(baseOriginWeek) → \(targetWeek) 周",
+                                text: targetWeek == baseOriginWeek ? L10n.weekLabel(baseOriginWeek) : (L10n.isEnglish ? "W\(baseOriginWeek) → W\(targetWeek)" : "第 \(baseOriginWeek) → \(targetWeek) 周"),
                                 color: AppTheme.brand
                             )
                         }
-                        Text("第 \(baseOriginWeek) 周 \(TimetableLogic.dayNames[max(0, min(6, originDay - 1))]) 第\(originSection)大节 · \(cell.location.ifEmpty("地点待定"))")
+                        Text("\(L10n.weekLabel(baseOriginWeek)) · \(L10n.weekdayShort(originDay)) · \(L10n.blockLabel(originSection)) · \(cell.location.ifEmpty(L10n.t("地点待定", "Room TBD")))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Section("调整至") {
-                    Picker("目标教学周", selection: $targetWeek) {
+                Section(L10n.t("调整至", "Move To")) {
+                    Picker(L10n.t("目标教学周", "Target Week"), selection: $targetWeek) {
                         ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { w in
-                            Text(w == baseOriginWeek ? "第 \(w) 周（原）" : "第 \(w) 周").tag(w)
+                            Text(w == baseOriginWeek ? (L10n.isEnglish ? "Week \(w) (Original)" : "第 \(w) 周（原）") : L10n.weekLabel(w)).tag(w)
                         }
                     }
-                    Picker("目标星期", selection: $targetDay) {
+                    Picker(L10n.t("目标星期", "Target Day"), selection: $targetDay) {
                         ForEach(1...7, id: \.self) { d in
-                            Text(TimetableLogic.dayNames[d - 1]).tag(d)
+                            Text(L10n.weekdayShort(d)).tag(d)
                         }
                     }
-                    Picker("目标节次", selection: $targetSection) {
+                    Picker(L10n.t("目标节次", "Target Block"), selection: $targetSection) {
                         ForEach(TimetableLogic.combineSlots) { slot in
-                            Text("第\(slot.period)大节（\(slot.start)-\(slot.end)）").tag(slot.period)
+                            Text(L10n.isEnglish ? "\(L10n.blockLabel(slot.period)) (\(slot.start)–\(slot.end))" : "第\(slot.period)大节（\(slot.start)-\(slot.end)）").tag(slot.period)
                         }
                     }
                 }
 
-                Section("可选变更") {
-                    TextField("调整后教室（留空保持不变）", text: $newLocation)
-                    TextField("任课教师（留空保持不变）", text: $newTeacher)
-                    TextField("调课备注", text: $note)
+                Section(L10n.t("可选变更", "Optional Changes")) {
+                    TextField(L10n.t("调整后教室（留空保持不变）", "New room (blank to keep)"), text: $newLocation)
+                    TextField(L10n.t("任课教师（留空保持不变）", "Instructor (blank to keep)"), text: $newTeacher)
+                    TextField(L10n.t("调课备注", "Note"), text: $note)
                 }
 
                 if expectedScope == nil || expectedScope != app.timetableEditingScope || !updateError.isEmpty {
                     Section {
-                        Text(updateError.isEmpty ? "当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。" : updateError)
+                        Text(updateError.isEmpty ? L10n.t("当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。", "Term changed or not synced yet. Sync and reopen this editor.") : updateError)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
                 if isSameSlot {
                     Section {
-                        Text("调整后的时间或教室必须与原有安排不同。")
+                        Text(L10n.t("调整后的时间或教室必须与原有安排不同。", "The new time or room must differ from the original slot."))
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
@@ -572,7 +572,7 @@ struct RescheduleCourseSheet: View {
 
                 if let existingEntry {
                     Section {
-                        Button("还原原排课", role: .destructive) {
+                        Button(L10n.t("还原原排课", "Restore Original"), role: .destructive) {
                             if app.updateTimetableOverrides(expected: expectedScope, { $0.reschedules.removeAll { $0.id == existingEntry.id } }) {
                                 dismiss()
                             } else { updateError = app.lastError }
@@ -580,14 +580,14 @@ struct RescheduleCourseSheet: View {
                     }
                 }
             }
-            .navigationTitle(existingEntry == nil ? "确认临时调课" : "修改临时调课")
+            .navigationTitle(existingEntry == nil ? L10n.t("确认临时调课", "Confirm Reschedule") : L10n.t("修改临时调课", "Edit Reschedule"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(L10n.t("取消", "Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("确认调课") { save() }
+                    Button(L10n.t("确认调课", "Confirm")) { save() }
                         .disabled(isSameSlot || expectedScope == nil || expectedScope != app.timetableEditingScope)
                 }
             }

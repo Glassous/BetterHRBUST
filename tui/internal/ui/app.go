@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/llm"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
 )
@@ -88,9 +88,10 @@ type App struct {
 
 // NewApp 构造应用外壳。
 func NewApp(deps Deps, registry []Entry, initial ID) *App {
+	locale := deps.Locale()
 	app := &App{
 		deps:     deps,
-		keys:     DefaultKeyMap(),
+		keys:     DefaultKeyMapForLocale(locale),
 		themes:   deps.Themes,
 		theme:    initialTheme(deps),
 		screens:  map[ID]Screen{},
@@ -109,6 +110,110 @@ func NewApp(deps Deps, registry []Entry, initial ID) *App {
 		}
 	}
 	return app
+}
+
+// locale returns the active resolved locale ("zh-CN" or "en").
+func (a *App) locale() string {
+	return a.deps.Locale()
+}
+
+// entryTitle returns the localized title for a registry entry.
+func (a *App) entryTitle(entry Entry) string {
+	if entry.ID == "" {
+		return entry.Title
+	}
+	loc := a.locale()
+	if !i18n.IsEn(loc) {
+		return entry.Title
+	}
+	switch entry.ID {
+	case ScreenDashboard:
+		return "Overview"
+	case ScreenTimetable:
+		return "Timetable"
+	case ScreenScores:
+		return "Grades & GPA"
+	case ScreenExams:
+		return "Exams"
+	case ScreenPlan:
+		return "Curriculum"
+	case ScreenNotices:
+		return "Notices"
+	case ScreenProfile:
+		return "Enrollment"
+	case ScreenCourses:
+		return "Courses"
+	case ScreenSync:
+		return "Sign In / Sync"
+	case ScreenDoctor:
+		return "Doctor"
+	case ScreenSettings:
+		return "Settings"
+	case ScreenLanguage:
+		return "Language"
+	case ScreenPortal:
+		return "Portal"
+	case ScreenClassroom:
+		return "Classrooms"
+	case ScreenSkillTest:
+		return "Skill Tests"
+	case ScreenProcess:
+		return "Calendar"
+	case ScreenResources:
+		return "Resources"
+	case ScreenElective:
+		return "Electives"
+	default:
+		return entry.Title
+	}
+}
+
+// entryHint returns the localized command palette subtitle for a registry entry.
+func (a *App) entryHint(entry Entry) string {
+	loc := a.locale()
+	if !i18n.IsEn(loc) {
+		return entry.Hint
+	}
+	switch entry.ID {
+	case ScreenDashboard:
+		return "Today's classes · Academic metrics · Upcoming exams"
+	case ScreenTimetable:
+		return "Weekly grid · Blocks/periods · Unscheduled courses"
+	case ScreenScores:
+		return "Filter · Merge retakes · Degree & recommendation check"
+	case ScreenExams:
+		return "Rooms · Countdowns · Time window"
+	case ScreenPlan:
+		return "Course group credit progress · Candidates"
+	case ScreenNotices:
+		return "Weekly view · Keyword search · Full text"
+	case ScreenProfile:
+		return "Enrollment record (IDs redacted) · Status changes"
+	case ScreenCourses:
+		return "Current term courses · Search"
+	case ScreenSync:
+		return "Sign in to Academic Portal and sync data"
+	case ScreenDoctor:
+		return "Data integrity · Paths · Cache keys"
+	case ScreenSettings:
+		return "Theme · Language · Interface · AI Chat"
+	case ScreenLanguage:
+		return "Change display language (shared config.json)"
+	case ScreenPortal:
+		return "Public portal notices · News · Policies · Docs"
+	case ScreenClassroom:
+		return "Available classrooms & free study slots"
+	case ScreenSkillTest:
+		return "CET-4/6, NCRE and other skill test scores"
+	case ScreenProcess:
+		return "Offline academic calendar & phase timeline"
+	case ScreenResources:
+		return "Offline public resource index · Search"
+	case ScreenElective:
+		return "Elective status · Conflict preview · Cart"
+	default:
+		return entry.Hint
+	}
 }
 
 // initialTheme 返回启动时的主题。
@@ -289,8 +394,32 @@ func (a *App) stepGlobal(msg tea.Msg) (bool, tea.Cmd) {
 		a.layout()
 		return true, nil
 	case ConfigChangedMsg:
+		prevLocale := a.locale()
 		a.deps.Config = typed.Config
+		nextLocale := a.locale()
 		a.theme = resolveTheme(a.deps, "")
+		if prevLocale != nextLocale {
+			a.keys = DefaultKeyMapForLocale(nextLocale)
+			a.rebuildPalette()
+			// Recreate non-sync screens so their cached copy updates to the new locale.
+			// Forward ConfigChangedMsg to active screen if it implements Update for it.
+			a.chat = nil
+			for id := range a.screens {
+				if id != ScreenSync && id != ScreenSettings && id != ScreenLanguage {
+					delete(a.screens, id)
+					delete(a.started, id)
+				}
+			}
+		}
+		if s, ok := a.screens[ScreenSync]; ok && s != nil {
+			a.screens[ScreenSync], _ = s.Update(typed)
+		}
+		if s, ok := a.screens[ScreenSettings]; ok && s != nil {
+			a.screens[ScreenSettings], _ = s.Update(typed)
+		}
+		if s, ok := a.screens[ScreenLanguage]; ok && s != nil {
+			a.screens[ScreenLanguage], _ = s.Update(typed)
+		}
 		a.layout()
 		return true, nil
 	default:
@@ -500,6 +629,9 @@ func (a *App) stepData(msg tea.Msg) (bool, tea.Cmd) {
 		return true, nil
 	case ReloadedMsg:
 		a.deps = typed.Deps
+		loc := a.locale()
+		a.keys = DefaultKeyMapForLocale(loc)
+		a.rebuildPalette()
 		// 重建所有页面：重新读盘后每条数据都可能变化，
 		// 让页面继续沿用旧快照比多一次磁盘解析危险得多。
 		a.screens = map[ID]Screen{}
@@ -514,10 +646,10 @@ func (a *App) stepData(msg tea.Msg) (bool, tea.Cmd) {
 		}
 		cmd := a.enter(a.active)
 		level := "ok"
-		text := "已重新读取本地缓存"
+		text := i18n.Text(loc, "已重新读取本地缓存", "Local cache reloaded")
 		if typed.Readiness != "ready" {
 			level = "warn"
-			text = "已重新读取：当前无可查询数据"
+			text = i18n.Text(loc, "已重新读取：当前无可查询数据", "Reloaded: no queryable data available")
 		}
 		return true, tea.Batch(cmd, a.showToast(text, level))
 	case ToastMsg:
@@ -534,23 +666,27 @@ func (a *App) stepData(msg tea.Msg) (bool, tea.Cmd) {
 		}
 		return true, nil
 	case ApplyConfigMsg:
+		loc := a.locale()
 		updated := typed.Config
 		if a.deps.SaveConfig != nil {
 			if err := a.deps.SaveConfig(updated); err != nil {
-				return true, a.showToast("保存配置失败："+err.Error(), "fail")
+				return true, a.showToast(i18n.Text(loc, "保存配置失败：", "Failed to save config: ")+err.Error(), "fail")
 			}
 		}
 		a.deps.Config = updated
+		loc = a.locale()
 		// 教务地址可能刚被改过：立即应用到同步服务（无需重启），
 		// 未改时 SetBaseURL 与当前值相同，提前返回。
 		if a.deps.Sync != nil {
 			if err := a.deps.Sync.SetBaseURL(updated.EffectiveAcademicBase()); err != nil {
-				return true, a.showToast("教务地址无效，已保持原地址："+err.Error(), "fail")
+				return true, a.showToast(i18n.Text(loc, "教务地址无效，已保持原地址：", "Invalid portal URL, keeping previous: ")+err.Error(), "fail")
 			}
 		}
 		a.theme = resolveTheme(a.deps, "")
+		a.keys = DefaultKeyMapForLocale(loc)
+		a.rebuildPalette()
 		a.layout()
-		cmd := a.showToast(orDefaultText(typed.Toast, "设置已保存"), "ok")
+		cmd := a.showToast(orDefaultText(typed.Toast, i18n.Text(loc, "设置已保存", "Settings saved")), "ok")
 		return true, tea.Batch(cmd, func() tea.Msg { return ConfigChangedMsg{Config: updated} })
 	case ToastExpireMsg:
 		if typed.Seq == a.toast.Seq {
@@ -567,7 +703,9 @@ func (a *App) stepData(msg tea.Msg) (bool, tea.Cmd) {
 		}
 		if typed.ModTime.After(a.storageMod) {
 			a.storageMod = typed.ModTime
-			return true, a.showToast("检测到本地缓存已更新，按 ctrl+r 重读", "info")
+			return true, a.showToast(i18n.Text(a.locale(),
+				"检测到本地缓存已更新，按 ctrl+r 重读",
+				"Local cache updated — press ctrl+r to reload"), "info")
 		}
 		return true, nil
 	case DrawerToggleMsg:
@@ -687,7 +825,7 @@ func (a *App) goBack() tea.Cmd {
 // enterChat 创建并初始化对话面板。
 func (a *App) enterChat() tea.Cmd {
 	if a.deps.NewChat == nil {
-		return a.showToast("AI 对话不可用", "fail")
+		return a.showToast(i18n.Text(a.locale(), "AI 对话不可用", "AI Chat unavailable"), "fail")
 	}
 	if a.chat == nil {
 		a.chat = a.deps.NewChat(a.deps)
@@ -700,7 +838,7 @@ func (a *App) enterChat() tea.Cmd {
 // reload 重新读取本地缓存。
 func (a *App) reload() tea.Cmd {
 	if a.deps.Reload == nil {
-		return a.showToast("当前不支持重新读取", "warn")
+		return a.showToast(i18n.Text(a.locale(), "当前不支持重新读取", "Reload not supported"), "warn")
 	}
 	previous := a.deps
 	return func() tea.Msg {
@@ -711,6 +849,7 @@ func (a *App) reload() tea.Cmd {
 
 // cycleTheme 在深色 → 浅色 → 16 色之间循环并持久化。
 func (a *App) cycleTheme() tea.Cmd {
+	loc := a.locale()
 	var next theme.Name
 	switch a.theme.Name {
 	case theme.Dark:
@@ -724,13 +863,13 @@ func (a *App) cycleTheme() tea.Cmd {
 	updated.UI.Theme = string(next)
 	if a.deps.SaveConfig != nil {
 		if err := a.deps.SaveConfig(updated); err != nil {
-			return a.showToast("保存主题失败："+err.Error(), "fail")
+			return a.showToast(i18n.Text(loc, "保存主题失败：", "Failed to save theme: ")+err.Error(), "fail")
 		}
 	}
 	a.deps.Config = updated
 	a.theme = theme.New(next, theme.TierFrom(updated.UI.ASCII, updated.UI.NerdFont))
 	a.layout()
-	return a.showToast("主题："+themeLabel(next), "ok")
+	return a.showToast(i18n.Text(loc, "主题：", "Theme: ")+i18n.ThemeLabel(loc, string(next)), "ok")
 }
 
 // themeLabel 返回主题中文名。
@@ -762,28 +901,30 @@ func (a *App) showToast(text, level string) tea.Cmd {
 
 // rebuildPalette 依据注册表重建命令面板。
 func (a *App) rebuildPalette() {
+	loc := a.locale()
 	commands := make([]components.Command, 0, len(a.registry)+8)
 	for _, entry := range a.registry {
 		entry := entry
 		commands = append(commands, components.Command{
-			Title:   entry.Title,
-			Hint:    entry.Hint,
+			Title:   a.entryTitle(entry),
+			Hint:    a.entryHint(entry),
 			Key:     entry.Key,
 			Enabled: true,
 			Run:     func() any { return NavigateMsg{To: entry.ID, Push: true} },
 		})
 	}
 	commands = append(commands,
-		components.Command{Title: "重读本地缓存", Hint: "重新解析 storage.json", Key: "ctrl+r", Enabled: true,
+		components.Command{Title: i18n.Text(loc, "重读本地缓存", "Reload Local Cache"), Hint: i18n.Text(loc, "重新解析 storage.json", "Re-parse storage.json"), Key: "ctrl+r", Enabled: true,
 			Run: func() any { return ReloadMsg{} }},
-		components.Command{Title: "打开 AI 对话", Hint: "需要先配置模型", Key: "ctrl+j", Enabled: true,
+		components.Command{Title: i18n.Text(loc, "打开 AI 对话", "Open AI Chat"), Hint: i18n.Text(loc, "需要先配置模型", "Configure model first"), Key: "ctrl+j", Enabled: true,
 			Run: func() any { return DrawerToggleMsg{} }},
-		components.Command{Title: "切换主题", Hint: "深色 / 浅色 / 16 色", Key: "ctrl+t", Enabled: true,
+		components.Command{Title: i18n.Text(loc, "切换主题", "Cycle Theme"), Hint: i18n.Text(loc, "深色 / 浅色 / 16 色", "Dark / Light / ANSI 16"), Key: "ctrl+t", Enabled: true,
 			Run: func() any { return nil }},
-		components.Command{Title: "退出", Hint: "关闭终端界面", Key: "q", Enabled: true,
+		components.Command{Title: i18n.Text(loc, "退出", "Quit"), Hint: i18n.Text(loc, "关闭终端界面", "Close terminal UI"), Key: "q", Enabled: true,
 			Run: func() any { return QuitMsg{} }},
 	)
 	a.palette = components.NewPalette(commands)
+	a.palette.Locale = loc
 	a.palette.SetWidth(a.paletteInnerWidth())
 }
 
@@ -876,18 +1017,28 @@ func (a *App) layout() {
 
 // banner 依据就绪状态与缓存新鲜度给出提示条。
 func (a *App) banner() components.Banner {
+	loc := a.locale()
 	readiness := a.deps.Readiness
 	switch {
 	case readiness.Code() == "needLogin":
-		return components.Banner{Text: "未检测到登录状态：按 9 打开「登录与同步」，在终端里登录即可", Level: "fail"}
+		return components.Banner{Text: i18n.Text(loc,
+			"未检测到登录状态：按 9 打开「登录与同步」，在终端里登录即可",
+			"Not signed in: press 9 to open Sign In / Sync"), Level: "fail"}
 	case readiness.Code() == "noData":
-		return components.Banner{Text: "已登录但本地还没有缓存：按 9 打开「登录与同步」点一次同步", Level: "warn"}
+		return components.Banner{Text: i18n.Text(loc,
+			"已登录但本地还没有缓存：按 9 打开「登录与同步」点一次同步",
+			"Signed in with no local cache: press 9 to sync"), Level: "warn"}
 	case readiness.Offline:
-		return components.Banner{Text: "离线缓存：会话已失效，数据为上次登录时的快照", Level: "warn"}
+		return components.Banner{Text: i18n.Text(loc,
+			"离线缓存：会话已失效，数据为上次登录时的快照",
+			"Offline cache: session expired, showing last synced snapshot"), Level: "warn"}
 	}
 	if a.deps.StaleDays > 7 {
 		return components.Banner{
-			Text:  fmt.Sprintf("缓存已 %d 天未更新，按 9 打开「登录与同步」刷新即可", a.deps.StaleDays),
+			Text: i18n.Textf(loc,
+				"缓存已 %d 天未更新，按 9 打开「登录与同步」刷新即可",
+				"Cache is %d days old; press 9 to open Sign In / Sync and refresh",
+				a.deps.StaleDays),
 			Level: "warn",
 		}
 	}
@@ -903,7 +1054,7 @@ func (a *App) render() string {
 		a.themes.Set(a.theme)
 	}
 	if !a.ready {
-		return "正在初始化…"
+		return i18n.Text(a.locale(), "正在初始化…", "Initializing…")
 	}
 	if a.width < MinWidth || a.height < MinHeight {
 		return a.renderTooSmall()
@@ -933,8 +1084,9 @@ func (a *App) render() string {
 
 // renderTooSmall 渲染"终端太小"的提示。
 func (a *App) renderTooSmall() string {
-	message := fmt.Sprintf(
+	message := i18n.Textf(a.locale(),
 		"终端窗口过小（%d×%d）\n至少需要 %d×%d\n\n可以按 ctrl+p 打开命令面板，或用 --json 在脚本里取数\n按 q 退出",
+		"Terminal window too small (%d×%d)\nMinimum required: %d×%d\n\nPress ctrl+p for commands, or use --json for scripting\nPress q to quit",
 		a.width, a.height, MinWidth, MinHeight,
 	)
 	return components.Place(a.theme.MutedStyle().Render(message), a.width, a.height)
@@ -942,6 +1094,7 @@ func (a *App) renderTooSmall() string {
 
 // renderStatusBar 渲染顶部状态栏。
 func (a *App) renderStatusBar() string {
+	loc := a.locale()
 	readiness := a.deps.Readiness
 	right := []string{}
 	if a.deps.Service != nil {
@@ -949,24 +1102,24 @@ func (a *App) renderStatusBar() string {
 			right = append(right, account)
 		}
 	}
-	right = append(right, readiness.Label())
+	right = append(right, i18n.ReadinessLabel(loc, readiness.Code(), readiness.Label()))
 
 	center := []string{}
 	if a.deps.Week > 0 {
-		center = append(center, fmt.Sprintf("第 %d 周", a.deps.Week))
+		center = append(center, i18n.WeekLabel(loc, a.deps.Week))
 	}
 	if a.deps.SemesterLabel != "" {
 		center = append(center, a.deps.SemesterLabel)
 	}
 
-	bar := components.StatusBar{Title: "BetterHRBUST", Left: []string{"终端界面"}, Center: center, Right: right}
+	bar := components.StatusBar{Title: "BetterHRBUST", Left: []string{i18n.Text(loc, "终端界面", "TUI")}, Center: center, Right: right}
 	return bar.Render(a.theme, a.width)
 }
 
 // renderMain 渲染侧栏 + 内容 + 抽屉。
 func (a *App) renderMain(height int) string {
 	screen := a.current()
-	content := "正在加载…"
+	content := i18n.Text(a.locale(), "正在加载…", "Loading…")
 	if screen != nil {
 		content = screen.View()
 	}
@@ -993,12 +1146,12 @@ func (a *App) renderMain(height int) string {
 // renderSidebar 渲染左侧导航。
 func (a *App) renderSidebar(height int) string {
 	lines := make([]string, 0, len(a.registry)+2)
-	lines = append(lines, a.theme.SubtleStyle().Render("  页面"))
+	lines = append(lines, a.theme.SubtleStyle().Render(i18n.Text(a.locale(), "  页面", "  Screens")))
 	for index, entry := range a.registry {
 		if index >= len(a.order) {
 			break
 		}
-		label := components.PadRight(entry.Title, 12)
+		label := components.PadRight(a.entryTitle(entry), 12)
 		shortcut := ""
 		if entry.Key != "" {
 			shortcut = entry.Key
@@ -1019,6 +1172,7 @@ func (a *App) renderSidebar(height int) string {
 
 // renderFooter 渲染页脚。
 func (a *App) renderFooter() string {
+	loc := a.locale()
 	hints := HelpKeys(a.keys.FooterBindings(), 0)
 	if screen := a.current(); screen != nil {
 		for _, binding := range screen.Keys() {
@@ -1028,7 +1182,7 @@ func (a *App) renderFooter() string {
 			hints = append(hints, binding.Help().Key+" "+binding.Help().Desc)
 		}
 		if focusable, ok := screen.(Focusable); ok && focusable.FocusCount() > 1 {
-			hints = append(hints, "tab 切换面板")
+			hints = append(hints, i18n.Text(loc, "tab 切换面板", "tab Switch pane"))
 			if _, cycle := screen.(interface{ FocusCycleLabel() string }); cycle {
 				// 个别页面会自定义 tab 的行为说明，避免重复。
 				hints = hints[:len(hints)-1]
@@ -1045,35 +1199,36 @@ func (a *App) renderFooter() string {
 	if len(hints) > 9 {
 		hints = hints[:9]
 	}
-	note := "数据同步于 " + a.deps.SyncText
+	note := i18n.Text(loc, "数据同步于 ", "Synced ") + i18n.SyncTextLabel(loc, a.deps.SyncText)
 	footer := components.Footer{Hints: hints, Note: note}
 	return footer.Render(a.theme, a.width)
 }
 
 // renderOverlay 把浮层叠在正文之上。
 func (a *App) renderOverlay(body string) string {
+	loc := a.locale()
 	innerWidth := a.paletteInnerWidth()
 	switch a.overlay {
 	case overlayPalette:
 		content := a.palette.Render(a.theme, 14)
-		box := components.Box(a.theme, "命令面板", content, innerWidth+4, 18)
+		box := components.Box(a.theme, i18n.Text(loc, "命令面板", "Command Palette"), content, innerWidth+4, 18)
 		return overlayOn(body, box, a.width, a.height)
 	case overlayHelp:
 		sections := []components.HelpSection{
-			{Title: "导航", Bindings: a.keys.NavBindings()},
-			{Title: "全局", Bindings: a.keys.GlobalBindings()},
+			{Title: i18n.Text(loc, "导航", "Navigation"), Bindings: a.keys.NavBindings()},
+			{Title: i18n.Text(loc, "全局", "Global"), Bindings: a.keys.GlobalBindings()},
 		}
 		if screen := a.current(); screen != nil {
 			sections = append(sections, components.HelpSection{Title: screen.Title(), Bindings: screen.Keys()})
 		}
-		overlay := components.HelpOverlay{Sections: sections}
-		box := components.Box(a.theme, "快捷键", overlay.Render(a.theme), innerWidth+4, a.height-4)
+		overlay := components.HelpOverlay{Sections: sections, Locale: loc}
+		box := components.Box(a.theme, i18n.Text(loc, "快捷键", "Shortcuts"), overlay.Render(a.theme), innerWidth+4, a.height-4)
 		return overlayOn(body, box, a.width, a.height)
 	case overlayConfirm:
 		inner := minInt(56, a.width-6)
 		wrapped := components.Wrap(a.confirmText, inner-4)
-		wrapped = append(wrapped, "", "  y / enter 确认    n / esc 取消")
-		box := components.Box(a.theme, "确认操作", strings.Join(wrapped, "\n"), inner+4, len(wrapped)+4)
+		wrapped = append(wrapped, "", i18n.Text(loc, "  y / enter 确认    n / esc 取消", "  y / enter Confirm    n / esc Cancel"))
+		box := components.Box(a.theme, i18n.Text(loc, "确认操作", "Confirm"), strings.Join(wrapped, "\n"), inner+4, len(wrapped)+4)
 		return overlayOn(body, box, a.width, a.height)
 	}
 	return body

@@ -30,13 +30,13 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 					ui.Column(c).Gap(2).Children(func() {
-						md3e.TitleText(c, "全校课程库检索", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-						md3e.BodyText(c, "查询全校开设的课程号、课程名、学分、学时、开课单位与考核方式", md3e.TextOptions{
+						md3e.TitleText(c, s.T("desktop.courseLib.title"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+						md3e.BodyText(c, s.T("desktop.courseLib.subtitle"), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: colors.OnSurfaceVariant,
 						})
 					})
-					if md3e.Button(c.Key("course-library-open-official"), "打开教务课程查询", md3e.ButtonOptions{
+					if md3e.Button(c.Key("course-library-open-official"), s.T("desktop.courseLib.openOfficial"), md3e.ButtonOptions{
 						Variant:      md3e.ButtonText,
 						Size:         tokens.SizeXS,
 						TrailingIcon: symbols.OpenInNew.Draw,
@@ -46,14 +46,14 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 				})
 
 				ui.Row(c).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-					selectIndex(c, "course-library-type", "检索方式", &q.KeywordType, []string{"课程名称", "课程号"}, q.Results.Busy, nil).MinWidth(130)
+					selectIndex(c, "course-library-type", s.T("desktop.courseLib.searchBy"), &q.KeywordType, []string{s.T("desktop.courseLib.byName"), s.T("desktop.courseLib.byCode")}, q.Results.Busy, nil).MinWidth(130)
 					theme.TextInput(c, "course-library-keyword", &q.Keyword, theme.TextInputOptions{
-						Placeholder: "输入课程名或课程号，例如：高等数学 / A01…",
+						Placeholder: s.T("desktop.courseLib.placeholder"),
 						LeadingIcon: symbols.Search.Draw,
 						Disabled:    q.Results.Busy,
 						OnSubmitted: func(string) { s.SearchCourses() },
 					}).Grow(1).MinWidth(240)
-					if md3e.Button(c.Key("course-library-search"), "检索全校开课", md3e.ButtonOptions{
+					if md3e.Button(c.Key("course-library-search"), s.T("desktop.courseLib.searchBtn"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonFilled,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Search.Draw,
@@ -68,30 +68,30 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 			Radius:  theme.RadiusCard,
 		})
 
-		loadStatus(c, "course-library-progress", "正在检索全校课程库", &q.Results)
+		loadStatus(c, s, "course-library-progress", s.T("desktop.courseLib.searching"), &q.Results)
 
 		if !q.Results.Ready {
 			if !q.Results.Busy {
-				theme.EmptyStateCard(c, "course-lib-init", symbols.Search.Draw, "输入关键词开始检索", "支持按课程名称模糊查找或按课程号精准检索；任课教师与选课名额以教务原站为准。", "", nil)
+				theme.EmptyStateCard(c, "course-lib-init", symbols.Search.Draw, s.T("desktop.courseLib.initTitle"), s.T("desktop.courseLib.initDesc"), "", nil)
 			}
 			return
 		}
 
 		if q.Results.Value.Notice != "" {
-			theme.FeedbackBanner(c, "course-lib-notice", theme.StatusInfo, "教务提示", q.Results.Value.Notice)
+			theme.FeedbackBanner(c, "course-lib-notice", theme.StatusInfo, s.T("desktop.courseLib.noticeTitle"), q.Results.Value.Notice)
 		}
 
 		items := q.Results.Value.Items
 		if len(items) == 0 {
-			theme.EmptyStateCard(c, "course-lib-empty", symbols.Search.Draw, "未找到匹配的课程", "请尝试更短的关键词或切换为按课程号检索。", "", nil)
+			theme.EmptyStateCard(c, "course-lib-empty", symbols.Search.Draw, s.T("desktop.courseLib.emptyTitle"), s.T("desktop.courseLib.emptyDesc"), "", nil)
 			return
 		}
 
 		theme.TonalSurfaceCard(c.Key("course-library-results-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					md3e.TitleText(c, "检索结果", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-					theme.StatusPill(c, fmt.Sprintf("共 %d 门课程", len(items)), theme.StatusPrimary, theme.StatusPillOptions{TabularNums: true})
+					md3e.TitleText(c, s.T("desktop.courseLib.results"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+					theme.StatusPill(c, s.T("desktop.courseLib.count", "n", fmt.Sprintf("%d", len(items))), theme.StatusPrimary, theme.StatusPillOptions{TabularNums: true})
 				})
 
 				md3e.BentoGrid(c.Key("course-lib-grid"), func() {
@@ -139,7 +139,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 								})
 								ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(0).Children(func() {
 									if itemCopy.Credit != "" {
-										theme.MetricPill(c, itemCopy.Credit+" 学分", theme.MetricPillOptions{
+										theme.MetricPill(c, s.T("desktop.courseLib.credits", "n", itemCopy.Credit), theme.MetricPillOptions{
 											ContainerColor: cc.Container,
 											ContentColor:   cc.Content,
 											Radius:         theme.RadiusBentoTag,
@@ -147,7 +147,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 										})
 									}
 									if itemCopy.Hours != "" {
-										md3e.LabelText(c, itemCopy.Hours+" 学时", md3e.TextOptions{
+										md3e.LabelText(c, s.T("desktop.courseLib.hours", "n", itemCopy.Hours), md3e.TextOptions{
 											Role:        tokens.LabelSmall,
 											Color:       colors.OnSurfaceVariant,
 											TabularNums: true,
@@ -174,7 +174,7 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 					MediumColumns:   2,
 					ExpandedColumns: 2,
 					Gap:             10,
-					Label:           "全校开课检索结果",
+					Label:           s.T("desktop.courseLib.gridLabel"),
 				})
 			})
 		}, theme.TonalSurfaceCardOptions{
@@ -187,26 +187,26 @@ func buildCourseLibrary(c *ui.Context, s *app.State) {
 			sel := *q.Selected
 			theme.AlertDialog(c.Key("course-lib-detail-dialog"), &q.DetailOpen, md3e.AlertDialogOptions{
 				Headline:       sel.Name,
-				SupportingText: "课程号：" + nonEmptyText(sel.Code, "—"),
+				SupportingText: s.T("desktop.courseLib.codeLabel", "code", nonEmptyText(sel.Code, "—")),
 				DismissOnScrim: true,
 				Width:          460,
 				Content: func() ui.Element {
 					return ui.Column(c).FillWidth().Gap(8).Children(func() {
-						detailRow(c, colors, "课程号", nonEmptyText(sel.Code, "—"))
-						detailRow(c, colors, "学分", nonEmptyText(sel.Credit, "—"))
-						detailRow(c, colors, "学时", nonEmptyText(sel.Hours, "—"))
-						detailRow(c, colors, "开课单位", nonEmptyText(sel.Department, "—"))
-						detailRow(c, colors, "任课教师", nonEmptyText(sel.Teacher, "以教务原站为准"))
-						detailRow(c, colors, "考核方式", nonEmptyText(sel.Exam, "—"))
+						detailRow(c, colors, s.T("desktop.courseLib.colCode"), nonEmptyText(sel.Code, "—"))
+						detailRow(c, colors, s.T("desktop.courseLib.colCredits"), nonEmptyText(sel.Credit, "—"))
+						detailRow(c, colors, s.T("desktop.courseLib.colHours"), nonEmptyText(sel.Hours, "—"))
+						detailRow(c, colors, s.T("desktop.courseLib.colDept"), nonEmptyText(sel.Department, "—"))
+						detailRow(c, colors, s.T("desktop.courseLib.colTeacher"), nonEmptyText(sel.Teacher, s.T("desktop.courseLib.teacherHint")))
+						detailRow(c, colors, s.T("desktop.courseLib.colExam"), nonEmptyText(sel.Exam, "—"))
 					})
 				},
 				Dismiss: &md3e.DialogAction{
-					Label: "教务原站查看",
+					Label: s.T("desktop.courseLib.viewOfficial"),
 					OnClick: func() {
 						s.OpenExternal(officialURL)
 					},
 				},
-				Confirm: &md3e.DialogAction{Label: "关闭"},
+				Confirm: &md3e.DialogAction{Label: s.T("desktop.common.close")},
 			})
 		}
 		buildQuickLoginDialog(c, s)
@@ -228,14 +228,14 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 		theme.TonalSurfaceCard(c.Key("skill-test-header-card"), func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(220).Gap(3).Children(func() {
-					md3e.TitleText(c, "等级考试成绩", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-					md3e.BodyText(c, "四六级（CET-4/6）、计算机等级等考试的校内成绩记录；未参加或未出分时为空属正常。", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.skill.title"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+					md3e.BodyText(c, s.T("desktop.skill.subtitle"), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: colors.OnSurfaceVariant,
 					})
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if md3e.Button(c.Key("skill-test-refresh"), "刷新等级考试成绩", md3e.ButtonOptions{
+					if md3e.Button(c.Key("skill-test-refresh"), s.T("desktop.skill.refreshBtn"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Refresh.Draw,
@@ -243,7 +243,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 					}).Clicked() {
 						s.FetchSkillTests()
 					}
-					if md3e.Button(c.Key("skill-test-official"), "教务原站", md3e.ButtonOptions{
+					if md3e.Button(c.Key("skill-test-official"), s.T("desktop.skill.official"), md3e.ButtonOptions{
 						Variant:      md3e.ButtonText,
 						Size:         tokens.SizeS,
 						TrailingIcon: symbols.OpenInNew.Draw,
@@ -257,7 +257,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 			Radius:  theme.RadiusCard,
 		})
 
-		loadStatus(c, "skill-test-progress", "正在查询等级考试成绩", result)
+		loadStatus(c, s, "skill-test-progress", s.T("desktop.skill.loading"), result)
 
 		if !result.Ready {
 			if !result.Busy {
@@ -265,9 +265,9 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 					c,
 					"skill-test-init",
 					symbols.WorkspacePremium.Draw,
-					"点击刷新获取等级考试成绩",
-					"将从教务在线拉取你已出分的四六级、计算机等校内等级考试成绩记录。",
-					"立即查询",
+					s.T("desktop.skill.initTitle"),
+					s.T("desktop.skill.initDesc"),
+					s.T("desktop.skill.queryNow"),
 					s.FetchSkillTests,
 				)
 			}
@@ -277,7 +277,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 		headers := result.Value.Headers
 		rows := result.Value.Rows
 		if len(rows) == 0 {
-			theme.EmptyStateCard(c, "skill-test-empty", symbols.WorkspacePremium.Draw, "暂无等级考试成绩记录", "如近期刚参加考试，教务同步成绩后点击上方「刷新等级考试成绩」即可查看。", "", nil)
+			theme.EmptyStateCard(c, "skill-test-empty", symbols.WorkspacePremium.Draw, s.T("desktop.skill.emptyTitle"), s.T("desktop.skill.emptyDesc"), "", nil)
 			return
 		}
 
@@ -300,7 +300,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 
 		md3e.BentoGrid(c.Key("skill-test-cards-grid"), func() {
 			for ri, row := range rows {
-				examName := "等级考试"
+				examName := s.T("desktop.skill.defaultName")
 				if colName >= 0 && colName < len(row) && strings.TrimSpace(row[colName]) != "" {
 					examName = strings.TrimSpace(row[colName])
 				}
@@ -359,7 +359,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 								if val == "" {
 									continue
 								}
-								hLabel := fmt.Sprintf("项 %d", ci+1)
+								hLabel := s.T("desktop.skill.itemFmt", "n", fmt.Sprintf("%d", ci+1))
 								if ci < len(headers) && headers[ci] != "" {
 									hLabel = headers[ci]
 								}
@@ -393,7 +393,7 @@ func buildSkillTests(c *ui.Context, s *app.State) {
 			MediumColumns:   2,
 			ExpandedColumns: 2,
 			Gap:             12,
-			Label:           "等级考试成绩卡片",
+			Label:           s.T("desktop.skill.gridLabel"),
 		})
 		buildQuickLoginDialog(c, s)
 	})

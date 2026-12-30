@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/response"
 	"github.com/Glassous/BetterHRBUST/server/internal/service"
 )
@@ -41,7 +42,7 @@ func (h *ReleaseHandler) Latest(c *gin.Context) {
 	doc, err := h.svc.PublicLatest(c.Request.Context())
 	if err != nil {
 		c.Header("Cache-Control", "no-store")
-		response.Fail(c, http.StatusNotFound, response.CodeNotFound, "暂未同步到可用版本信息")
+		response.Fail(c, http.StatusNotFound, response.CodeNotFound, i18n.T(i18n.FromContext(c), "release.not_available"))
 		return
 	}
 
@@ -93,17 +94,18 @@ func indexByte(s string, b byte) int {
 // GitHubWebhook POST /api/hooks/github-release
 // 仅接受配置了 GITHUB_WEBHOOK_SECRET 且 HMAC 签名通过、repository.full_name 等于本仓库的事件。
 func (h *ReleaseHandler) GitHubWebhook(c *gin.Context) {
+	locale := i18n.FromContext(c)
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		response.Fail(c, http.StatusRequestEntityTooLarge, response.CodeInvalidParam, "请求体过大")
+		response.Fail(c, http.StatusRequestEntityTooLarge, response.CodeInvalidParam, i18n.T(locale, "release.body_too_large"))
 		return
 	}
 
 	if err := h.svc.VerifyWebhookSignature(body, c.GetHeader("X-Hub-Signature-256")); err != nil {
 		if errors.Is(err, service.ErrWebhookSecretMissing) {
-			response.Fail(c, http.StatusServiceUnavailable, response.CodeInternal, "服务端未配置 GITHUB_WEBHOOK_SECRET")
+			response.Fail(c, http.StatusServiceUnavailable, response.CodeInternal, i18n.T(locale, "release.webhook_secret_missing"))
 		} else {
-			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "Webhook 签名校验失败")
+			response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(locale, "release.webhook_signature_invalid"))
 		}
 		return
 	}
@@ -111,11 +113,11 @@ func (h *ReleaseHandler) GitHubWebhook(c *gin.Context) {
 	event := c.GetHeader("X-GitHub-Event")
 	if err := h.svc.HandleWebhook(c.Request.Context(), event, body); err != nil {
 		if errors.Is(err, service.ErrRepoMismatch) {
-			response.Fail(c, http.StatusForbidden, response.CodeForbidden, "仅接受本仓库的事件")
+			response.Fail(c, http.StatusForbidden, response.CodeForbidden, i18n.T(locale, "release.repo_mismatch"))
 			return
 		}
 		log.Printf("[release] 处理 webhook 失败: %v", err)
-		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "处理事件失败")
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(locale, "release.webhook_handle_failed"))
 		return
 	}
 
@@ -135,12 +137,13 @@ func (h *ReleaseHandler) DownloadRedirect(c *gin.Context) {
 
 	target, err := h.svc.ResolveDownloadRedirect(c.Request.Context(), tag, name, count)
 	if err != nil {
+		locale := i18n.FromContext(c)
 		if errors.Is(err, service.ErrNoRelease) || errors.Is(err, service.ErrAssetNotFound) {
-			response.Fail(c, http.StatusNotFound, response.CodeNotFound, "未找到对应的 Release 附件")
+			response.Fail(c, http.StatusNotFound, response.CodeNotFound, i18n.T(locale, "release.asset_not_found"))
 			return
 		}
 		log.Printf("[release] 解析下载跳转失败: %v", err)
-		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "获取下载地址失败")
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(locale, "release.download_url_failed"))
 		return
 	}
 	c.Redirect(http.StatusFound, target)
@@ -180,7 +183,7 @@ func (h *ReleaseHandler) AdminDownloadStats(c *gin.Context) {
 	stats, err := h.svc.DownloadStats(c.Request.Context())
 	if err != nil {
 		log.Printf("[release] 查询下载统计失败: %v", err)
-		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "查询下载统计失败")
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(i18n.FromContext(c), "release.stats_failed"))
 		return
 	}
 	response.OK(c, stats)

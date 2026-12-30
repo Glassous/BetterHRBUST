@@ -97,6 +97,9 @@ data object OpenSourceLicensesRoute
 @Serializable
 data object AppearanceRoute
 
+@Serializable
+data object LanguageSettingsRoute
+
 /** 桌面小部件样式设置（二级页面） */
 @Serializable
 data object WidgetStyleRoute
@@ -121,30 +124,35 @@ enum class TopLevelDestination(
     val route: Any,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val label: String
+    val label: String,
+    val labelEn: String = label
 ) {
     DASHBOARD(
         route = DashboardRoute,
         selectedIcon = Icons.Filled.Home,
         unselectedIcon = Icons.Outlined.Home,
-        label = "概览"
+        label = "概览",
+        labelEn = "Home"
     ),
     TIMETABLE(
         route = TimetableRoute,
         selectedIcon = Icons.Filled.CalendarMonth,
         unselectedIcon = Icons.Outlined.CalendarMonth,
-        label = "课表"
+        label = "课表",
+        labelEn = "Schedule"
     ),
     ACADEMIC(
         route = AcademicHubRoute,
         selectedIcon = Icons.Filled.School,
         unselectedIcon = Icons.Outlined.School,
-        label = "学业"
+        label = "学业",
+        labelEn = "Academic"
     ),
     MINE(
         route = MineRoute,
         selectedIcon = Icons.Filled.Person,
         unselectedIcon = Icons.Outlined.Person,
-        label = "我的"
+        label = "我的",
+        labelEn = "Mine"
     )
 }

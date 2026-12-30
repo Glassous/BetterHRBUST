@@ -26,14 +26,14 @@ struct ProgramView: View {
                     GlassCard(padding: 24) {
                         VStack(spacing: 12) {
                             IconTile(systemImage: "list.bullet.rectangle", tint: AppTheme.brand, size: 48)
-                            Text("暂无培养方案数据").font(.headline)
-                            Text("请下拉刷新或点击下方按钮同步培养方案。")
+                            Text(L10n.t("暂无培养方案数据", "No Academic Plan Data")).font(.headline)
+                            Text(L10n.t("请下拉刷新或点击下方按钮同步培养方案。", "Pull to refresh or tap below to sync your academic plan."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button {
                                 Task { await app.syncAll(manual: true) }
                             } label: {
-                                Label("立即同步", systemImage: "arrow.clockwise")
+                                Label(L10n.t("立即同步", "Sync Now"), systemImage: "arrow.clockwise")
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -41,7 +41,7 @@ struct ProgramView: View {
                     }
                 } else {
                     summaryCard
-                    Text("课组要求（\(app.curriculum.groups.count)）")
+                    Text(L10n.isEnglish ? "Course Groups (\(app.curriculum.groups.count))" : "课组要求（\(app.curriculum.groups.count)）")
                         .font(.headline)
                         .padding(.horizontal, 4)
 
@@ -55,7 +55,7 @@ struct ProgramView: View {
                     }
 
                     if !extraCategories.isEmpty {
-                        Text("方案外学分")
+                        Text(L10n.t("方案外学分", "Outside Plan Credits"))
                             .font(.headline)
                             .padding(.horizontal, 4)
                         LazyVGrid(
@@ -67,10 +67,10 @@ struct ProgramView: View {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(cat.name).font(.subheadline.weight(.semibold))
-                                            Text(cat.property.ifEmpty("任选")).font(.caption).foregroundStyle(.secondary)
+                                            Text(L10n.mapCourseProperty(cat.property.ifEmpty("任选"))).font(.caption).foregroundStyle(.secondary)
                                         }
                                         Spacer()
-                                        Text("\(formatCleanNumber(cat.earned)) 学分")
+                                        Text(L10n.creditsLabel(cat.earned))
                                             .font(.headline)
                                             .foregroundStyle(AppTheme.brand)
                                     }
@@ -85,7 +85,7 @@ struct ProgramView: View {
             .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("培养方案")
+        .navigationTitle(L10n.t("培养方案", "Academic Plan"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
     }
@@ -96,8 +96,8 @@ struct ProgramView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("毕业学分进度").font(.subheadline.weight(.semibold))
-                        Text("\(formatCleanNumber(credits.earnedTotal)) / \(credits.requiredTotal > 0 ? formatCleanNumber(credits.requiredTotal) : "待同步")")
+                        Text(L10n.t("毕业学分进度", "Graduation Credit Progress")).font(.subheadline.weight(.semibold))
+                        Text("\(formatCleanNumber(credits.earnedTotal)) / \(credits.requiredTotal > 0 ? formatCleanNumber(credits.requiredTotal) : L10n.t("待同步", "Pending"))")
                             .font(.title2.bold())
                     }
                     Spacer()
@@ -106,7 +106,7 @@ struct ProgramView: View {
                         .foregroundStyle(AppTheme.brand)
                 }
                 if !app.profile.major.isEmpty {
-                    Text("\(app.profile.college) · \(app.profile.major)\(app.profile.grade.isEmpty ? "" : "（\(app.profile.grade)级）")")
+                    Text("\(app.profile.college) · \(app.profile.major)\(app.profile.grade.isEmpty ? "" : (L10n.isEnglish ? " (Class of \(app.profile.grade))" : "（\(app.profile.grade)级）"))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -117,7 +117,7 @@ struct ProgramView: View {
     }
 
     private func groupCard(_ group: CurriculumGroup, gap: VerifiedGroupGap?) -> some View {
-        let statusText = gap?.state == "met" ? "课组达标" : (gap?.state == "gap" ? "修读中" : "待核对")
+        let statusText = gap?.state == "met" ? L10n.t("课组达标", "Met") : (gap?.state == "gap" ? L10n.t("修读中", "In Progress") : L10n.t("待核对", "Pending"))
         let statusColor: Color = gap?.state == "met" ? AppTheme.emerald : .secondary
         let isExpanded = expandedIds.contains(PlanGroupGaps.key(group))
 
@@ -127,7 +127,7 @@ struct ProgramView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(group.name).font(.headline)
                         HStack(spacing: 6) {
-                            StatusPill(text: group.property.ifEmpty("必修"), color: AppTheme.brand)
+                            StatusPill(text: L10n.mapCourseProperty(group.property.ifEmpty("必修")), color: AppTheme.brand)
                             StatusPill(text: statusText, color: statusColor)
                         }
                     }
@@ -145,15 +145,15 @@ struct ProgramView: View {
                     }
                 }
 
-                Text(gap?.label ?? "暂无已公布成绩可核对")
+                Text(gap?.label ?? L10n.t("暂无已公布成绩可核对", "No published grades to check"))
                     .font(.subheadline.weight(.semibold))
                 let codes = group.courses.map { $0.code.trimmingCharacters(in: .whitespacesAndNewlines) }
                 let candidates = Set(codes).count
                 let showChoice = GpaCalculator.isProfessionalElectiveGroup(group) && !codes.contains("") && candidates > group.requiredCourses
-                let count = showChoice ? "\(candidates) 选 \(group.requiredCourses)" : "\(group.requiredCourses) 门"
-                let targets: [String] = group.requirementsKnown == false ? [] : [group.requiredCredits > 0 ? "\(formatCleanNumber(group.requiredCredits)) 学分" : nil,
+                let count = showChoice ? (L10n.isEnglish ? "Pick \(group.requiredCourses) of \(candidates)" : "\(candidates) 选 \(group.requiredCourses)") : (L10n.isEnglish ? "\(group.requiredCourses) courses" : "\(group.requiredCourses) 门")
+                let targets: [String] = group.requirementsKnown == false ? [] : [group.requiredCredits > 0 ? L10n.creditsLabel(group.requiredCredits) : nil,
                                group.requiredCourses > 0 ? count : nil].compactMap { $0 }
-                Text(targets.isEmpty ? "教务方案未列明学分或门数要求" : "课组要求：" + targets.joined(separator:" · "))
+                Text(targets.isEmpty ? L10n.t("教务方案未列明学分或门数要求", "Plan does not specify credit or course requirements") : L10n.t("课组要求：", "Required: ") + targets.joined(separator:" · "))
                     .font(.caption).foregroundStyle(.secondary)
 
                 if isExpanded && !group.courses.isEmpty {
@@ -164,15 +164,15 @@ struct ProgramView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(course.name).font(.subheadline.weight(.medium))
-                                    Text("\(course.code)\(course.hours > 0 ? " · \(course.hours) 学时" : "")")
+                                    Text("\(course.code)\(course.hours > 0 ? (L10n.isEnglish ? " · \(course.hours) hrs" : " · \(course.hours) 学时") : "")")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text("\(formatCleanNumber(course.credit)) 学分")
+                                    Text(L10n.creditsLabel(course.credit))
                                         .font(.caption.weight(.semibold))
-                                    StatusPill(text: passed ? "已通过" : (course.code.isEmpty ? "待核对课号" : "暂无通过记录"), color: passed ? AppTheme.emerald : .secondary)
+                                    StatusPill(text: passed ? L10n.t("已通过", "Passed") : (course.code.isEmpty ? L10n.t("待核对课号", "No Code") : L10n.t("暂无通过记录", "Not Passed")), color: passed ? AppTheme.emerald : .secondary)
                                 }
                             }
                             .padding(8)
@@ -180,7 +180,7 @@ struct ProgramView: View {
                         }
                     }
                 } else if !group.courses.isEmpty {
-                    Button(isExpanded ? "收起课组内课程" : "查看课组内课程（\(group.courses.count) 门）") {
+                    Button(isExpanded ? L10n.t("收起课组内课程", "Hide Courses") : (L10n.isEnglish ? "View Courses (\(group.courses.count))" : "查看课组内课程（\(group.courses.count) 门）")) {
                         expandedIds.insert(PlanGroupGaps.key(group))
                     }
                     .font(.caption.weight(.semibold))
@@ -294,7 +294,7 @@ struct ClassroomsView: View {
             expandedRoom = nil
             slotRoomLimit = 30
         }
-        .navigationTitle("自习空教室")
+        .navigationTitle(L10n.t("自习空教室", "Available Classrooms"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if !app.defaultAreaId.isEmpty { area = app.defaultAreaId }
@@ -311,9 +311,9 @@ struct ClassroomsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     StatusPill(text: currentBuildingName, color: AppTheme.brand)
-                    StatusPill(text: "第 \(week) 周", color: .teal)
-                    StatusPill(text: TimetableLogic.dayNames[max(0, min(6, (Int(day) ?? 1) - 1))], color: .indigo)
-                    Text("共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
+                    StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
+                    StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
+                    Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) free all day · \(studyableCount) with 2+ open periods" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -326,11 +326,11 @@ struct ClassroomsView: View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Picker("教学区", selection: $area) {
+                    Picker(L10n.t("教学区", "Campus"), selection: $area) {
                         ForEach(app.classroomOptions.areas) { Text($0.label).tag($0.value) }
                     }
                     Spacer()
-                    Picker("教学楼", selection: $building) {
+                    Picker(L10n.t("教学楼", "Building"), selection: $building) {
                         ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
                     }
                     Button {
@@ -348,19 +348,19 @@ struct ClassroomsView: View {
                         Image(systemName: isDefaultBuilding ? "star.fill" : "star")
                             .foregroundStyle(isDefaultBuilding ? .orange : .secondary)
                     }
-                    .accessibilityLabel("设为默认教学楼")
+                    .accessibilityLabel(L10n.t("设为默认教学楼", "Set as default building"))
                 }
 
                 HStack {
-                    Picker("教学周", selection: $week) {
+                    Picker(L10n.t("教学周", "Week"), selection: $week) {
                         ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { w in
-                            Text("第\(w)周").tag("\(w)")
+                            Text(L10n.weekLabel(w)).tag("\(w)")
                         }
                     }
                     Spacer()
-                    Picker("星期", selection: $day) {
+                    Picker(L10n.t("星期", "Day"), selection: $day) {
                         ForEach(1...7, id: \.self) { d in
-                            Text(TimetableLogic.dayNames[d - 1]).tag("\(d)")
+                            Text(L10n.weekdayShort(d)).tag("\(d)")
                         }
                     }
                 }
@@ -371,14 +371,14 @@ struct ClassroomsView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if loading { ProgressView().tint(.white).controlSize(.small) }
-                            Text("查询")
+                            Text(L10n.t("查询", "Search"))
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
 
-                    Button("今天") {
+                    Button(L10n.t("今天", "Today")) {
                         week = "\(app.currentWeek)"
                         day = "\(TimetableLogic.todayDayOfWeek())"
                         Task { await query() }
@@ -395,18 +395,18 @@ struct ClassroomsView: View {
         return GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("教室占用矩阵").font(.headline)
+                    Text(L10n.t("教室占用矩阵", "Occupancy Grid")).font(.headline)
                     Spacer()
-                    Text("绿: 空闲 · 红: 课程 · 橙: 考试")
+                    Text(L10n.t("绿: 空闲 · 红: 课程 · 橙: 考试", "Green: Free · Red: Class · Orange: Exam"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
 
                 if loading {
-                    ProgressView("正在读取教务排课…")
+                    ProgressView(L10n.t("正在读取教务排课…", "Loading room schedules…"))
                         .frame(maxWidth: .infinity, minHeight: 80)
                 } else if app.classroomRooms.isEmpty {
-                    Text("选择教学区与教学楼后点击「查询」。")
+                    Text(L10n.t("选择教学区与教学楼后点击「查询」。", "Select a campus and building, then tap Search."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -419,7 +419,7 @@ struct ClassroomsView: View {
                             HStack {
                                 Text(room.name).font(.subheadline.weight(.semibold))
                                 Spacer()
-                                Text([room.roomType, room.seats > 0 ? "\(room.seats) 座" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                Text([room.roomType, room.seats > 0 ? (L10n.isEnglish ? "\(room.seats) seats" : "\(room.seats) 座") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -448,11 +448,11 @@ struct ClassroomsView: View {
                             }
                             if !showPeriodNumbers {
                                 HStack {
-                                    Text("第1节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    Text(L10n.periodLabel(1)).font(.system(size: 9)).foregroundStyle(.tertiary)
                                     Spacer()
-                                    Text("第6节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    Text(L10n.periodLabel(6)).font(.system(size: 9)).foregroundStyle(.tertiary)
                                     Spacer()
-                                    Text("第12节").font(.system(size: 9)).foregroundStyle(.tertiary)
+                                    Text(L10n.periodLabel(12)).font(.system(size: 9)).foregroundStyle(.tertiary)
                                 }
                             }
                         }
@@ -461,7 +461,7 @@ struct ClassroomsView: View {
                     }
 
                     if app.classroomRooms.count > visibleLimit {
-                        Button("再显示 \(min(40, app.classroomRooms.count - visibleLimit)) 间（共 \(app.classroomRooms.count) 间）") {
+                        Button(L10n.isEnglish ? "Show \(min(40, app.classroomRooms.count - visibleLimit)) more (\(app.classroomRooms.count) total)" : "再显示 \(min(40, app.classroomRooms.count - visibleLimit)) 间（共 \(app.classroomRooms.count) 间）") {
                             visibleLimit += 40
                         }
                         .font(.caption.weight(.semibold))
@@ -475,10 +475,10 @@ struct ClassroomsView: View {
         let d = Int(day) ?? 1
         return GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("空闲时段").font(.headline)
+                Text(L10n.t("空闲时段", "Free Slots")).font(.headline)
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("筛选教室（如 301）", text: $searchText)
+                    TextField(L10n.t("筛选教室（如 301）", "Filter room (e.g. 301)"), text: $searchText)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -499,10 +499,10 @@ struct ClassroomsView: View {
 
                 if filteredRooms.isEmpty {
                     if !app.classroomRooms.isEmpty && (!searchText.isEmpty || onlyFree) {
-                        Text("没有符合当前筛选的教室。").font(.subheadline).foregroundStyle(.secondary)
-                        Button("查看所有教室") { searchText = ""; onlyFree = false }
+                        Text(L10n.t("没有符合当前筛选的教室。", "No classrooms match your filters.")).font(.subheadline).foregroundStyle(.secondary)
+                        Button(L10n.t("查看所有教室", "Show All Rooms")) { searchText = ""; onlyFree = false }
                     } else {
-                        Text("暂无教室排课记录").font(.subheadline).foregroundStyle(.secondary)
+                        Text(L10n.t("暂无教室排课记录", "No classroom schedules found")).font(.subheadline).foregroundStyle(.secondary)
                     }
                 } else {
                     ForEach(filteredRooms.prefix(slotRoomLimit)) { room in
@@ -519,12 +519,12 @@ struct ClassroomsView: View {
                                     .font(.subheadline.monospacedDigit())
                                     .fixedSize(horizontal: false, vertical: true)
                                 if list.matches.count > 2 {
-                                    Button(expanded ? "收起时段" : "展开其余 \(list.matches.count - 2) 段") {
+                                    Button(expanded ? L10n.t("收起时段", "Hide Slots") : (L10n.isEnglish ? "Show \(list.matches.count - 2) more" : "展开其余 \(list.matches.count - 2) 段")) {
                                         expandedRoom = expanded ? nil : room.id
                                     }
                                     .font(.subheadline.weight(.semibold))
                                     .frame(minHeight: 44)
-                                    .accessibilityHint("查看或收起" + room.name + "的空闲时段")
+                                    .accessibilityHint(L10n.isEnglish ? "Show or hide free slots for \(room.name)" : "查看或收起" + room.name + "的空闲时段")
                                 }
                             }
                         }
@@ -533,7 +533,7 @@ struct ClassroomsView: View {
                         .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if filteredRooms.count > slotRoomLimit {
-                        Button("再显示 \(min(30, filteredRooms.count - slotRoomLimit)) 间教室") {
+                        Button(L10n.isEnglish ? "Show \(min(30, filteredRooms.count - slotRoomLimit)) more rooms" : "再显示 \(min(30, filteredRooms.count - slotRoomLimit)) 间教室") {
                             slotRoomLimit += 30
                         }
                     }
@@ -544,7 +544,7 @@ struct ClassroomsView: View {
 
     private var classroomSpanButtons: some View {
         ForEach([1, 2, 3], id: \.self) { span in
-            Button("连续≥\(span)节") { minSpan = span }
+            Button(L10n.isEnglish ? "≥\(span)p" : "连续≥\(span)节") { minSpan = span }
                 .buttonStyle(.bordered)
                 .tint(minSpan == span ? AppTheme.brand : .secondary)
                 .controlSize(.mini)
@@ -553,7 +553,7 @@ struct ClassroomsView: View {
     }
 
     private var classroomOnlyFreeToggle: some View {
-        Toggle("只看符合条件", isOn: $onlyFree)
+        Toggle(L10n.t("只看符合条件", "Matching Only"), isOn: $onlyFree)
             .toggleStyle(.button)
             .controlSize(.mini)
             .fixedSize()
@@ -650,6 +650,16 @@ struct CoursesView: View {
         }
     }
 
+    private func filterDisplayLabel(_ raw: String) -> String {
+        switch raw {
+        case "全部": return L10n.t("全部", "All")
+        case "本学期在修": return L10n.t("本学期在修", "Current Term")
+        case "必修课": return L10n.t("必修课", "Required")
+        case "选修课": return L10n.t("选修课", "Electives")
+        default: return raw
+        }
+    }
+
     var body: some View {
         let items = filtered(for: filter)
         let briefs = CourseExamBrief.index(allItems.map { ($0.code, $0.name) }, app.exams, now: now)
@@ -657,7 +667,7 @@ struct CoursesView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("检索课程名称、课程号或教师...", text: $query)
+                    TextField(L10n.t("检索课程名称、课程号或教师...", "Search course, code, or instructor..."), text: $query)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -667,7 +677,7 @@ struct CoursesView: View {
                     HStack(spacing: 8) {
                         ForEach(filters, id: \.self) { f in
                             let count = filtered(for: f).count
-                            Button("\(f) (\(count))") { filter = f }
+                            Button("\(filterDisplayLabel(f)) (\(count))") { filter = f }
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(filter == f ? .white : .primary)
                                 .padding(.horizontal, 12)
@@ -678,7 +688,7 @@ struct CoursesView: View {
                 }
 
                 if items.isEmpty {
-                    ContentUnavailableView("未找到匹配的课程", systemImage: "book.closed")
+                    ContentUnavailableView(L10n.t("未找到匹配的课程", "No Matching Courses"), systemImage: "book.closed")
                         .padding(.top, 36)
                 } else {
                     LazyVGrid(
@@ -689,46 +699,46 @@ struct CoursesView: View {
                             GlassCard(padding: 14, cornerRadius: 18) {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(spacing: 6) {
-                                        Text(course.code.ifEmpty("暂无课号"))
+                                        Text(course.code.ifEmpty(L10n.t("暂无课号", "No Code")))
                                             .font(.caption2.monospaced())
                                             .foregroundStyle(.secondary)
                                         Spacer()
                                         if course.isCurrent {
-                                            StatusPill(text: "本学期", color: AppTheme.brand)
+                                            StatusPill(text: L10n.t("本学期", "Current"), color: AppTheme.brand)
                                         } else if let passed = course.passed {
-                                            StatusPill(text: passed ? "已通过" : "未通过", color: passed ? AppTheme.emerald : .red)
+                                            StatusPill(text: passed ? L10n.t("已通过", "Passed") : L10n.t("未通过", "Failed"), color: passed ? AppTheme.emerald : .red)
                                         }
-                                        StatusPill(text: course.property.ifEmpty("其他"), color: .secondary)
+                                        StatusPill(text: L10n.mapCourseProperty(course.property.ifEmpty(L10n.t("其他", "Other"))), color: .secondary)
                                     }
                                     Text(course.name).font(.headline)
                                     NavigationLink {
                                         CourseMaterialsView(code:course.code,name:course.name,
                                             sameName:allItems.contains {$0.name == course.name && $0.code != course.code})
                                     } label: {
-                                        Label("课程资料",systemImage:"doc.text.magnifyingglass")
+                                        Label(L10n.t("课程资料", "Materials"),systemImage:"doc.text.magnifyingglass")
                                     }
                                     .buttonStyle(.borderless)
                                     .font(.subheadline)
 
-                                    Text("\(course.semester) · \(formatCleanNumber(course.credit)) 学分")
+                                    Text("\(course.semester == "本学期" ? L10n.t("本学期", "Current Term") : course.semester) · \(L10n.creditsLabel(course.credit))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     if course.isCurrent {
-                                        Text("考核方式：" + course.examWay.ifEmpty("教务未提供"))
+                                        Text(L10n.t("考核方式：", "Assessment: ") + course.examWay.ifEmpty(L10n.t("教务未提供", "Not provided")))
                                             .font(.subheadline)
-                                        Text(briefs[course.code]?.label ?? "当前记录里没有后续场次")
+                                        Text(briefs[course.code]?.label ?? L10n.t("当前记录里没有后续场次", "No upcoming exam recorded"))
                                             .font(.subheadline)
                                             .foregroundStyle(.secondary)
                                         Divider()
                                         if !course.teacher.isEmpty {
-                                            Text("任课教师：\(course.teacher)").font(.caption).foregroundStyle(.secondary)
+                                            Text(L10n.isEnglish ? "Instructor: \(course.teacher)" : "任课教师：\(course.teacher)").font(.caption).foregroundStyle(.secondary)
                                         }
                                         if !course.timeAndPlace.isEmpty {
                                             Text(course.timeAndPlace).font(.caption2).foregroundStyle(.tertiary)
                                         }
                                     } else if !course.score.isEmpty {
                                         Divider()
-                                        Text("总评：\(course.score)").font(.caption.weight(.semibold))
+                                        Text(L10n.isEnglish ? "Score: \(L10n.mapScoreLevel(course.score))" : "总评：\(course.score)").font(.caption.weight(.semibold))
                                     }
                                 }
                             }
@@ -742,7 +752,7 @@ struct CoursesView: View {
         }
         .background(Color(.systemGroupedBackground))
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
-        .navigationTitle("我的课程名录")
+        .navigationTitle(L10n.t("我的课程名录", "My Courses"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
     }
@@ -755,29 +765,29 @@ private struct CourseMaterialsView: View {
         let links=CourseMaterialLinks.community(name)
         List {
             Section {
-                Text(name.isEmpty ? "课程名称未提供" : name).font(.title2.weight(.semibold))
-                if !code.isEmpty { Text("课程号 " + code).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                Text(name.isEmpty ? L10n.t("课程名称未提供", "Course name unavailable") : name).font(.title2.weight(.semibold))
+                if !code.isEmpty { Text(L10n.isEnglish ? "Code \(code)" : "课程号 " + code).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
             }
             Section {
-                if links.isEmpty {Text("缺少课名，无法按课程搜索猫咖。").foregroundStyle(.secondary)}
+                if links.isEmpty {Text(L10n.t("缺少课名，无法按课程搜索猫咖。", "Missing course name; cannot search NekoHub.")).foregroundStyle(.secondary)}
                 ForEach(links) { link in
                     Link(destination:link.url) { Label(link.label,systemImage:"arrow.up.right.square") }
                 }
-            } header: {Text("理工猫咖 · 同学分享")}
-              footer: {Text(sameName ? "名录里有同名课程；到猫咖后请核对班级。" : "按课名查找，在浏览器打开。")}
+            } header: {Text(L10n.t("理工猫咖 · 同学分享", "NekoHub · Student Shares"))}
+              footer: {Text(sameName ? L10n.t("名录里有同名课程；到猫咖后请核对班级。", "Multiple courses share this name; verify your class on NekoHub.") : L10n.t("按课名查找，在浏览器打开。", "Searches by course name and opens in browser."))}
             Section {
                 if let catalog=app.resources {
                     let matches=CourseMaterialLinks.school(catalog.items,code:code,name:name)
-                    Text("本地索引 · " + String(catalog.updatedAt.prefix(10))).font(.caption).foregroundStyle(.secondary)
-                    if matches.isEmpty {Text("没有与完整课名或课程号匹配的资料。").foregroundStyle(.secondary)}
+                    Text(L10n.isEnglish ? "Local index · \(catalog.updatedAt.prefix(10))" : "本地索引 · " + String(catalog.updatedAt.prefix(10))).font(.caption).foregroundStyle(.secondary)
+                    if matches.isEmpty {Text(L10n.t("没有与完整课名或课程号匹配的资料。", "No matching resources found for this course.")).foregroundStyle(.secondary)}
                     ForEach(matches) { item in
                         if let url=URL(string:item.href) { Link(item.title,destination:url) }
                     }
-                } else {Text("公开索引未能读取。").foregroundStyle(.secondary)}
-                NavigationLink("浏览教务处全部资料") { ResourcesView() }
-            } header: {Text("教务处 · 公开目录")}
+                } else {Text(L10n.t("公开索引未能读取。", "Public resource index unavailable.")).foregroundStyle(.secondary)}
+                NavigationLink(L10n.t("浏览教务处全部资料", "Browse All Academic Resources")) { ResourcesView() }
+            } header: {Text(L10n.t("教务处 · 公开目录", "Academic Affairs · Public Index"))}
         }
-        .navigationTitle("课程资料")
+        .navigationTitle(L10n.t("课程资料", "Course Materials"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -832,29 +842,29 @@ struct CourseLibraryView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("课程库检索")
+        .navigationTitle(L10n.t("课程库检索", "Course Catalog"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await doSearch() }
         .sheet(item: $selectedItem) { item in
             NavigationStack {
                 List {
                     Section(item.courseName) {
-                        LabeledContent("课程号", value: item.courseId)
-                        LabeledContent("学分", value: item.credit.ifEmpty("—"))
-                        LabeledContent("学时", value: item.hours.ifEmpty("—"))
-                        LabeledContent("开课院系", value: item.college.ifEmpty("—"))
-                        LabeledContent("考核方式", value: item.examWay.ifEmpty("—"))
-                        LabeledContent("任课教师", value: item.teacher.ifEmpty("—"))
+                        LabeledContent(L10n.t("课程号", "Course Code"), value: item.courseId)
+                        LabeledContent(L10n.t("学分", "Credits"), value: item.credit.ifEmpty("—"))
+                        LabeledContent(L10n.t("学时", "Hours"), value: item.hours.ifEmpty("—"))
+                        LabeledContent(L10n.t("开课院系", "Department"), value: item.college.ifEmpty("—"))
+                        LabeledContent(L10n.t("考核方式", "Assessment"), value: item.examWay.ifEmpty("—"))
+                        LabeledContent(L10n.t("任课教师", "Instructor"), value: item.teacher.ifEmpty("—"))
                     }
                     Section {
                         Button {
-                            app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: "全校开课查询")
+                            app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: L10n.t("全校开课查询", "Course Offerings"))
                         } label: {
-                            Label("在教务原站查看", systemImage: "safari")
+                            Label(L10n.t("在教务原站查看", "Open in Academic Portal"), systemImage: "safari")
                         }
                     }
                 }
-                .navigationTitle("课程信息")
+                .navigationTitle(L10n.t("课程信息", "Course Info"))
                 .navigationBarTitleDisplayMode(.inline)
             }
             .presentationDetents([.medium])
@@ -865,16 +875,16 @@ struct CourseLibraryView: View {
     private var librarySearchCard: some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("课程库检索").font(.headline)
-                Text("查询全校开设课程：课程号、课程名、学分、学时与开课院系。")
+                Text(L10n.t("课程库检索", "Course Catalog")).font(.headline)
+                Text(L10n.t("查询全校开设课程：课程号、课程名、学分、学时与开课院系。", "Search university-wide courses by code, title, credits, hours, or department."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("查询方式", selection: $fieldIndex) {
-                    Text("按课程名").tag(0)
-                    Text("按课程号").tag(1)
+                Picker(L10n.t("查询方式", "Search By"), selection: $fieldIndex) {
+                    Text(L10n.t("按课程名", "By Name")).tag(0)
+                    Text(L10n.t("按课程号", "By Code")).tag(1)
                 }
                 .pickerStyle(.segmented)
-                TextField(fieldIndex == 1 ? "输入课程号，例如 A08" : "输入课程名，例如 高等数学", text: $query)
+                TextField(fieldIndex == 1 ? L10n.t("输入课程号，例如 A08", "Enter course code, e.g. A08") : L10n.t("输入课程名，例如 高等数学", "Enter course name"), text: $query)
                     .padding(10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .submitLabel(.search)
@@ -884,17 +894,17 @@ struct CourseLibraryView: View {
                 } label: {
                     HStack {
                         if loading { ProgressView().tint(.white).controlSize(.small) }
-                        Text("查询").frame(maxWidth: .infinity)
+                        Text(L10n.t("查询", "Search")).frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
 
                 HStack {
-                    Text("结果来自教务课程库").font(.caption2).foregroundStyle(.secondary)
+                    Text(L10n.t("结果来自教务课程库", "Sourced from Academic Portal catalog")).font(.caption2).foregroundStyle(.secondary)
                     Spacer()
-                    Button("教务原站") {
-                        app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: "全校开课查询")
+                    Button(L10n.t("教务原站", "Portal")) {
+                        app.webTarget = WebContainerTarget(url: app.resolvedBaseUrl() + "manager/querycourse/index.jsdo", title: L10n.t("全校开课查询", "Course Offerings"))
                     }
                     .font(.caption.weight(.semibold))
                 }
@@ -906,14 +916,14 @@ struct CourseLibraryView: View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("检索结果").font(.headline)
+                    Text(L10n.t("检索结果", "Results")).font(.headline)
                     Spacer()
-                    Text("共 \(app.courseLibrary.count) 门课程")
+                    Text(L10n.isEnglish ? "\(app.courseLibrary.count) courses" : "共 \(app.courseLibrary.count) 门课程")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if app.courseLibrary.isEmpty {
-                    Text("没有匹配的课程，试试更短的关键词。")
+                    Text(L10n.t("没有匹配的课程，试试更短的关键词。", "No matching courses. Try a shorter keyword."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -932,7 +942,7 @@ struct CourseLibraryView: View {
                                             .foregroundStyle(.primary)
                                             .lineLimit(1)
                                     }
-                                    Text([item.credit.isEmpty ? "" : "\(item.credit) 学分", item.hours.isEmpty ? "" : "\(item.hours) 学时", item.college].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    Text([item.credit.isEmpty ? "" : (L10n.isEnglish ? "\(item.credit) cr" : "\(item.credit) 学分"), item.hours.isEmpty ? "" : (L10n.isEnglish ? "\(item.hours) hrs" : "\(item.hours) 学时"), item.college].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
@@ -1016,41 +1026,41 @@ struct EvaluationView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("教学评价助手")
+        .navigationTitle(L10n.t("教学评价助手", "Course Evaluation"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await app.loadEvaluations() }
-        .alert("确认批量教学评价", isPresented: $confirm) {
-            Button("确认使用以上配置提交") {
+        .alert(L10n.t("确认批量教学评价", "Confirm Batch Evaluation"), isPresented: $confirm) {
+            Button(L10n.t("确认使用以上配置提交", "Submit with These Settings")) {
                 #if DEBUG
                 if app.isDemoMode {
                     app.submitDemoEvaluations(ids: selectedIds)
-                    statusMessage = "演示模式已更新本地状态为「已评估」"
+                    statusMessage = L10n.t("演示模式已更新本地状态为「已评估」", "Demo mode marked selected courses as Evaluated locally")
                     selectedIds.removeAll()
                 } else {
-                    statusMessage = "正式环境请在内置教务原站确认问卷提交"
+                    statusMessage = L10n.t("正式环境请在内置教务原站确认问卷提交", "Please submit evaluations inside the Academic Portal browser.")
                 }
                 #else
-                statusMessage = "正式环境请在内置教务原站确认问卷提交"
+                statusMessage = L10n.t("正式环境请在内置教务原站确认问卷提交", "Please submit evaluations inside the Academic Portal browser.")
                 #endif
             }
-            Button("取消", role: .cancel) {}
+            Button(L10n.t("取消", "Cancel"), role: .cancel) {}
         } message: {
             #if DEBUG
-            Text("评分：\(defaultLevel)\n评语：\(commentText)\n演示模式仅更新本地状态，不会向学校提交。")
+            Text(L10n.isEnglish ? "Rating: \(defaultLevel)\nComment: \(commentText)\nDemo mode updates local state only." : "评分：\(defaultLevel)\n评语：\(commentText)\n演示模式仅更新本地状态，不会向学校提交。")
             #else
-            Text("评分：\(defaultLevel)\n评语：\(commentText)")
+            Text(L10n.isEnglish ? "Rating: \(defaultLevel)\nComment: \(commentText)" : "评分：\(defaultLevel)\n评语：\(commentText)")
             #endif
         }
         .sheet(item: $resultTask) { task in
             NavigationStack {
                 List {
                     Section(task.courseName) {
-                        LabeledContent("教师", value: task.teacher)
-                        LabeledContent("状态", value: task.status)
-                        LabeledContent("评价等级", value: defaultLevel)
+                        LabeledContent(L10n.t("教师", "Instructor"), value: task.teacher)
+                        LabeledContent(L10n.t("状态", "Status"), value: L10n.mapEvaluationStatus(task.status))
+                        LabeledContent(L10n.t("评价等级", "Rating"), value: defaultLevel)
                     }
                 }
-                .navigationTitle("评教结果")
+                .navigationTitle(L10n.t("评教结果", "Evaluation Result"))
                 .navigationBarTitleDisplayMode(.inline)
             }
             .presentationDetents([.medium])
@@ -1061,7 +1071,7 @@ struct EvaluationView: View {
     private var evaluationActionsCard: some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("自动获取本学期评教任务，统一选择默认评价等级与评语后批量提交。")
+                Text(L10n.t("自动获取本学期评教任务，统一选择默认评价等级与评语后批量提交。", "Fetch this term's evaluation tasks and apply a default rating and comment."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
@@ -1072,7 +1082,7 @@ struct EvaluationView: View {
                             loading = false
                         }
                     } label: {
-                        Label("刷新列表", systemImage: "arrow.clockwise")
+                        Label(L10n.t("刷新列表", "Refresh"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -1080,9 +1090,9 @@ struct EvaluationView: View {
                     Button {
                         let pending = app.evaluations.filter { !$0.completed }.map(\.id)
                         selectedIds = Set(pending)
-                        statusMessage = "已全选 \(pending.count) 门待评课程"
+                        statusMessage = L10n.isEnglish ? "Selected \(pending.count) pending courses" : "已全选 \(pending.count) 门待评课程"
                     } label: {
-                        Text("全选待评")
+                        Text(L10n.t("全选待评", "Select Pending"))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -1091,7 +1101,8 @@ struct EvaluationView: View {
                 Button {
                     confirm = true
                 } label: {
-                    Text("一键评教（\(selectedIds.isEmpty ? app.evaluations.filter { !$0.completed }.count : selectedIds.count) 门）")
+                    let count = selectedIds.isEmpty ? app.evaluations.filter { !$0.completed }.count : selectedIds.count
+                    Text(L10n.isEnglish ? "Evaluate Selected (\(count))" : "一键评教（\(count) 门）")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -1109,12 +1120,12 @@ struct EvaluationView: View {
     private var evaluationConfigCard: some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("统一评价配置").font(.headline)
-                Picker("默认评分", selection: $defaultLevel) {
+                Text(L10n.t("统一评价配置", "Default Evaluation Settings")).font(.headline)
+                Picker(L10n.t("默认评分", "Default Rating"), selection: $defaultLevel) {
                     ForEach(levels, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                TextField("评语内容", text: $commentText, axis: .vertical)
+                TextField(L10n.t("评语内容", "Comment"), text: $commentText, axis: .vertical)
                     .lineLimit(2...4)
                     .padding(10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1125,7 +1136,7 @@ struct EvaluationView: View {
     @ViewBuilder
     private var evaluationTasksColumn: some View {
         if app.evaluations.isEmpty {
-            ContentUnavailableView("暂无评教任务", systemImage: "checklist", description: Text("学校当前未返回评价记录，请确认评价是否开放"))
+            ContentUnavailableView(L10n.t("暂无评教任务", "No Evaluation Tasks"), systemImage: "checklist", description: Text(L10n.t("学校当前未返回评价记录，请确认评价是否开放", "No evaluation tasks returned by the portal.")))
                 .padding(.top, 20)
         } else {
             VStack(alignment: .leading, spacing: 12) {
@@ -1146,13 +1157,13 @@ struct EvaluationView: View {
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(task.courseName).font(.subheadline.weight(.semibold))
-                                Text("\(task.teacher) · \(task.status)")
+                                Text("\(task.teacher) · \(L10n.mapEvaluationStatus(task.status))")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if task.completed {
-                                Button("查看结果") {
+                                Button(L10n.t("查看结果", "Result")) {
                                     resultTask = task
                                 }
                                 .font(.caption.weight(.semibold))
@@ -1200,8 +1211,8 @@ struct TeachingProcessView: View {
     private var noClassCard: some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(app.confirmedProcessClass.map { "这份进程表没有列出「\($0.name)」" } ?? "还没有指定班级").font(.headline)
-                Button("选择班级", action: openPicker).disabled(app.processClassScope == nil)
+                Text(app.confirmedProcessClass.map { L10n.isEnglish ? "This schedule does not list \"\($0.name)\"" : "这份进程表没有列出「\($0.name)」" } ?? L10n.t("还没有指定班级", "No Class Selected")).font(.headline)
+                Button(L10n.t("选择班级", "Select Class"), action: openPicker).disabled(app.processClassScope == nil)
             }
         }
     }
@@ -1257,7 +1268,7 @@ struct TeachingProcessView: View {
                         }
                     }
                 } else {
-                    ContentUnavailableView("教学进程数据缺失", systemImage: "calendar.badge.exclamationmark")
+                    ContentUnavailableView(L10n.t("教学进程数据缺失", "Academic Calendar Unavailable"), systemImage: "calendar.badge.exclamationmark")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -1266,7 +1277,7 @@ struct TeachingProcessView: View {
         .onAppear { today = TeachingProcessDecoder.localDay() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { today = TeachingProcessDecoder.localDay() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = TeachingProcessDecoder.localDay() }
-        .navigationTitle("教学进程")
+        .navigationTitle(L10n.t("教学进程", "Academic Calendar & Phases"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: app.processClassScope) { _, _ in previewClass = nil; showPicker = false }
         .onChange(of: semester?.id) { _, _ in previewClass = nil }
@@ -1290,8 +1301,8 @@ struct TeachingProcessView: View {
                         }
                     }
                 }
-                .searchable(text: $classSearch, prompt: "搜索班级")
-                .navigationTitle("指定我的班级")
+                .searchable(text: $classSearch, prompt: L10n.t("搜索班级", "Search class"))
+                .navigationTitle(L10n.t("指定我的班级", "Select My Class"))
                 .navigationBarTitleDisplayMode(.inline)
             }
             .adaptiveSheetSizing(.form)
@@ -1302,10 +1313,10 @@ struct TeachingProcessView: View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("本科教学进程").font(.headline)
+                    Text(L10n.t("本科教学进程", "Academic Calendar & Phases")).font(.headline)
                     Spacer()
                     if file.semesters.count > 1 {
-                        Picker("选择学期", selection: Binding(
+                        Picker(L10n.t("选择学期", "Term"), selection: Binding(
                             get: { semester.id }, set: { selectedSemesterId = $0 }
                         )) {
                             ForEach(file.semesters) { item in Text(item.label).tag(item.id) }
@@ -1313,10 +1324,10 @@ struct TeachingProcessView: View {
                         .pickerStyle(.menu)
                     }
                 }
-                Text("\(semester.label) · \(semester.weeks.count) 周 · \(semester.campuses.count) 校区 / \(allClasses.count) 个班")
+                Text(L10n.isEnglish ? "\(semester.label) · \(semester.weeks.count) wks · \(semester.campuses.count) campuses / \(allClasses.count) classes" : "\(semester.label) · \(semester.weeks.count) 周 · \(semester.campuses.count) 校区 / \(allClasses.count) 个班")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("原站更新日期：\(file.sourceUpdatedAt)")
+                Text(L10n.isEnglish ? "Source updated: \(file.sourceUpdatedAt)" : "原站更新日期：\(file.sourceUpdatedAt)")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -1333,20 +1344,20 @@ struct TeachingProcessView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(displayedClass == app.confirmedProcessClass ? "我的班级" : "正在查看").font(.caption).foregroundStyle(.secondary)
+                        Text(displayedClass == app.confirmedProcessClass ? L10n.t("我的班级", "My Class") : L10n.t("正在查看", "Viewing")).font(.caption).foregroundStyle(.secondary)
                         Text(klass.name).font(.title3.bold())
-                        Text("周学时 \(klass.hours)")
+                        Text(L10n.isEnglish ? "\(klass.hours) hrs/week" : "周学时 \(klass.hours)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let previewClass, previewClass != app.confirmedProcessClass {
-                        Button("设为我的班级") {
+                        Button(L10n.t("设为我的班级", "Set as My Class")) {
                             app.setTeachingProcessClass(previewClass, for: app.processClassScope)
                             self.previewClass = nil
                         }.buttonStyle(.bordered).controlSize(.small).disabled(app.processClassScope == nil)
                     } else {
-                        Button("换班级", action: openPicker).buttonStyle(.bordered).controlSize(.small).disabled(app.processClassScope == nil)
+                        Button(L10n.t("换班级", "Change"), action: openPicker).buttonStyle(.bordered).controlSize(.small).disabled(app.processClassScope == nil)
                     }
                 }
                 HStack(spacing: 8) {
@@ -1358,22 +1369,22 @@ struct TeachingProcessView: View {
                     }
                 }
                 if progress.week != nil {
-                    Text(currentLabel ?? "原表未列本周安排")
+                    Text(currentLabel ?? L10n.t("原表未列本周安排", "Not listed for this week"))
                         .font(.headline)
                         .foregroundStyle(AppTheme.brand)
                 }
 
                 Divider()
-                Text("各周安排").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(L10n.t("各周安排", "Weekly Schedule")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(semester.weeks, id: \.w) { week in
                     let stage = TeachingProcessDecoder.classStage(cells, week: week.w)
                     let isCurrent = week.w == progress.week
                     HStack {
-                        Text("第 \(week.w) 周")
+                        Text(L10n.weekLabel(week.w))
                             .font(.caption.weight(isCurrent ? .bold : .medium))
                             .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
-                            .frame(width: 56, alignment: .leading)
-                        Text(stage ?? "原表未列安排")
+                            .frame(width: 60, alignment: .leading)
+                        Text(stage ?? L10n.t("原表未列安排", "Not listed"))
                             .font(.caption.weight(isCurrent ? .semibold : .regular))
                         Spacer()
                         Text("\(week.mon)~\(week.sun)")
@@ -1390,9 +1401,9 @@ struct TeachingProcessView: View {
 
     private var allClassesCard: some View {
         GlassCard(padding: 14) {
-            DisclosureGroup("全部班级的进程（\(allClasses.count)）", isExpanded: $showAllClasses) {
+            DisclosureGroup(L10n.isEnglish ? "All Classes (\(allClasses.count))" : "全部班级的进程（\(allClasses.count)）", isExpanded: $showAllClasses) {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("搜索班级，例如：软件、电气", text: $classSearch)
+                    TextField(L10n.t("搜索班级，例如：软件、电气", "Search class name"), text: $classSearch)
                         .padding(8)
                         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
                         .padding(.top, 6)
@@ -1416,7 +1427,7 @@ struct TeachingProcessView: View {
 
     private func legendCard(semester: ProcessSemester) -> some View {
         GlassCard(padding: 14) {
-            DisclosureGroup("符号与阶段说明", isExpanded: $showLegend) {
+            DisclosureGroup(L10n.t("符号与阶段说明", "Legend & Phase Notes"), isExpanded: $showLegend) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(semester.legend, id: \.self) { line in
                         Text(line).font(.caption).foregroundStyle(.secondary)

@@ -9,9 +9,9 @@ struct AcademicHubView: View {
         VStack(spacing: 0) {
             AppStatusBannerBar()
 
-            Picker("学业", selection: $app.academicSegment) {
-                Text("成绩单").tag(0)
-                Text("考试日程").tag(1)
+            Picker(L10n.t("学业", "Academics"), selection: $app.academicSegment) {
+                Text(L10n.t("成绩单", "Transcript")).tag(0)
+                Text(L10n.t("考试日程", "Exams")).tag(1)
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: horizontalSizeClass == .regular ? 360 : .infinity)
@@ -27,7 +27,7 @@ struct AcademicHubView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("学业")
+        .navigationTitle(L10n.t("学业", "Academics"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             let scope = app.studentId.isEmpty ? "default" : app.studentId
@@ -162,7 +162,7 @@ struct ScoresView: View {
                     ScoreDetailContent(item: entry.item)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("关闭") { selectedScore = nil }
+                                Button(L10n.t("关闭", "Close")) { selectedScore = nil }
                             }
                         }
                 }
@@ -190,13 +190,13 @@ struct ScoresView: View {
                 GradeForecastCard()
                     .id(GradeForecastSource.account(app.username))
                 searchAndFilterBar
-                Text("\(filtered.count) 门课程")
+                Text(L10n.isEnglish ? "\(filtered.count) courses" : "\(filtered.count) 门课程")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
 
                 if filtered.isEmpty {
-                    ContentUnavailableView("未找到成绩记录", systemImage: "doc.text.magnifyingglass", description: Text("尝试调整搜索词或重置筛选条件"))
+                    ContentUnavailableView(L10n.t("未找到成绩记录", "No Grades Found"), systemImage: "doc.text.magnifyingglass", description: Text(L10n.t("尝试调整搜索词或重置筛选条件", "Try adjusting your search or resetting filters")))
                         .padding(.top, 24)
                 } else {
                     LazyVGrid(
@@ -221,7 +221,7 @@ struct ScoresView: View {
         return TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("学业概览")
+                    Text(L10n.t("学业概览", "Academic Overview"))
                         .font(.headline)
                     Spacer()
                     StatusPill(text: s.risk.label, color: s.risk.level == "none" ? AppTheme.emerald : .red)
@@ -229,12 +229,12 @@ struct ScoresView: View {
 
                 LazyVGrid(columns: gridCols, spacing: 12) {
                     statTile(title: "GPA", value: s.gpaAvailable ? String(format: "%.2f", s.gpa) : "—", tint: AppTheme.brand)
-                    statTile(title: "均分", value: s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "—", tint: .primary)
-                    statTile(title: "学分", value: "\(formatCleanNumber(s.earnedCredits))/\(formatCleanNumber(s.totalCredits))", tint: .primary)
-                    statTile(title: "挂科", value: "\(s.failedCount)", tint: s.failedCount > 0 ? .red : .primary)
+                    statTile(title: L10n.t("均分", "Avg"), value: s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "—", tint: .primary)
+                    statTile(title: L10n.t("学分", "Credits"), value: "\(formatCleanNumber(s.earnedCredits))/\(formatCleanNumber(s.totalCredits))", tint: .primary)
+                    statTile(title: L10n.t("挂科", "Failed"), value: "\(s.failedCount)", tint: s.failedCount > 0 ? .red : .primary)
                 }
 
-                Text("已出分 \(s.gradedCourseCount)/\(s.courseCount) 门必修课 · \(formatCleanNumber(s.gradedCredits)) 学分")
+                Text(L10n.isEnglish ? "Graded \(s.gradedCourseCount)/\(s.courseCount) required courses · \(L10n.creditsLabel(s.gradedCredits))" : "已出分 \(s.gradedCourseCount)/\(s.courseCount) 门必修课 · \(formatCleanNumber(s.gradedCredits)) 学分")
                     .font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(isExpanded: $showAlgo) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -244,25 +244,25 @@ struct ScoresView: View {
                             .padding(.top, 6)
 
                         algorithmRow(
-                            title: "① 学位证算法",
-                            detail: String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
+                            title: L10n.t("① 学位证算法", "① Degree GPA"),
+                            detail: L10n.isEnglish ? String(format: "Threshold %.1f · Top 1 Cat E + top 1 remaining A–E", s.degree.threshold) : String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
                             value: s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "—",
-                            status: s.degree.gpaAvailable ? (s.degree.qualified ? "达标" : "未达标") : "待出分",
+                            status: s.degree.gpaAvailable ? (s.degree.qualified ? L10n.t("达标", "Met") : L10n.t("未达标", "Not Met")) : L10n.t("待出分", "Pending"),
                             ok: s.degree.qualified
                         )
 
                         RecommendConditionView(result: s.recommend)
 
                         algorithmRow(
-                            title: "③ 学业风险预警",
+                            title: L10n.t("③ 学业风险预警", "③ Academic Standing"),
                             detail: s.risk.description,
                             value: s.risk.label,
-                            status: s.risk.level == "none" ? "正常" : "预警",
+                            status: s.risk.level == "none" ? L10n.t("正常", "Good") : L10n.t("预警", "Warning"),
                             ok: s.risk.level == "none"
                         )
                     }
                 } label: {
-                    Text(showAlgo ? "收起算法" : "特色算法详情")
+                    Text(showAlgo ? L10n.t("收起算法", "Hide Details") : L10n.t("特色算法详情", "Algorithm Details"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.brand)
                 }
@@ -285,7 +285,7 @@ struct ScoresView: View {
     }
 
     private func algorithmRow(title: String, detail: String, value: String, status: String, ok: Bool) -> some View {
-        let tint: Color = status == "待出分" ? .secondary : (ok ? AppTheme.emerald : .red)
+        let tint: Color = (status == "待出分" || status == "Pending") ? .secondary : (ok ? AppTheme.emerald : .red)
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -311,7 +311,7 @@ struct ScoresView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索课程名或课号...", text: $query)
+                    TextField(L10n.t("搜索课程名或课号...", "Search course name or code..."), text: $query)
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -344,21 +344,21 @@ struct ScoresView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    filterChip(semester == "全部学期" ? "学期: 全部" : semester, active: semester != "全部学期") {
+                    filterChip(semester == "全部学期" ? L10n.t("学期: 全部", "Term: All") : semester, active: semester != "全部学期") {
                         showFilterSheet = true
                     }
-                    filterChip("性质: \(propertyFilter)", active: propertyFilter != "全部") {
+                    filterChip(L10n.isEnglish ? "Type: \(displayPropertyOption(propertyFilter))" : "性质: \(propertyFilter)", active: propertyFilter != "全部") {
                         if let idx = propertyOptions.firstIndex(of: propertyFilter) {
                             propertyFilter = propertyOptions[(idx + 1) % propertyOptions.count]
                         }
                     }
-                    filterChip("状态: \(passFilter)", active: passFilter != "全部") {
+                    filterChip(L10n.isEnglish ? "Status: \(displayPassOption(passFilter))" : "状态: \(passFilter)", active: passFilter != "全部") {
                         if let idx = passOptions.firstIndex(of: passFilter) {
                             passFilter = passOptions[(idx + 1) % passOptions.count]
                         }
                     }
                     if activeFilterCount > 0 || !query.isEmpty {
-                        Button("重置") {
+                        Button(L10n.t("重置", "Reset")) {
                             semester = "全部学期"
                             propertyFilter = "全部"
                             passFilter = "全部"
@@ -384,10 +384,27 @@ struct ScoresView: View {
         .buttonStyle(.plain)
     }
 
+    private func displayPropertyOption(_ raw: String) -> String {
+        switch raw {
+        case "全部": return L10n.t("全部", "All")
+        default: return L10n.mapCourseProperty(raw)
+        }
+    }
+
+    private func displayPassOption(_ raw: String) -> String {
+        switch raw {
+        case "全部": return L10n.t("全部", "All")
+        case "仅及格": return L10n.t("仅及格", "Passed")
+        case "未通过": return L10n.t("未通过", "Failed")
+        case "待出分": return L10n.t("待出分", "Pending")
+        default: return raw
+        }
+    }
+
     private func scoreRow(_ entry: DedupedScore) -> some View {
         let item = entry.item
         let scoreTint: Color = item.pending ? .secondary : (item.passed ? AppTheme.brand : .red)
-        let displayScore = item.score.isEmpty ? (item.pending ? "待出分" : "—") : item.score
+        let displayScore = item.score.isEmpty ? (item.pending ? L10n.t("待出分", "Pending") : "—") : L10n.mapScoreLevel(item.score)
         return Button {
             selectedScore = entry
         } label: {
@@ -400,15 +417,15 @@ struct ScoresView: View {
                             .lineLimit(2)
                         HStack(spacing: 6) {
                             if item.pending {
-                                StatusPill(text: "待出分", color: .orange)
+                                StatusPill(text: L10n.t("待出分", "Pending"), color: .orange)
                             } else if !item.passed {
-                                StatusPill(text: "未通过", color: .red)
+                                StatusPill(text: L10n.t("未通过", "Failed"), color: .red)
                             }
                             if entry.recordCount > 1 {
-                                StatusPill(text: "补考/重修已合并", color: .purple)
+                                StatusPill(text: L10n.t("补考/重修已合并", "Makeup/Retake Merged"), color: .purple)
                             }
                         }
-                        Text("\(GpaCalculator.semesterLabel(year: item.year, term: item.term)) · \(item.property) · \(formatCleanNumber(item.credit)) 学分")
+                        Text("\(GpaCalculator.semesterLabel(year: item.year, term: item.term)) · \(L10n.mapCourseProperty(item.property)) · \(L10n.creditsLabel(item.credit))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -428,38 +445,38 @@ struct ScoresView: View {
     private var scoreFilterSheet: some View {
         NavigationStack {
             Form {
-                Section("学期") {
-                    Picker("学期", selection: $semester) {
-                        ForEach(semesters, id: \.self) { Text($0).tag($0) }
+                Section(L10n.t("学期", "Term")) {
+                    Picker(L10n.t("学期", "Term"), selection: $semester) {
+                        ForEach(semesters, id: \.self) { Text($0 == "全部学期" ? L10n.t("全部学期", "All Terms") : $0).tag($0) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
-                Section("课程性质") {
-                    Picker("课程性质", selection: $propertyFilter) {
-                        ForEach(propertyOptions, id: \.self) { Text($0).tag($0) }
+                Section(L10n.t("课程性质", "Course Property")) {
+                    Picker(L10n.t("课程性质", "Course Property"), selection: $propertyFilter) {
+                        ForEach(propertyOptions, id: \.self) { Text(displayPropertyOption($0)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 }
-                Section("通过状态") {
-                    Picker("通过状态", selection: $passFilter) {
-                        ForEach(passOptions, id: \.self) { Text($0).tag($0) }
+                Section(L10n.t("通过状态", "Pass Status")) {
+                    Picker(L10n.t("通过状态", "Pass Status"), selection: $passFilter) {
+                        ForEach(passOptions, id: \.self) { Text(displayPassOption($0)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 }
                 Section {
-                    Button("全部重置", role: .destructive) {
+                    Button(L10n.t("全部重置", "Reset All"), role: .destructive) {
                         semester = "全部学期"
                         propertyFilter = "全部"
                         passFilter = "全部"
                     }
                 }
             }
-            .navigationTitle("筛选成绩")
+            .navigationTitle(L10n.t("筛选成绩", "Filter Grades"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成（\(filtered.count) 门）") { showFilterSheet = false }
+                    Button(L10n.isEnglish ? "Done (\(filtered.count))" : "完成（\(filtered.count) 门）") { showFilterSheet = false }
                 }
             }
         }
@@ -484,28 +501,35 @@ struct ScoreDetailContent: View {
                 .padding(.vertical, 4)
 
                 HStack(spacing: 10) {
-                    detailMetric("总评分数", value: item.score.isEmpty ? (item.pending ? "待出分" : "—") : item.score, color: item.pending ? .secondary : (item.passed ? AppTheme.brand : .red))
-                    detailMetric("学分", value: formatCleanNumber(item.credit), color: .primary)
-                    detailMetric("学时", value: "\(item.hours)", color: .primary)
+                    detailMetric(L10n.t("总评分数", "Score"), value: item.score.isEmpty ? (item.pending ? L10n.t("待出分", "Pending") : "—") : L10n.mapScoreLevel(item.score), color: item.pending ? .secondary : (item.passed ? AppTheme.brand : .red))
+                    detailMetric(L10n.t("学分", "Credits"), value: formatCleanNumber(item.credit), color: .primary)
+                    detailMetric(L10n.t("学时", "Hours"), value: "\(item.hours)", color: .primary)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
 
-            Section("修读信息") {
-                LabeledContent("修读学年学期", value: "\(item.year) 学年 第 \(item.term) 学期")
-                LabeledContent("选课属性", value: item.property)
-                LabeledContent("所属课组", value: item.courseGroup.ifEmpty("无"))
-                LabeledContent("考试性质", value: item.examType)
+            Section(L10n.t("修读信息", "Enrollment Info")) {
+                LabeledContent(L10n.t("修读学年学期", "Academic Term"), value: L10n.isEnglish ? "\(item.year) · Term \(item.term)" : "\(item.year) 学年 第 \(item.term) 学期")
+                LabeledContent(L10n.t("选课属性", "Property"), value: L10n.mapCourseProperty(item.property))
+                LabeledContent(L10n.t("所属课组", "Course Group"), value: item.courseGroup.ifEmpty(L10n.t("无", "None")))
+                LabeledContent(L10n.t("考试性质", "Exam Type"), value: L10n.mapExamType(item.examType))
             }
 
-            Section("成绩信息") {
-                LabeledContent("及格状态", value: item.pending ? "待出分" : (item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")"))
+            Section(L10n.t("成绩信息", "Grade Info")) {
+                LabeledContent(
+                    L10n.t("及格状态", "Status"),
+                    value: item.pending
+                        ? L10n.t("待出分", "Pending")
+                        : (item.passed
+                            ? (L10n.t("及格", "Pass") + (item.passMark.isEmpty ? "" : " (\(item.passMark))"))
+                            : (L10n.t("未通过", "Fail") + (item.passMark.isEmpty ? "" : " (\(item.passMark))")))
+                )
                     .foregroundStyle(item.pending ? Color.secondary : (item.passed ? Color.primary : Color.red))
-                LabeledContent("单科绩点", value: GpaCalculator.hasGradedScore(item) ? String(format: "%.2f", GpaCalculator.gradePoint(item.score)) : "—")
-                LabeledContent("备注", value: item.remark.ifEmpty("无"))
+                LabeledContent(L10n.t("单科绩点", "Course GPA"), value: GpaCalculator.hasGradedScore(item) ? String(format: "%.2f", GpaCalculator.gradePoint(item.score)) : "—")
+                LabeledContent(L10n.t("备注", "Remarks"), value: item.remark.ifEmpty(L10n.t("无", "None")))
             }
         }
-        .navigationTitle("课程成绩明细")
+        .navigationTitle(L10n.t("课程成绩明细", "Grade Details"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -529,7 +553,7 @@ struct ScoreDetailSheet: View {
             ScoreDetailContent(item: item)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("关闭") { dismiss() }
+                        Button(L10n.t("关闭", "Close")) { dismiss() }
                     }
                 }
         }
@@ -546,13 +570,13 @@ struct ExamsView: View {
         let isRegular = horizontalSizeClass == .regular
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("近期考试（\(app.upcomingExams.count) 门）")
+                Text(L10n.isEnglish ? "Upcoming Exams (\(app.upcomingExams.count))" : "近期考试（\(app.upcomingExams.count) 门）")
                     .font(.headline)
                     .padding(.horizontal, 4)
 
                 if !app.examHistoryComplete {
                     GlassCard(padding: 14) {
-                        Label(app.exams.isEmpty ? "尚未获得完整考试安排，请同步重试。" : "考试历史未同步完整，当前显示本机已保存的记录。", systemImage: "clock.arrow.circlepath")
+                        Label(app.exams.isEmpty ? L10n.t("尚未获得完整考试安排，请同步重试。", "Complete exam schedule unavailable. Please sync again.") : L10n.t("考试历史未同步完整，当前显示本机已保存的记录。", "Exam history is incomplete; showing locally saved records."), systemImage: "clock.arrow.circlepath")
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                     }
@@ -560,15 +584,15 @@ struct ExamsView: View {
                 if app.upcomingExams.isEmpty {
                     GlassCard(padding: 20) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(app.examHistoryComplete ? "近期暂无待考科目" : "近期考试暂未确认", systemImage: app.examHistoryComplete ? "calendar.badge.checkmark" : "exclamationmark.circle")
+                            Label(app.examHistoryComplete ? L10n.t("近期暂无待考科目", "No Upcoming Exams") : L10n.t("近期考试暂未确认", "Upcoming Exams Unconfirmed"), systemImage: app.examHistoryComplete ? "calendar.badge.checkmark" : "exclamationmark.circle")
                                 .font(.headline)
-                            Text(!app.examHistoryComplete ? "获得完整考试历史后才能确认近期安排。" : app.finishedExams.isEmpty ? "目前没有待考安排。" : "当前已公布的 \(app.finishedExams.count) 门考试均已结束，可前往二级页查看与筛选历史考试。")
+                            Text(!app.examHistoryComplete ? L10n.t("获得完整考试历史后才能确认近期安排。", "Sync complete exam history to confirm upcoming exams.") : app.finishedExams.isEmpty ? L10n.t("目前没有待考安排。", "You have no upcoming exams.") : (L10n.isEnglish ? "All \(app.finishedExams.count) published exams are completed. Open All Exams to filter past records." : "当前已公布的 \(app.finishedExams.count) 门考试均已结束，可前往二级页查看与筛选历史考试。"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 } else {
-                    ExamCalendarShareButton(exams: app.upcomingExams, label: "导出近期考试日历")
+                    ExamCalendarShareButton(exams: app.upcomingExams, label: L10n.t("导出近期考试日历", "Export Upcoming Exams"))
                     LazyVGrid(
                         columns: AdaptiveLayout.gridColumns(isRegular: isRegular, minWidth: 320, spacing: 12),
                         spacing: 12
@@ -587,10 +611,10 @@ struct ExamsView: View {
                             HStack {
                                 IconTile(systemImage: "clock.arrow.circlepath", tint: AppTheme.brand, size: 36)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("全部考试（\(app.exams.count) 门）")
+                                    Text(L10n.isEnglish ? "All Exams (\(app.exams.count))" : "全部考试（\(app.exams.count) 门）")
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                    Text("筛选未开考与已结束的历史考试")
+                                    Text(L10n.t("筛选未开考与已结束的历史考试", "Filter upcoming and completed exams"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -619,27 +643,27 @@ struct ExamsView: View {
                     Text(exam.courseName)
                         .font(.headline)
                         .lineLimit(2)
-                    Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
+                    Label(exam.time.ifEmpty(L10n.t("时间待定", "Time TBD")), systemImage: "calendar")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
+                    Label(exam.location.ifEmpty(L10n.t("考场待定", "Room TBD")), systemImage: "mappin.and.ellipse")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([L10n.mapExamType(exam.property), exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
                 VStack(spacing: 2) {
                     if exam.countdownDays <= 0 {
-                        Text("今天")
+                        Text(L10n.t("今天", "Today"))
                             .font(.headline.bold())
                             .foregroundStyle(tint)
                     } else {
                         Text("\(exam.countdownDays)")
                             .font(.title2.monospacedDigit().bold())
                             .foregroundStyle(tint)
-                        Text("天后")
+                        Text(L10n.t("天后", exam.countdownDays == 1 ? "day" : "days"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
@@ -686,13 +710,13 @@ struct ExamHistoryView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !app.examHistoryComplete {
                     GlassCard(padding: 14) {
-                        Label("考试历史未同步完整，当前显示本机已保存的记录。", systemImage: "clock.arrow.circlepath")
+                        Label(L10n.t("考试历史未同步完整，当前显示本机已保存的记录。", "Exam history is incomplete; showing locally saved records."), systemImage: "clock.arrow.circlepath")
                             .font(.subheadline)
                     }
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索课程名、考场或课程号", text: $query)
+                    TextField(L10n.t("搜索课程名、考场或课程号", "Search course, room, or code"), text: $query)
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -705,9 +729,9 @@ struct ExamHistoryView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        statusChip("全部 (\(app.exams.count))", selected: filter == 0) { filter = 0 }
-                        statusChip("未开考 (\(app.upcomingExams.count))", selected: filter == 1) { filter = 1 }
-                        statusChip("已结束 (\(app.finishedExams.count))", selected: filter == 2) { filter = 2 }
+                        statusChip(L10n.isEnglish ? "All (\(app.exams.count))" : "全部 (\(app.exams.count))", selected: filter == 0) { filter = 0 }
+                        statusChip(L10n.isEnglish ? "Upcoming (\(app.upcomingExams.count))" : "未开考 (\(app.upcomingExams.count))", selected: filter == 1) { filter = 1 }
+                        statusChip(L10n.isEnglish ? "Completed (\(app.finishedExams.count))" : "已结束 (\(app.finishedExams.count))", selected: filter == 2) { filter = 2 }
                     }
                     .padding(.vertical, 2)
                 }
@@ -716,7 +740,7 @@ struct ExamHistoryView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(properties, id: \.self) { prop in
-                                statusChip(prop, selected: property == prop) {
+                                statusChip(L10n.mapExamType(prop), selected: property == prop) {
                                     property = (property == prop) ? "全部" : prop
                                 }
                             }
@@ -726,10 +750,10 @@ struct ExamHistoryView: View {
                 }
 
                 if !items.isEmpty {
-                    ExamCalendarShareButton(exams: items, label: "导出筛选结果到日历")
+                    ExamCalendarShareButton(exams: items, label: L10n.t("导出筛选结果到日历", "Export Filtered Exams"))
                 }
                 if items.isEmpty {
-                    ContentUnavailableView("暂无考试记录", systemImage: "exclamationmark.circle")
+                    ContentUnavailableView(L10n.t("暂无考试记录", "No Exam Records"), systemImage: "exclamationmark.circle")
                         .padding(.top, 36)
                 } else {
                     LazyVGrid(
@@ -738,10 +762,10 @@ struct ExamHistoryView: View {
                     ) {
                         ForEach(items) { exam in
                             let badge: (String, Color) = {
-                                if exam.isFinished { return ("已结束", .secondary) }
-                                if exam.countdownDays <= 0 { return ("今日开考", .red) }
-                                if exam.countdownDays <= 3 { return ("还有 \(exam.countdownDays) 天", .red) }
-                                return ("还有 \(exam.countdownDays) 天", AppTheme.brand)
+                                if exam.isFinished { return (L10n.t("已结束", "Completed"), .secondary) }
+                                if exam.countdownDays <= 0 { return (L10n.t("今日开考", "Today"), .red) }
+                                if exam.countdownDays <= 3 { return (L10n.isEnglish ? "In \(exam.countdownDays)d" : "还有 \(exam.countdownDays) 天", .red) }
+                                return (L10n.isEnglish ? "In \(exam.countdownDays)d" : "还有 \(exam.countdownDays) 天", AppTheme.brand)
                             }()
                             GlassCard(padding: 14, cornerRadius: 18) {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -752,13 +776,13 @@ struct ExamHistoryView: View {
                                         Spacer()
                                         StatusPill(text: badge.0, color: badge.1)
                                     }
-                                    Label(exam.time.ifEmpty("时间待定"), systemImage: "calendar")
+                                    Label(exam.time.ifEmpty(L10n.t("时间待定", "Time TBD")), systemImage: "calendar")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    Label(exam.location.ifEmpty("考场待定"), systemImage: "mappin.and.ellipse")
+                                    Label(exam.location.ifEmpty(L10n.t("考场待定", "Room TBD")), systemImage: "mappin.and.ellipse")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    Text([exam.property, exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    Text([L10n.mapExamType(exam.property), exam.courseId].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption2)
                                         .foregroundStyle(.tertiary)
                                 }
@@ -772,7 +796,7 @@ struct ExamHistoryView: View {
             .adaptiveScrollBottomPadding(compact: 112, regular: 40)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("全部考试")
+        .navigationTitle(L10n.t("全部考试", "All Exams"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -796,20 +820,20 @@ private struct RecommendConditionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 8) {
-                Text("推免成绩条件自检").font(.subheadline.weight(.semibold))
+                Text(L10n.t("推免成绩条件自检", "Postgraduate Recommendation Check")).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
                 StatusPill(text: result.statusLabel, color: result.status == "met" ? AppTheme.emerald : result.status == "unmet" ? .red : .secondary)
             }
             Text(result.scopeLabel).font(.caption).foregroundStyle(.secondary)
             Text(result.retakeText).font(.title2.monospacedDigit().bold())
-            Text(result.policy == nil ? "已记录的必修补考/重修门数" : "补考/重修课程数（含不合格任选）").font(.caption).foregroundStyle(.secondary)
-            Text((result.policy == nil ? "必修成绩" : "非任选成绩") + " · " + result.passText).font(.subheadline)
-            if result.pendingCount > 0 { Text("待出分 \(result.pendingCount) 门").font(.caption).foregroundStyle(.secondary) }
-            if result.unknownCount > 0 { Text("课程信息待核对 \(result.unknownCount) 门").font(.caption).foregroundStyle(.secondary) }
+            Text(result.policy == nil ? L10n.t("已记录的必修补考/重修门数", "Recorded required makeup/retake courses") : L10n.t("补考/重修课程数（含不合格任选）", "Makeup/retake courses (incl. failed electives)")).font(.caption).foregroundStyle(.secondary)
+            Text((result.policy == nil ? L10n.t("必修成绩", "Required Grades") : L10n.t("非任选成绩", "Non-elective Grades")) + " · " + result.passText).font(.subheadline)
+            if result.pendingCount > 0 { Text(L10n.isEnglish ? "\(result.pendingCount) pending" : "待出分 \(result.pendingCount) 门").font(.caption).foregroundStyle(.secondary) }
+            if result.unknownCount > 0 { Text(L10n.isEnglish ? "\(result.unknownCount) need verification" : "课程信息待核对 \(result.unknownCount) 门").font(.caption).foregroundStyle(.secondary) }
             if let policy=result.policy, let url=URL(string:policy.reference) {
-                Text("核对第4条两项成绩条件，不含排名及其他资格条件。").font(.caption).foregroundStyle(.secondary)
-                Link(destination:url) { Label("学院细则 · \(policy.date)",systemImage:"arrow.up.right.square").font(.caption.weight(.semibold)) }
-            } else { Text("正式条件请查看所在学院对应年级的细则。").font(.caption).foregroundStyle(.secondary) }
+                Text(L10n.t("核对第4条两项成绩条件，不含排名及其他资格条件。", "Checks the two grade criteria under Article 4; excludes ranking and other requirements.")).font(.caption).foregroundStyle(.secondary)
+                Link(destination:url) { Label(L10n.isEnglish ? "Policy · \(policy.date)" : "学院细则 · \(policy.date)",systemImage:"arrow.up.right.square").font(.caption.weight(.semibold)) }
+            } else { Text(L10n.t("正式条件请查看所在学院对应年级的细则。", "Check your college's official policy for exact eligibility rules.")).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -838,20 +862,20 @@ private struct ExamCalendarShareButton: View {
                     guard result.exported > 0 else { return }
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("BetterHRBUST-calendar-\(UUID().uuidString)", isDirectory: true)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    let url = directory.appendingPathComponent("考试日历.ics")
+                    let url = directory.appendingPathComponent(L10n.isEnglish ? "exams.ics" : "考试日历.ics")
                     try Data(result.calendar.utf8).write(to: url, options: .atomic)
                     shareFile = ExamCalendarFile(url: url)
                 } catch {
                     failure = true
                 }
             } label: {
-                Label("\(label) · \(valid) 场", systemImage: "calendar.badge.plus")
+                Label(L10n.isEnglish ? "\(label) · \(valid)" : "\(label) · \(valid) 场", systemImage: "calendar.badge.plus")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .disabled(valid == 0)
             if valid < exams.count {
-                Text("\(exams.count - valid) 场缺少有效考试日期或时间，暂不导出")
+                Text(L10n.isEnglish ? "\(exams.count - valid) exams skipped (missing valid date/time)" : "\(exams.count - valid) 场缺少有效考试日期或时间，暂不导出")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -859,8 +883,8 @@ private struct ExamCalendarShareButton: View {
         .sheet(item: $shareFile) { file in
             ExamCalendarActivity(file: file.url)
         }
-        .alert("未能导出日历文件", isPresented: $failure) {
-            Button("确定", role: .cancel) {}
+        .alert(L10n.t("未能导出日历文件", "Failed to Export Calendar"), isPresented: $failure) {
+            Button(L10n.t("确定", "OK"), role: .cancel) {}
         }
     }
 }

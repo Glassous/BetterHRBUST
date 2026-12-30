@@ -27,9 +27,9 @@ func renderConnectionModeButtons(c *ui.Context, s *app.State, keyPrefix string) 
 		Label string
 		Icon  md3e.IconDraw
 	}{
-		{config.ConnectionModeDirect, "校园网直连", symbols.Lan.Draw},
+		{config.ConnectionModeDirect, s.T("desktop.atrust.direct"), symbols.Lan.Draw},
 		{config.ConnectionModeATrust, "aTrust", symbols.VpnKey.Draw},
-		{config.ConnectionModeCustom, "自定义地址", symbols.Tune.Draw},
+		{config.ConnectionModeCustom, s.T("desktop.atrust.customBase"), symbols.Tune.Draw},
 	}
 	for _, item := range modes {
 		itemCopy := item
@@ -67,41 +67,41 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 	panel.Children(func() {
 		if keyPrefix != "login" {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-				md3e.TitleText(c, "aTrust 校园通道", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurface})
+				md3e.TitleText(c, s.T("desktop.atrust.channelTitle"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurface})
 				if s.ATrust.Checking {
-					theme.StatusPill(c, "检测中", theme.StatusInfo, theme.StatusPillOptions{Dot: true})
+					theme.StatusPill(c, s.T("desktop.atrust.checking"), theme.StatusInfo, theme.StatusPillOptions{Dot: true})
 				} else if s.ATrust.Connected && s.ATrust.HasWebProxy {
-					theme.StatusPill(c, "已连接", theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
+					theme.StatusPill(c, s.T("desktop.atrust.connected"), theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
 				} else {
-					theme.StatusPill(c, "待连接", theme.StatusWarning, theme.StatusPillOptions{Dot: true})
+					theme.StatusPill(c, s.T("desktop.atrust.disconnected"), theme.StatusWarning, theme.StatusPillOptions{Dot: true})
 				}
 			})
 		} else if !s.ATrust.Checking && !s.ATrust.Connected {
-			title := "统一身份认证"
+			title := s.T("desktop.atrust.casTitle")
 			if s.ATrust.NeedMFA {
-				title = "短信验证"
+				title = s.T("desktop.atrust.mfaTitle")
 			}
 			md3e.TitleText(c, title, md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 			if !s.ATrust.NeedMFA {
-				md3e.BodyText(c, "使用智慧理工账号，连接后再登录教务。", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+				md3e.BodyText(c, s.T("desktop.atrust.casDesc"), md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 			}
 		}
 
 		// 已连接态：展示在线检查与断开操作
 		if s.ATrust.Checking {
-			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-check-progress"), -1, md3e.ProgressOptions{Label: "正在检查校园通道"})
+			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-check-progress"), -1, md3e.ProgressOptions{Label: s.T("desktop.atrust.checkingBar")})
 			return
 		}
 		if s.ATrust.Connected {
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				if !s.ATrust.HasWebProxy {
-					if md3e.Button(c.Key(keyPrefix+"-atrust-complete"), "完成校园通道", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
+					if md3e.Button(c.Key(keyPrefix+"-atrust-complete"), s.T("desktop.atrust.complete"), md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
 						s.SyncATrustFromBrowser()
 					}
 				}
-				chkLabel := "检查在线状态"
+				chkLabel := s.T("desktop.atrust.checkOnline")
 				if s.ATrust.Checking {
-					chkLabel = "检测中…"
+					chkLabel = s.T("desktop.atrust.checkingEll")
 				}
 				if md3e.Button(c.Key(keyPrefix+"-atrust-check"), chkLabel, md3e.ButtonOptions{
 					Variant:     md3e.ButtonOutlined,
@@ -111,7 +111,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				}).Clicked() {
 					s.CheckATrustOnline()
 				}
-				if md3e.Button(c.Key(keyPrefix+"-atrust-disconnect"), "断开 aTrust", md3e.ButtonOptions{
+				if md3e.Button(c.Key(keyPrefix+"-atrust-disconnect"), s.T("desktop.atrust.disconnect"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonOutlined,
 					Size:        tokens.SizeXS,
 					LeadingIcon: symbols.PowerSettingsNew.Draw,
@@ -132,19 +132,19 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 		// 未连接态：原生 CAS 账号密码 + 可选图片验证码 + 短信二次验证表单（内置浏览器作为兜底）
 		if !s.ATrust.NeedMFA {
 			theme.TextInput(c, keyPrefix+"-atrust-user", &s.ATrust.Username, theme.TextInputOptions{
-				Label:       "学号 / 工号",
-				Placeholder: "智慧理工账号",
+				Label:       s.T("desktop.atrust.userLabel"),
+				Placeholder: s.T("desktop.atrust.userPlaceholder"),
 				LeadingIcon: symbols.Person.Draw,
 				Disabled:    s.ConnectionChangeLocked(),
 			})
 			eyeIcon := symbols.Visibility.Draw
-			eyeLabel := "显示密码"
+			eyeLabel := s.T("desktop.atrust.showPass")
 			if s.ATrust.ShowPassword {
 				eyeIcon = symbols.VisibilityOff.Draw
-				eyeLabel = "隐藏密码"
+				eyeLabel = s.T("desktop.atrust.hidePass")
 			}
 			theme.TextInput(c, keyPrefix+"-atrust-pass", &s.ATrust.Password, theme.TextInputOptions{
-				Label: "智慧理工密码",
+				Label: s.T("desktop.atrust.passLabel"),
 
 				LeadingIcon:   symbols.Lock.Draw,
 				TrailingIcon:  eyeIcon,
@@ -164,8 +164,8 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 			if s.ATrust.NeedCaptcha {
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
 					tf := theme.TextInput(c, keyPrefix+"-atrust-captcha", &s.ATrust.Captcha, theme.TextInputOptions{
-						Label:       "统一身份认证验证码",
-						Placeholder: "请输入右侧验证码",
+						Label:       s.T("desktop.atrust.captchaLabel"),
+						Placeholder: s.T("desktop.atrust.captchaPh"),
 						Disabled:    s.ConnectionChangeLocked(),
 						OnSubmitted: func(_ string) {
 							s.SubmitATrustPassword()
@@ -180,10 +180,10 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 									Height: 40,
 									Fit:    ui.Contain,
 									NoFade: true,
-									Label:  "统一身份认证验证码，点击刷新",
+									Label:  s.T("desktop.atrust.captchaAlt"),
 								})
 							} else {
-								md3e.TextWith(c, "点击刷新", md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.atrust.clickRefresh"), md3e.TextOptions{
 									Role:  tokens.LabelSmall,
 									Color: cs.Primary,
 								})
@@ -202,9 +202,9 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 			}
 
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				btnLabel := "连接 aTrust"
+				btnLabel := s.T("desktop.atrust.connect")
 				if s.ATrust.Busy {
-					btnLabel = "正在认证…"
+					btnLabel = s.T("desktop.atrust.connecting")
 				}
 				if md3e.Button(c.Key(keyPrefix+"-atrust-submit"), btnLabel, md3e.ButtonOptions{
 					Variant:     md3e.ButtonFilled,
@@ -214,7 +214,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				}).Clicked() {
 					s.SubmitATrustPassword()
 				}
-				if md3e.Button(c.Key(keyPrefix+"-atrust-browser"), "浏览器登录", md3e.ButtonOptions{
+				if md3e.Button(c.Key(keyPrefix+"-atrust-browser"), s.T("desktop.atrust.browserLogin"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonOutlined,
 					Size:        tokens.SizeS,
 					LeadingIcon: symbols.OpenInNew.Draw,
@@ -222,7 +222,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				}).Clicked() {
 					s.OpenATrustBrowserLogin()
 				}
-				if (keyPrefix != "login" || s.ATrust.FallbackBrowser || s.ATrust.HasPortal) && md3e.Button(c.Key(keyPrefix+"-atrust-sync-browser"), "同步浏览器登录态", md3e.ButtonOptions{
+				if (keyPrefix != "login" || s.ATrust.FallbackBrowser || s.ATrust.HasPortal) && md3e.Button(c.Key(keyPrefix+"-atrust-sync-browser"), s.T("desktop.atrust.syncBrowser"), md3e.ButtonOptions{
 					Variant:  md3e.ButtonText,
 					Size:     tokens.SizeXS,
 					Disabled: s.ConnectionChangeLocked(),
@@ -232,9 +232,9 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 			})
 		} else {
 			// 短信二次验证表单
-			phoneHint := "当前账号触发统一身份认证短信二次验证"
+			phoneHint := s.T("desktop.atrust.mfaHintDefault")
 			if s.ATrust.MFA != nil && s.ATrust.MFA.MaskedPhone != "" {
-				phoneHint = "请向绑定手机 " + s.ATrust.MFA.MaskedPhone + " 获取动态短信验证码"
+				phoneHint = s.T("desktop.atrust.mfaHintPhone", "phone", s.ATrust.MFA.MaskedPhone)
 			}
 			md3e.TextWith(c, phoneHint, md3e.TextOptions{
 				Role:  tokens.BodySmall,
@@ -242,21 +242,21 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 			})
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
 				tf := theme.TextInput(c, keyPrefix+"-atrust-sms", &s.ATrust.SMSCode, theme.TextInputOptions{
-					Label:       "短信验证码",
-					Placeholder: "请输入 6 位短信验证码",
+					Label:       s.T("desktop.atrust.smsLabel"),
+					Placeholder: s.T("desktop.atrust.smsPh"),
 					Disabled:    s.ConnectionChangeLocked(),
 					OnSubmitted: func(_ string) {
 						s.SubmitATrustSMSCode()
 					},
 				})
 				tf.Grow(1)
-				sendLabel := "发送短信验证码"
+				sendLabel := s.T("desktop.atrust.sendSMS")
 				if s.ATrust.SendingSMS {
-					sendLabel = "发送中…"
+					sendLabel = s.T("desktop.atrust.sendingSMS")
 				} else if s.ATrust.SMSCooldown > 0 {
-					sendLabel = fmt.Sprintf("重新发送 (%ds)", s.ATrust.SMSCooldown)
+					sendLabel = s.T("desktop.atrust.resendIn", "s", fmt.Sprintf("%d", s.ATrust.SMSCooldown))
 				} else if s.ATrust.SMSSent {
-					sendLabel = "重新发送"
+					sendLabel = s.T("desktop.atrust.resend")
 				}
 				if md3e.Button(c.Key(keyPrefix+"-atrust-send-sms"), sendLabel, md3e.ButtonOptions{
 					Variant:  md3e.ButtonTonal,
@@ -273,13 +273,13 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				})
 			}
 			md3e.Checkbox(c.Key(keyPrefix+"-atrust-skip-reauth"), &s.ATrust.SkipTmpReAuth, md3e.CheckboxOptions{
-				Label:    "短期内免重复二次验证",
+				Label:    s.T("desktop.atrust.skipReauth"),
 				Disabled: s.ConnectionChangeLocked(),
 			})
 			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				verifyLabel := "验证并连接"
+				verifyLabel := s.T("desktop.atrust.verifyConnect")
 				if s.ATrust.Busy {
-					verifyLabel = "正在换取通票…"
+					verifyLabel = s.T("desktop.atrust.exchanging")
 				}
 				if md3e.Button(c.Key(keyPrefix+"-atrust-verify-sms"), verifyLabel, md3e.ButtonOptions{
 					Variant:     md3e.ButtonFilled,
@@ -289,7 +289,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				}).Clicked() {
 					s.SubmitATrustSMSCode()
 				}
-				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-browser"), "浏览器登录", md3e.ButtonOptions{
+				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-browser"), s.T("desktop.atrust.browserLogin"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonOutlined,
 					Size:        tokens.SizeS,
 					LeadingIcon: symbols.OpenInNew.Draw,
@@ -297,7 +297,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 				}).Clicked() {
 					s.OpenATrustBrowserLogin()
 				}
-				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-back"), "返回修改账号密码", md3e.ButtonOptions{
+				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-back"), s.T("desktop.atrust.backEdit"), md3e.ButtonOptions{
 					Variant:  md3e.ButtonText,
 					Size:     tokens.SizeXS,
 					Disabled: s.ConnectionChangeLocked(),
@@ -308,7 +308,7 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 		}
 
 		if s.ATrust.Busy && s.ATrust.StatusText != "" {
-			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-progress"), -1, md3e.ProgressOptions{Label: "正在连接校园通道"})
+			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-progress"), -1, md3e.ProgressOptions{Label: s.T("desktop.atrust.connectingBar")})
 			md3e.TextWith(c, s.ATrust.StatusText, md3e.TextOptions{
 				Role:  tokens.LabelSmall,
 				Color: cs.Primary,

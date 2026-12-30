@@ -23,8 +23,8 @@
       v-if="customizing && !removing && !placeholder"
       type="button"
       class="dashboard-card-remove"
-      aria-label="移除组件"
-      title="移除组件"
+      :aria-label="t('dashCard.removeWidget')"
+      :title="t('dashCard.removeWidget')"
       @pointerdown.stop
       @click.stop="$emit('remove')"
     >
@@ -36,6 +36,9 @@
 <script setup>
 import { computed } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   cardId: {

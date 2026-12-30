@@ -1,0 +1,434 @@
+{
+  "common": {
+    "language": "语言",
+    "languageSystem": "跟随系统",
+    "languageZhCN": "简体中文",
+    "languageEn": "English",
+    "skipToContent": "跳转到内容",
+    "brandIconAlt": "BetterHRBUST 图标",
+    "backToTop": "回到顶部",
+    "close": "关闭",
+    "github": "GitHub",
+    "mitLicense": "MIT License",
+    "contributors": "项目贡献者",
+    "beianIcp": "粤ICP备2026170015号",
+    "beianGongan": "粤公网安备 44011802001668号",
+    "beianGonganAlt": "公安联网备案图标",
+    "switchToLight": "切换浅色主题",
+    "switchToDark": "切换深色主题",
+    "pageTitle": "BetterHRBUST · 现代化哈理工教务在线"
+  },
+  "releaseStatus": {
+    "loading": "正在核对版本信息…",
+    "unavailable": "未能获取版本信息，请在 GitHub 最新发布页核对附件",
+    "stale": "{tag} · 镜像缓存，可能不是最新版本",
+    "mirror": "{tag} · 版本信息来自国内分发接口，源站为 GitHub Release",
+    "github": "{tag} · 版本信息来自 GitHub Release"
+  },
+  "nav": {
+    "mainLabel": "主要导航",
+    "features": "功能",
+    "downloads": "下载",
+    "faq": "FAQ",
+    "guide": "使用指南",
+    "docsLabel": "文档导航",
+    "backHome": "← 返回主页",
+    "allDownloads": "全部下载"
+  },
+  "toc": {
+    "label": "页面目录",
+    "heading": "页面目录",
+    "open": "打开页面目录",
+    "close": "关闭页面目录",
+    "button": "目录",
+    "dialogLabel": "页面目录导航",
+    "overview": "概览工作台",
+    "timetable": "01 智能课表",
+    "gpa": "02 成绩与 GPA",
+    "plan": "03 方案与考试",
+    "resources": "04 资料与公告",
+    "ai": "05 AI 教务助手",
+    "tui": "06 TUI 与命令行",
+    "ios": "07 iOS",
+    "downloads": "下载客户端",
+    "faq": "常见问题",
+    "guide": "使用指南"
+  },
+  "release": {
+    "ghostLines": [
+      "校园日常，清晰有序",
+      "多端同源，本地优先",
+      "把注意力，留给学习"
+    ],
+    "eyebrow": "为哈理工的每一天",
+    "tagline": "教务日常，清晰有序。",
+    "descriptionLine1": "课表、成绩 GPA、考试日程与 AI 教务助手，都在你熟悉的地方。",
+    "descriptionLine2": "覆盖 Windows / macOS / Linux 桌面端、Android / iOS 原生端、终端界面及油猴脚本。",
+    "downloadNow": "立即下载 ↗",
+    "usageGuide": "使用指南",
+    "githubRepo": "GitHub 仓库 ↗",
+    "openSourceMit": "开源 · MIT",
+    "platformsMeta": "Windows · macOS · Linux / Android · iOS / TUI / 油猴",
+    "scrollCue": "向下探索",
+    "overviewEyebrow": "概览工作台",
+    "overviewTitleLine1": "重要的事，",
+    "overviewTitleLine2": "一眼就看清。",
+    "overviewDesc": "GPA、培养方案学分进度、今日剩余课程与近期考试一屏掌握。桌面端、Android 与终端界面均使用脱敏示例数据实机渲染采集。",
+    "overviewTags": ["多端同一口径", "本地缓存优先", "虚构示例数据"],
+    "desktopFrame": "Windows · Linux 桌面端",
+    "desktopOverviewAlt": "桌面端概览工作台，使用虚构示例数据",
+    "desktopOverviewZoom": "放大查看桌面端概览截图",
+    "desktopOverviewTitle": "Windows · Linux 桌面端 · 概览工作台",
+    "desktopOverviewAltZoom": "桌面端概览工作台示例截图",
+    "androidFrame": "Android 原生端",
+    "androidOverviewAlt": "Android 概览工作台，使用虚构示例数据",
+    "androidOverviewZoom": "放大查看 Android 概览截图",
+    "androidOverviewTitle": "Android 原生端 · 概览工作台",
+    "androidOverviewAltZoom": "Android 概览工作台示例截图",
+    "tuiFrame": "TUI 终端界面",
+    "tuiOverviewAlt": "TUI 终端概览工作台，使用虚构示例数据",
+    "tuiOverviewZoom": "放大查看 TUI 概览截图",
+    "tuiOverviewTitle": "TUI 终端界面 · 概览工作台",
+    "tuiOverviewAltZoom": "TUI 终端概览工作台示例截图",
+    "zoomPrefix": "放大查看 {label}",
+    "shotAlt": "{label}，使用虚构示例数据",
+    "shotAltZoom": "{label} 示例截图",
+    "cliMockLabel": "BetterHRBUSTCLI 命令行模拟输出",
+    "iosNumber": "07 / iOS 原生多形态",
+    "iosTitle": "从口袋到桌面，一脉相承的原生体验。",
+    "iosDesc": "基于 SwiftUI 与 iOS 26 / 27 自适应布局构建，同时适配 iPhone、iPhone Duo 折叠屏（展开 / 折叠双态）与 iPad 横屏分栏。Release 包物理剔除全部演示数据，支持通过 SideStore 自签安装。",
+    "iosTags": ["iPhone", "iPhone Duo 折叠屏", "iPad 横屏适配", "SideStore 自签"],
+    "iosDocLink": "查看 iOS 自签安装文档 →",
+    "iosDuoFrame": "iPhone Duo · 展开态 & 折叠态",
+    "iosDuoOpenCaption": "展开态 · 概览",
+    "iosDuoClosedCaption": "折叠态 · 课程表",
+    "iosDuoOpenZoom": "放大查看 iPhone Duo 展开态概览",
+    "iosDuoOpenTitle": "iPhone Duo 展开态 · 概览",
+    "iosDuoOpenAlt": "iPhone Duo 展开态概览，使用虚构示例数据",
+    "iosDuoClosedZoom": "放大查看 iPhone Duo 折叠态课程表",
+    "iosDuoClosedTitle": "iPhone Duo 折叠态 · 课程表",
+    "iosDuoClosedAlt": "iPhone Duo 折叠态课程表，使用虚构示例数据",
+    "iosPhoneFrame": "iPhone · 学业",
+    "iosPhoneZoom": "放大查看 iPhone 学业",
+    "iosPhoneAlt": "iPhone 学业，使用虚构示例数据",
+    "iosIpadFrame": "iPad 横屏 · 概览",
+    "iosIpadZoom": "放大查看 iPad 横屏概览",
+    "iosIpadAlt": "iPad 横屏概览，使用虚构示例数据",
+    "taglineEyebrow": "设计原则",
+    "taglineAria": "核心主张",
+    "taglineTokens": [
+      "100%",
+      "真实教务直连，",
+      "数据只存本机。",
+      "多端同一口径，",
+      "从桌面端到终端都一样顺手。"
+    ],
+    "downloadsEyebrow": "从这里开始",
+    "downloadsTitle": "选一个你习惯的方式。",
+    "viewReleasePrefix": "查看发布页（{label}）",
+    "viewReleaseSuffix": "{label}（查看发布页）",
+    "downloadNoteBefore": "终端界面（TUI）与命令行工具已随 Windows / macOS / Linux 桌面包附带，源码构建见 ",
+    "downloadNoteTuiLink": "GitHub tui/ 目录",
+    "downloadNoteMiddle": " ；更多历史版本与更新内容：",
+    "downloadNoteAllReleases": "查看全部发行版",
+    "faqEyebrow": "常见问题",
+    "faqTitle": "使用前你可能想了解的事。",
+    "guideEyebrow": "第一次使用",
+    "guideTitle": "三步，回到你的校园日常。",
+    "guideSteps": {
+      "s1Title": "选择客户端",
+      "s1Before": "下载 Windows、macOS、Linux（deb / rpm）或 Android 版本；iOS 用户请前往 ",
+      "s1Link": "iOS 安装文档",
+      "s1After": " 使用 SideStore 自签安装；终端用户可使用随桌面包附带的 TUI。",
+      "s2Title": "连接并登录",
+      "s2Desc": "使用教务学号、密码与验证码登录（TUI 支持半块真彩色验证码直接渲染）。校外访问时请先连接校园网或学校 VPN。",
+      "s3Title": "同步后，离线查看",
+      "s3Desc": "登录成功后一次性同步数据并保存在本地，日常切换页面零等待；评教与 AI 助手均需你主动确认后执行。"
+    },
+    "guideFullReadme": "阅读完整使用说明 ↗",
+    "closingTitle": "把注意力，留给学习。",
+    "closingDesc1": "BetterHRBUST 是开源的第三方教务客户端，非学校官方产品。",
+    "closingDesc2": "欢迎一起改进，也欢迎反馈你遇到的问题。",
+    "closingCta": "反馈与建议 ↗",
+    "lightboxFallback": "客户端截图预览",
+    "features": [
+      {
+        "id": "feat-timetable",
+        "number": "01 / 智能课表",
+        "title": "一周节奏，心中有数。",
+        "desc": "按周次切换课程安排，区分单双周与实验学时，标注未排课课程。打开课表，就知道今天该去哪栋教学楼。",
+        "tags": ["单双周过滤", "当日时间轴", "桌面小组件"],
+        "desktopLabel": "桌面端 · 课表视图",
+        "androidLabel": "Android · 原生课表",
+        "tuiLabel": "TUI · 终端课表"
+      },
+      {
+        "id": "feat-gpa",
+        "number": "02 / 成绩与 GPA 分析",
+        "title": "每一份努力，都有清晰的刻度。",
+        "desc": "采用哈理工官方五分制绩点口径，必修课独立统计，自动合并重修与补考记录，并提供学位绩点、推免资格自检与挂科学分预警。",
+        "tags": ["五分制 GPA", "学位绩点算法", "必修课口径"],
+        "desktopLabel": "桌面端 · 成绩分析",
+        "androidLabel": "Android · 成绩与明细",
+        "tuiLabel": "TUI · 成绩分布"
+      },
+      {
+        "id": "feat-plan",
+        "number": "03 / 培养方案与考试倒计时",
+        "title": "毕业进度与考场座位，一并掌握。",
+        "desc": "与教务培养方案课组对齐，按已通过课程实时归集学分进度；临近考试自动计算倒计时，考场与座号清晰展示。",
+        "tags": ["课组学分核对", "考试倒计时", "考场与座号"],
+        "desktopLabel": "桌面端 · 培养方案",
+        "androidLabel": "Android · 考试日程",
+        "tuiLabel": "TUI · 培养方案"
+      },
+      {
+        "id": "feat-resources",
+        "number": "04 / 资料查找与教学公告",
+        "title": "常用表格与教务公告，离线也能查。",
+        "desc": "收录教务处公开下载栏目的 97 条资料索引，支持分类与标题搜索；同步展示教学公告与通知详情，重要安排不错过。",
+        "tags": ["9 个资料分类", "教务公告同步", "离线索引"],
+        "desktopLabel": "桌面端 · 资料查找",
+        "androidLabel": "Android · 教学公告",
+        "tuiLabel": "TUI · 教学公告"
+      },
+      {
+        "id": "feat-ai",
+        "number": "05 / 对话式 AI 教务助手",
+        "title": "用自然语言提问，也能安全改写课表。",
+        "desc": "Android 端支持语音、打字与通知截图识别，生成确认卡片后写入本地覆盖层；桌面端与 TUI 共用只读工具集，学籍字段在离开进程前固定打码。",
+        "tags": ["只读函数调用", "截图识别加课", "学籍本地打码"],
+        "desktopLabel": "桌面端 · AI 对话助手",
+        "androidLabel": "Android · AI 对话助手",
+        "tuiLabel": "TUI · AI 对话抽屉"
+      },
+      {
+        "id": "feat-tui",
+        "number": "06 / 终端工作台与命令行",
+        "title": "不打开浏览器，也能完成全流程。",
+        "desc": "基于 Go 与 Charm 构建的 11 页卡片栅格终端客户端，支持半块真彩色验证码独立登录、三套主题与三档字形，并与桌面端共用本地缓存与 --json 命令行输出。",
+        "tags": ["独立登录同步", "半块字符验证码", "--json CLI"],
+        "desktopLabel": "BetterHRBUSTCLI · 命令行模式",
+        "androidLabel": "Android · 移动学业",
+        "tuiLabel": "TUI · 考试倒计时"
+      }
+    ],
+    "platforms": {
+      "windows": {
+        "name": "Windows 桌面版",
+        "description": "独立桌面应用，内置本地反向代理与 BetterHRBUSTCLI / TUI，离线可查。",
+        "requirement": "Windows 10 / 11 (x64 / ARM64)",
+        "primaryLabel": "下载安装版",
+        "subPortable": "便携版 ZIP",
+        "subArm64Setup": "ARM64 安装版",
+        "subArm64Portable": "ARM64 便携版",
+        "subAll": "全平台整合包"
+      },
+      "linux": {
+        "name": "Linux 桌面版",
+        "description": "提供 deb 与 rpm 双格式安装包，内置同源内核、本地代理与终端程序。",
+        "requirement": "Debian / Ubuntu / Fedora / openSUSE · x86_64 / ARM64",
+        "primaryLabel": "下载全平台整合包",
+        "subDeb": ".deb 安装包",
+        "subRpm": ".rpm 安装包",
+        "subArm64Deb": "ARM64 .deb",
+        "subArm64Rpm": "ARM64 .rpm"
+      },
+      "macos": {
+        "name": "macOS 桌面版",
+        "description": "mygo 原生桌面客户端，支持课表、成绩、考试、内置 WebView 与 betterhrbust:// 深链。",
+        "requirement": "macOS 12+ · Apple Silicon",
+        "primaryLabel": "下载 pkg 安装包",
+        "subDmg": "DMG 磁盘映像",
+        "subAppZip": ".app.zip",
+        "subAll": "全平台整合包"
+      },
+      "android": {
+        "name": "Android 客户端",
+        "description": "Kotlin + Compose 原生实现，支持实况上课提示、桌面小组件与对话式 AI 助手。",
+        "requirement": "Android 11 及以上",
+        "primaryLabel": "下载 Android"
+      },
+      "ios": {
+        "name": "iOS 客户端",
+        "description": "SwiftUI 原生实现，适配 iPhone、iPhone Duo 折叠屏与 iPad；通过 SideStore 自签安装。",
+        "requirement": "iOS 26.0 及以上 · 需自签安装",
+        "primaryLabel": "查看 iOS 安装文档"
+      },
+      "userscript": {
+        "name": "油猴脚本",
+        "description": "无需额外安装程序，在原教务网站中自动接管界面并切换为现代工作台。",
+        "requirement": "Edge / Chrome + Tampermonkey",
+        "primaryLabel": "安装脚本"
+      }
+    },
+    "faqs": [
+      {
+        "q": "校外无法直接访问教务在线怎么办？",
+        "a": "BetterHRBUST 直接连接学校官方教务系统，不经过第三方中转服务器。在校外使用时，请先连接哈尔滨理工大学校园 VPN 或校园 WebVPN。"
+      },
+      {
+        "q": "我的学号、密码和成绩数据会上传到哪里吗？",
+        "a": "不会。所有教务凭据与缓存数据仅保存在你的本机设备中（如桌面端与 TUI 共用的 storage.json）。即使启用自选 AI 助手，学籍敏感字段也会在离开进程前进行本地打码。"
+      },
+      {
+        "q": "Linux 用户应该下载哪个安装包？",
+        "a": "Debian、Ubuntu 及衍生发行版可下载 .deb 安装包；Fedora、RHEL 或 openSUSE 可下载 .rpm 安装包。也可以直接下载全平台整合包，解压后按需安装。"
+      },
+      {
+        "q": "TUI 终端界面需要重新登录吗？",
+        "a": "不需要记住先后顺序。TUI 与桌面端共用同一份本地缓存与会话状态；也可以直接在终端第 9 页通过半块真彩色验证码独立登录并全量同步。"
+      },
+      {
+        "q": "为什么桌面端和 TUI 需要单独接入 AI API Key？",
+        "a": "项目本身不提供公共模型代理服务，你可以填入 DeepSeek、OpenAI 或本地 Ollama 等兼容接口。桌面端通过本地服务直接调用，密钥不会上传至任何第三方服务器。"
+      },
+      {
+        "q": "教学评价助手会自动盲目提交吗？",
+        "a": "不会。所有评分等级与评语均由你预先配置并确认后才逐门提交；每门课都会重新抓取隐藏字段并核对返回结果，出现结构异常或重复记录会立即停止。"
+      }
+    ]
+  },
+  "iosDocs": {
+    "eyebrow": "iOS 安装文档 · SideStore 自签指南",
+    "titleLine1": "在 iPhone 与 iPad 上",
+    "titleLine2": "安装 BetterHRBUST。",
+    "leadBefore": "BetterHRBUST iOS 端基于原生 SwiftUI 构建，支持 iPhone、iPhone Duo 折叠屏与 iPad。因暂未上架 App Store，发布时提供",
+    "leadStrong": "未签名 Release .ipa",
+    "leadAfter": "，通过 SideStore 在本机自签安装。",
+    "targetVersion": "目标版本：{version}",
+    "unverified": "未核对",
+    "sysReq": "系统要求：iOS 26.0+",
+    "signMethod": "签名方式：SideStore / AltStore",
+    "cardTitle": "未签名 IPA 下载",
+    "statusLoading": "正在核对 IPA 附件…",
+    "statusUnavailable": "未能获取版本信息，请在发布页核对 IPA 附件",
+    "statusStaleSuffix": " · 镜像缓存，可能不是最新版本",
+    "statusNoIpa": "{version} 暂未列出 IPA 附件{stale}",
+    "statusMirror": "国内加速通道",
+    "statusGithub": "GitHub Release",
+    "cardNoteBefore": "此文件为未签名 ",
+    "cardNoteAfter": "，直接点击无法在 Safari 内安装，请保存后按下方步骤导入 SideStore 完成签名。",
+    "downloadIpa": "下载未签名 IPA ({version})",
+    "viewReleaseIpa": "查看发布页（IPA）",
+    "viewReleasePage": "查看 {version} Release 页面 ↗",
+    "latest": "最新",
+    "sidestoreSite": "SideStore 官网 ↗",
+    "historyVersions": "历史版本 ↗",
+    "stepsEyebrow": "安装步骤",
+    "stepsTitle": "五步完成自签安装。",
+    "faqEyebrow": "常见问题",
+    "faqTitle": "自签与续签注意事项。",
+    "bottomBackHome": "← 返回主页查看全端功能",
+    "bottomFeedback": "遇到问题？提交反馈 ↗",
+    "steps": [
+      {
+        "num": "01",
+        "title": "准备安装环境",
+        "desc": "准备一台运行 iOS 26.0 及以上的 iPhone 或 iPad（支持 iPhone、iPhone Duo 折叠屏与 iPad），一个你自己的免费 Apple ID，以及一台 Windows 或 macOS 电脑（仅首次配对 SideStore 时需要）。"
+      },
+      {
+        "num": "02",
+        "title": "下载未签名 .ipa 安装包",
+        "desc": "点击页面上方「下载未签名 IPA」按钮，将 BetterHRBUST 的未签名 Release 安装包保存到手机「文件」应用。无需付费开发者账号，安装包本身不包含任何模拟数据或演示入口。"
+      },
+      {
+        "num": "03",
+        "title": "安装并配对 SideStore",
+        "desc": "按 SideStore 官方文档在电脑端安装 AltServer / iloader，并将 SideStore 安装到 iPhone/iPad。使用你的免费 Apple ID 完成首次登录与设备配对（生成 pairing file），确保电脑端与手机完成绑定。"
+      },
+      {
+        "num": "04",
+        "title": "启用本地 VPN 并导入 .ipa",
+        "desc": "在手机上开启 SideStore 所需的本地 VPN（如 LocalDevVPN / WireGuard 配置），打开 SideStore → My Apps → 点击左上角「+」号，选择刚下载的 BetterHRBUST 未签名 .ipa，等待设备端自动签名并安装完成。"
+      },
+      {
+        "num": "05",
+        "title": "登录教务并开始使用",
+        "desc": "在主屏幕打开 BetterHRBUST。校内可直接使用「校园网直连」登录；校外请在登录页切换到「校外 aTrust」通道完成统一身份认证。"
+      }
+    ],
+    "faqs": [
+      {
+        "q": "为什么不直接上架 App Store？",
+        "a": "目前暂未具备上架 App Store 的条件，因此通过 GitHub Actions 在 macOS 环境编译未签名 Release .ipa，供同学使用 SideStore 自签安装。所有构建流程均公开透明，可在 GitHub 仓库查看。"
+      },
+      {
+        "q": "需要提供我的 Apple ID 给开发者吗？",
+        "a": "完全不需要。你的 Apple ID 仅在你自己的设备上由 SideStore 用于本地重签名与续签，开发者不会接触任何账号、密码或证书信息。"
+      },
+      {
+        "q": "免费 Apple ID 有哪些限制？",
+        "a": "免费账号签名的应用每 7 天需要续签一次（在 SideStore 中开启本地 VPN 后点击 Refresh 即可，无需再连电脑）；同时每个免费账号最多激活 3 个侧载 App（SideStore 自身通常占 1 个，剩余 2 个槽位）。"
+      },
+      {
+        "q": "以后更新新版本会丢失课表和登录状态吗？",
+        "a": "不会。只要使用同一个 Apple ID 在 SideStore 中直接导入新版 .ipa 覆盖安装，本地缓存与 Keychain 数据都会保留。如果卸载重装或更换 Apple ID，则需要重新登录同步。"
+      },
+      {
+        "q": "安装时提示链接 404 或暂无文件怎么办？",
+        "a": "本页仅在版本接口列出未签名 .ipa 附件时提供直链。若暂未能核对附件，请稍后再访问本页或前往 GitHub Releases 查看进度。"
+      },
+      {
+        "q": "隐私与安全性如何保障？",
+        "a": "Release 打包阶段已在编译器层面物理剔除全部模拟数据与调试入口，并在 CI 中进行二进制扫描校验。你的学籍数据、密码与自选 AI API Key 仅保存在本机 Keychain 与本地缓存中。"
+      }
+    ]
+  },
+  "legacy": {
+    "mascotAlt": "BetterHRBUST 吉祥物",
+    "heroSub": "现代化哈理工教务在线 · 课程表 · 成绩 GPA · 考试日程",
+    "downloadWindows": "下载 Windows 安装版",
+    "downloadAndroid": "下载 Android 安装包",
+    "downloadLinux": "下载 Linux 整合包",
+    "macSoon": "Mac 版敬请期待",
+    "iosSoon": "iOS 版敬请期待",
+    "choosePlatform": "选择你的平台",
+    "viewAllVersions": "查看全部版本",
+    "badgeLocal": "数据仅存本地",
+    "badgeMit": "MIT 开源免费",
+    "platformsEyebrow": "Everywhere",
+    "platformsTitle": "随处可用",
+    "platformsDesc": "同一套业务内核与数据口径，选你习惯的设备打开校园生活",
+    "moreReleases": "更多历史版本与更新日志：",
+    "footerCopyright": "© 2026 BetterHRBUST · MIT License",
+    "footerPrivacy": "数据仅存本地，不上传任何第三方",
+    "platforms": {
+      "userscript": {
+        "name": "油猴脚本",
+        "desc": "一键安装，自动接管旧版教务页面",
+        "install": "一键安装"
+      },
+      "windows": {
+        "name": "Windows 桌面版",
+        "desc": "独立桌面应用，离线可用",
+        "setup": "下载安装版",
+        "portable": "便携版 ZIP",
+        "all": "含 Linux 整合包"
+      },
+      "android": {
+        "name": "Android 版",
+        "desc": "独立 Android 应用，离线可用",
+        "apk": "下载 APK"
+      },
+      "linux": {
+        "name": "Linux 版",
+        "desc": "deb / rpm 双发行版，与 Windows 同一套内核",
+        "all": "下载整合包",
+        "deb": "deb",
+        "rpm": "rpm"
+      },
+      "mac": {
+        "name": "Mac 版",
+        "desc": "Apple Silicon 原生客户端，与 Windows / Linux 同源",
+        "pkg": "下载 pkg",
+        "all": "含 macOS 整合包"
+      },
+      "ios": {
+        "name": "App Store",
+        "desc": "iPhone / iPad 版本，准备上架中",
+        "soon": "敬请期待"
+      }
+    }
+  }
+}

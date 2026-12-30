@@ -115,14 +115,14 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 				ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 					symbols.Palette.Draw(p, r, cs.Primary)
 				})
-				md3e.TitleText(c, "莫奈动态取色", md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.monet.title"), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 					Color:      cs.OnSurface,
 				})
 			})
 			if s.ColorSource != theme.ColorSourceBrand || s.ColorVariant != tokens.TonalSpot {
-				if md3e.Button(c.Key("monet-pop-reset"), "恢复默认", md3e.ButtonOptions{
+				if md3e.Button(c.Key("monet-pop-reset"), s.T("desktop.common.reset"), md3e.ButtonOptions{
 					Variant: md3e.ButtonText,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -138,7 +138,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 				buildMonetSwatchDot(
 					c,
 					"monet-pop-preset-"+preset.ID,
-					"切换色系 "+preset.Name,
+					s.T("desktop.monet.switchPreset", "name", preset.Name),
 					preset.Color,
 					isPresetSelected(s, preset),
 					32,
@@ -156,7 +156,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 		// 已从图片提取的色板候选
 		if len(s.ExtractedPalette) > 0 {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				md3e.LabelText(c, "图片提取色板", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.monet.extractedPalette"), md3e.TextOptions{
 					Role:  tokens.LabelSmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -166,7 +166,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 						buildMonetSwatchDot(
 							c,
 							fmt.Sprintf("monet-pop-img-%d", i),
-							"应用提取色 "+theme.FormatHexColor(picked),
+							s.T("desktop.monet.applyExtracted", "hex", theme.FormatHexColor(picked)),
 							picked,
 							s.ColorSource == theme.ColorSourceMonet && s.SeedColor == picked,
 							28,
@@ -179,7 +179,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 
 		// 风格切换（精简 4 项）
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			md3e.LabelText(c, "莫奈色彩风格", md3e.TextOptions{
+			md3e.LabelText(c, s.T("desktop.monet.styleLabel"), md3e.TextOptions{
 				Role:  tokens.LabelSmall,
 				Color: cs.OnSurfaceVariant,
 			})
@@ -205,7 +205,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			seed := s.EffectiveSeedColor()
 			md3e.ColorWell(c.Key("monet-pop-well"), &seed, md3e.ColorWellOptions{
-				Label:   "自定义莫奈种子色",
+				Label:   s.T("desktop.monet.customSeedLabel"),
 				ShowHex: true,
 				OnChanged: func(col ui.Color) {
 					s.SetSeedColor(col)
@@ -213,7 +213,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 			})
 
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if md3e.Button(c.Key("monet-pop-img-btn"), "图片取色", md3e.ButtonOptions{
+				if md3e.Button(c.Key("monet-pop-img-btn"), s.T("desktop.monet.pickImage"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonTonal,
 					Size:        tokens.SizeXS,
 					LeadingIcon: symbols.Photo.Draw,
@@ -224,7 +224,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 				if s.ColorSource == theme.ColorSourceSystem {
 					sysVariant = md3e.ButtonTonal
 				}
-				if md3e.Button(c.Key("monet-pop-sys-btn"), "跟随系统", md3e.ButtonOptions{
+				if md3e.Button(c.Key("monet-pop-sys-btn"), s.T("desktop.monet.followSystem"), md3e.ButtonOptions{
 					Variant: sysVariant,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -234,7 +234,7 @@ func buildMonetPopoverContent(c *ui.Context, s *app.State) {
 		})
 
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			if md3e.Button(c.Key("monet-pop-more"), "更多外观与色板设置 →", md3e.ButtonOptions{
+			if md3e.Button(c.Key("monet-pop-more"), s.T("desktop.monet.moreSettings"), md3e.ButtonOptions{
 				Variant: md3e.ButtonText,
 				Size:    tokens.SizeXS,
 			}).Clicked() {
@@ -254,23 +254,23 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		// 配色来源切换
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TextWith(c, "莫奈动态取色（Material You HCT）", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.monet.hctTitle"), md3e.TextOptions{
 					Role:       tokens.BodyMedium,
 					Emphasized: true,
 				})
-				md3e.TextWith(c, "基于种子色或壁纸图片动态派生整套表面、容器与协调语义色", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.monet.hctDesc"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
 			})
 			srcIdx := colorSourceIndex(s.ColorSource)
 			theme.GlassSegmentedTabs(c.Key("settings-color-source"), []md3e.TabItem{
-				{Key: "brand", Label: "品牌靛蓝"},
-				{Key: "monet", Label: "莫奈取色", Icon: symbols.Palette.Draw},
-				{Key: "system", Label: "跟随系统"},
+				{Key: "brand", Label: s.T("desktop.monet.srcBrand")},
+				{Key: "monet", Label: s.T("desktop.monet.srcMonet"), Icon: symbols.Palette.Draw},
+				{Key: "system", Label: s.T("desktop.monet.followSystem")},
 			}, md3e.PillTabsOptions{
 				Selected: &srcIdx,
-				Label:    "配色来源切换",
+				Label:    s.T("desktop.monet.srcLabel"),
 				Changed: func(i int) {
 					s.SetColorSource(colorSourceFromIndex(i))
 				},
@@ -278,9 +278,9 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		})
 
 		if s.ColorSource == theme.ColorSourceSystem {
-			msg := "已跟随系统桌面强调色 " + theme.FormatHexColor(s.SystemAccent) + " 实时生成莫奈色板。"
+			msg := s.T("desktop.monet.sysFollowed", "hex", theme.FormatHexColor(s.SystemAccent))
 			if s.SystemAccent.A == 0 {
-				msg = "当前桌面环境未提供系统强调色，已回退使用当前种子色 " + theme.FormatHexColor(s.EffectiveSeedColor()) + "。"
+				msg = s.T("desktop.monet.sysFallback", "hex", theme.FormatHexColor(s.EffectiveSeedColor()))
 			}
 			md3e.LabelText(c, msg, md3e.TextOptions{
 				Role:        tokens.LabelSmall,
@@ -291,7 +291,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 
 		// 精选莫奈色系预设卡片行
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			md3e.LabelText(c, "精选色系预设", md3e.TextOptions{
+			md3e.LabelText(c, s.T("desktop.monet.presetsLabel"), md3e.TextOptions{
 				Role:       tokens.LabelLarge,
 				Emphasized: true,
 				Color:      cs.OnSurfaceVariant,
@@ -316,7 +316,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 						Gap(8).
 						AlignItems(ui.Center).
 						Shrink(0).
-						Label("选择预设色系 " + preset.Name).
+						Label(s.T("desktop.monet.selectPreset", "name", preset.Name)).
 						Children(func() {
 							ui.Box(c).
 								Size(18, 18).
@@ -357,14 +357,14 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		// 自定义取色器 + 从图片提取莫奈色板
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-				md3e.LabelText(c, "自定义种子色", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.monet.customSeed"), md3e.TextOptions{
 					Role:       tokens.LabelLarge,
 					Emphasized: true,
 					Color:      cs.OnSurfaceVariant,
 				})
 				seed := s.EffectiveSeedColor()
 				md3e.ColorWell(c.Key("settings-monet-well"), &seed, md3e.ColorWellOptions{
-					Label:   "选择自定义莫奈种子色",
+					Label:   s.T("desktop.monet.selectCustomSeed"),
 					ShowHex: true,
 					OnChanged: func(col ui.Color) {
 						s.SetSeedColor(col)
@@ -372,7 +372,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 				})
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-				if md3e.Button(c.Key("settings-monet-image-btn"), "从图片提取莫奈色板", md3e.ButtonOptions{
+				if md3e.Button(c.Key("settings-monet-image-btn"), s.T("desktop.monet.extractBtn"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonTonal,
 					Size:        tokens.SizeS,
 					LeadingIcon: symbols.Photo.Draw,
@@ -380,7 +380,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 					s.PickMonetImage()
 				}
 				if s.ColorSource != theme.ColorSourceBrand || s.ColorVariant != tokens.TonalSpot {
-					if md3e.Button(c.Key("settings-monet-reset-btn"), "恢复品牌默认", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-monet-reset-btn"), s.T("desktop.monet.resetBrand"), md3e.ButtonOptions{
 						Variant: md3e.ButtonOutlined,
 						Size:    tokens.SizeS,
 					}).Clicked() {
@@ -392,7 +392,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 
 		if len(s.ExtractedPalette) > 0 {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-				md3e.LabelText(c, "图片提取候选色", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.monet.extractedCand"), md3e.TextOptions{
 					Role:  tokens.LabelMedium,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -401,7 +401,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 					buildMonetSwatchDot(
 						c,
 						fmt.Sprintf("settings-extracted-%d", i),
-						"选择提取色 "+theme.FormatHexColor(picked),
+						s.T("desktop.monet.selectExtracted", "hex", theme.FormatHexColor(picked)),
 						picked,
 						s.ColorSource == theme.ColorSourceMonet && s.SeedColor == picked,
 						30,
@@ -414,8 +414,8 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		// 莫奈色彩风格
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TextWith(c, "莫奈色彩风格", md3e.TextOptions{Role: tokens.BodyMedium})
-				md3e.TextWith(c, "调整 HCT 色相旋转与色度张力（标准 / 表现力 / 鲜活 / 还原 / 克制）", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.monet.styleLabel"), md3e.TextOptions{Role: tokens.BodyMedium})
+				md3e.TextWith(c, s.T("desktop.monet.styleDesc"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -427,7 +427,7 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 			}
 			theme.GlassSegmentedTabs(c.Key("settings-monet-variant"), varItems, md3e.PillTabsOptions{
 				Selected: &varIdx,
-				Label:    "莫奈色彩风格切换",
+				Label:    s.T("desktop.monet.styleSwitchLabel"),
 				Changed: func(i int) {
 					if i >= 0 && i < len(theme.MonetVariants) {
 						s.SetColorVariant(theme.MonetVariants[i].Variant)
@@ -440,25 +440,25 @@ func buildSettingsMonetSection(c *ui.Context, s *app.State) {
 		okPal := theme.SuccessColorsFor(th)
 		warnPal := theme.WarningColorsFor(th)
 		ui.Row(c).FillWidth().Background(cs.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(10, 12, 10, 12).Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-			md3e.LabelText(c, "色系与语义色协调预览", md3e.TextOptions{
+			md3e.LabelText(c, s.T("desktop.monet.previewLabel"), md3e.TextOptions{
 				Role:  tokens.LabelSmall,
 				Color: cs.OnSurfaceVariant,
 			})
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-				theme.MetricPill(c, "主色", theme.MetricPillOptions{
+				theme.MetricPill(c, s.T("desktop.monet.primary"), theme.MetricPillOptions{
 					ContainerColor: cs.PrimaryContainer,
 					ContentColor:   cs.OnPrimaryContainer,
 				})
-				theme.MetricPill(c, "辅色", theme.MetricPillOptions{
+				theme.MetricPill(c, s.T("desktop.monet.secondary"), theme.MetricPillOptions{
 					ContainerColor: cs.SecondaryContainer,
 					ContentColor:   cs.OnSecondaryContainer,
 				})
-				theme.MetricPill(c, "点缀", theme.MetricPillOptions{
+				theme.MetricPill(c, s.T("desktop.monet.tertiary"), theme.MetricPillOptions{
 					ContainerColor: cs.TertiaryContainer,
 					ContentColor:   cs.OnTertiaryContainer,
 				})
-				theme.StatusPill(c, "正常 · 协调绿", theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
-				theme.MetricPill(c, "预警", theme.MetricPillOptions{
+				theme.StatusPill(c, s.T("desktop.monet.okGreen"), theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
+				theme.MetricPill(c, s.T("desktop.monet.warning"), theme.MetricPillOptions{
 					ContainerColor: warnPal.Container,
 					ContentColor:   warnPal.Content,
 				})

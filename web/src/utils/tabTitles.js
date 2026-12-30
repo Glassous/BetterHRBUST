@@ -18,5 +18,36 @@ export const TAB_TITLES = {
   notice: '教学公告与校历',
   feedback: '意见反馈',
   settings: '设置与系统状态',
+  language: '语言',
   login: '账号认证'
 };
+
+export const TAB_TITLES_EN = {
+  portal: 'Academic Portal',
+  'course-search': 'Course Catalog',
+  'skill-test': 'Proficiency Exams',
+  native: 'Native Portal',
+  dashboard: 'Overview',
+  timetable: 'Timetable',
+  score: 'Grades & GPA',
+  evaluation: 'Course Evaluation',
+  elective: 'Course Enrollment',
+  exam: 'Exams',
+  program: 'Academic Plan',
+  process: 'Academic Calendar',
+  classroom: 'Available Classrooms',
+  course: 'My Courses',
+  resources: 'Resources',
+  profile: 'Enrollment Record',
+  notice: 'Notices & Calendar',
+  feedback: 'Feedback',
+  settings: 'Settings',
+  language: 'Language',
+  login: 'Sign In'
+};
+
+export function getTabTitle(tab, locale = 'zh-CN') {
+  if (!tab || !Object.hasOwn(TAB_TITLES, tab)) return '';
+  const isEn = String(locale || '').toLowerCase().startsWith('en');
+  return isEn ? (TAB_TITLES_EN[tab] || TAB_TITLES[tab]) : TAB_TITLES[tab];
+}

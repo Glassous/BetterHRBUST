@@ -1,19 +1,19 @@
 <template>
   <div class="space-y-6">
     <UiCard
-      title="等级考试成绩"
-      subtitle="四六级、计算机等级等考试的校内成绩记录"
+      :title="t('skillTest.title')"
+      :subtitle="t('skillTest.subtitle')"
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-[12.5px] leading-5 text-[var(--app-color-on-surface-muted)]">
-          成绩由教务处等级考试模块维护；未参加或未出分时为空属正常。
+          {{ t('skillTest.notice') }}
         </p>
         <div class="flex items-center gap-2">
           <UiButton variant="outline" size="sm" :loading="loading" @click="load">
             <template #prefix>
               <Icon name="refresh" customClass="w-3.5 h-3.5" />
             </template>
-            刷新
+            {{ t('common.refresh') }}
           </UiButton>
           <a
             :href="officialUrl"
@@ -21,33 +21,33 @@
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--md-sys-color-primary)] hover:underline"
           >
-            教务原站
+            {{ t('common.officialPortal') }}
             <Icon name="external-link" customClass="w-3.5 h-3.5" />
           </a>
         </div>
       </div>
     </UiCard>
 
-    <UiCard v-if="!isLoggedIn" title="需要登录" subtitle="等级考试成绩属于登录后数据">
+    <UiCard v-if="!isLoggedIn" :title="t('common.loginRequired')" :subtitle="t('skillTest.loginRequiredSubtitle')">
       <div class="py-6 text-center space-y-3">
-        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">登录教务后即可查看等级考试成绩。</p>
-        <UiButton size="sm" @click="$emit('navigate', 'login')">去登录</UiButton>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('skillTest.loginRequiredDesc') }}</p>
+        <UiButton size="sm" @click="$emit('navigate', 'login')">{{ t('common.goLogin') }}</UiButton>
       </div>
     </UiCard>
 
-    <UiCard v-else title="成绩记录" :subtitle="loading ? '正在加载' : `共 ${rows.length} 条`">
+    <UiCard v-else :title="t('skillTest.recordsTitle')" :subtitle="loading ? t('common.loading') : t('common.countItems', { n: rows.length })">
       <div v-if="loading" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-        正在读取等级考试成绩…
+        {{ t('skillTest.loading') }}
       </div>
 
       <div v-else-if="error" class="py-8 text-center space-y-3">
         <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
-        <UiButton variant="outline" size="sm" @click="load">重新加载</UiButton>
+        <UiButton variant="outline" size="sm" @click="load">{{ t('common.reload') }}</UiButton>
       </div>
 
       <div v-else-if="rows.length === 0" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        暂无等级考试成绩记录。
+        {{ t('skillTest.empty') }}
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -89,6 +89,9 @@ import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { fetchSkillTestScores } from '@/services/academic/skillTest.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineEmits(['navigate']);
 
@@ -111,7 +114,7 @@ async function load() {
   } catch (err) {
     headers.value = [];
     rows.value = [];
-    error.value = err.isSessionExpired ? '教务会话已失效，请重新登录' : err.message || '加载失败';
+    error.value = err.isSessionExpired ? t('common.sessionExpiredRelogin') : err.message || t('common.loadFailed');
   } finally {
     loading.value = false;
   }

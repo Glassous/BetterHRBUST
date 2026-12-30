@@ -202,7 +202,7 @@ func buildAIAvatarImage(c *ui.Context, s *app.State, th *md3e.Theme, key string,
 		Justify(ui.Center).
 		AlignItems(ui.Center).
 		FocusRing(false).
-		Label("AI 助手头像")
+		Label(s.T("desktop.ai.avatarLabel"))
 	if showFrame {
 		bg := cs.SurfaceContainerLowest
 		if th.Dark {
@@ -223,7 +223,7 @@ func buildAIAvatarImage(c *ui.Context, s *app.State, th *md3e.Theme, key string,
 				Width:  size,
 				Height: size,
 				Fit:    fit,
-				Label:  "AI 助手",
+				Label:  s.T("desktop.ai.assistantName"),
 			})
 		} else {
 			theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
@@ -309,13 +309,13 @@ func buildAIChatTopBar(c *ui.Context, s *app.State, th *md3e.Theme, hasConversat
 
 		// 左侧关闭按钮 & 右侧新建对话按钮（独立绝对定位，绝不遮挡中间头像区域）
 		ui.Box(c).Absolute().Top(8).Left(14).ZIndex(3).Children(func() {
-			buildGlassTopIconButton(c, th, "ai-close-sheet-btn", "关闭 AI 抽屉", 40, symbols.Close.Draw, func() {
+			buildGlassTopIconButton(c, th, "ai-close-sheet-btn", s.T("desktop.ai.closeDrawer"), 40, symbols.Close.Draw, func() {
 				s.AISheetOpen = false
 			})
 		})
 		if hasConversation {
 			ui.Box(c).Absolute().Top(9).Right(14).ZIndex(3).Children(func() {
-				buildGlassTopIconButton(c, th, "ai-new-session-btn", "新建对话", 38, symbols.Add.Draw, func() {
+				buildGlassTopIconButton(c, th, "ai-new-session-btn", s.T("desktop.ai.newChat"), 38, symbols.Add.Draw, func() {
 					s.NewAISession()
 				})
 			})
@@ -337,7 +337,7 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 						})
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						md3e.TextWith(c, "配置 DeepSeek API Key", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.ai.configKey"), md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 							Color:      cs.OnSecondaryContainer,
@@ -356,7 +356,7 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 				ContainerColor: cs.SecondaryContainer,
 				Padding:        14,
 				Radius:         theme.RadiusBentoCard,
-				Label:          "配置 DeepSeek API Key",
+				Label:          s.T("desktop.ai.configKey"),
 				OnClick:        func() { s.OpenAIPanel(true) },
 			})
 		}
@@ -384,9 +384,9 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 		leftCol := []suggestionItem{
 			{
 				key:         "grades",
-				title:       "学业进度",
-				subtitle:    "查 GPA、学位绩点和已修学分",
-				prompt:      "帮我查一下现在的必修课 GPA、学位绩点和学分完成进度",
+				title:       s.T("desktop.ai.sug.progress.t"),
+				subtitle:    s.T("desktop.ai.sug.progress.s"),
+				prompt:      s.T("desktop.ai.sug.progress.p"),
 				icon:        symbols.Analytics.Draw,
 				tint:        cs.Primary,
 				onTint:      cs.OnPrimary,
@@ -394,18 +394,18 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 			},
 			{
 				key:      "exams",
-				title:    "近期考试",
-				subtitle: "查考试时间和考场",
-				prompt:   "帮我查一下最近有哪些考试安排、时间和考场",
+				title:    s.T("desktop.ai.sug.exams.t"),
+				subtitle: s.T("desktop.ai.sug.exams.s"),
+				prompt:   s.T("desktop.ai.sug.exams.p"),
 				icon:     symbols.Schedule.Draw,
 				tint:     cs.Secondary,
 				onTint:   cs.OnSecondary,
 			},
 			{
 				key:      "notices",
-				title:    "教学公告",
-				subtitle: "汇总近期教务通知与安排",
-				prompt:   "近期有哪些重要的教务通知和教学公告？",
+				title:    s.T("desktop.ai.sug.notices.t"),
+				subtitle: s.T("desktop.ai.sug.notices.s"),
+				prompt:   s.T("desktop.ai.sug.notices.p"),
 				icon:     symbols.Notifications.Draw,
 				tint:     cs.Primary,
 				onTint:   cs.OnPrimary,
@@ -415,18 +415,18 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 		rightCol := []suggestionItem{
 			{
 				key:      "timetable",
-				title:    "今明课表",
-				subtitle: "几点上课？在哪间教室？",
-				prompt:   "今天和明天都有什么课？几点在哪个教室？",
+				title:    s.T("desktop.ai.sug.today.t"),
+				subtitle: s.T("desktop.ai.sug.today.s"),
+				prompt:   s.T("desktop.ai.sug.today.p"),
 				icon:     symbols.CalendarToday.Draw,
 				tint:     cs.Tertiary,
 				onTint:   cs.OnTertiary,
 			},
 			{
 				key:         "add-course",
-				title:       "一句话加课",
-				subtitle:    "本周四下午 1:30 加一节算法课",
-				prompt:      "帮我在本周周四下午1点半的时候加一节算法课",
+				title:       s.T("desktop.ai.sug.add.t"),
+				subtitle:    s.T("desktop.ai.sug.add.s"),
+				prompt:      s.T("desktop.ai.sug.add.p"),
 				icon:        symbols.Add.Draw,
 				tint:        cs.Tertiary,
 				onTint:      cs.OnTertiary,
@@ -434,8 +434,8 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 			},
 			{
 				key:      "voice",
-				title:    "语音提问",
-				subtitle: "说出想查的课",
+				title:    s.T("desktop.ai.sug.voice.t"),
+				subtitle: s.T("desktop.ai.sug.voice.s"),
 				icon:     aiMicSymbol.Draw,
 				tint:     cs.Secondary,
 				onTint:   cs.OnSecondary,
@@ -447,7 +447,7 @@ func buildAISuggestionsWaterfall(c *ui.Context, s *app.State, th *md3e.Theme) {
 					if s.CanUseVoiceInput() {
 						s.ToggleAIVoice()
 					} else {
-						s.Toast("当前接口不支持语音输入")
+						s.Toast(s.T("desktop.ai.voiceUnsupported"))
 					}
 				},
 			},
@@ -571,11 +571,11 @@ func buildAIChatPanelOverlay(c *ui.Context, s *app.State, th *md3e.Theme, amount
 			// 液态玻璃分段控件：历史记录 | 设置
 			ui.Box(c).FillWidth().Padding(4, 16, 8, 16).Children(func() {
 				theme.GlassSegmentedTabs(c.Key("ai-panel-tabs"), []md3e.TabItem{
-					{Key: "history", Label: "历史记录"},
-					{Key: "settings", Label: "设置"},
+					{Key: "history", Label: s.T("desktop.ai.tabHistory")},
+					{Key: "settings", Label: s.T("desktop.ai.tabSettings")},
 				}, md3e.PillTabsOptions{
 					Selected: &s.AI.PanelTab,
-					Label:    "AI 面板页面切换",
+					Label:    s.T("desktop.ai.panelTabs"),
 					Changed: func(i int) {
 						s.AI.PanelTab = i
 						s.AI.PanelScroll.Y = 0
@@ -626,7 +626,7 @@ func buildAIChatPanelOverlay(c *ui.Context, s *app.State, th *md3e.Theme, amount
 					Fill().
 					FocusRing(false).
 					Background(ui.RGBA(0, 0, 0, 0)).
-					Label("收起面板")
+					Label(s.T("desktop.ai.collapsePanel"))
 				if dismissHit.Clicked() {
 					s.AI.PanelOpen = false
 				}
@@ -635,7 +635,7 @@ func buildAIChatPanelOverlay(c *ui.Context, s *app.State, th *md3e.Theme, amount
 			// 返回按钮（始终可点返回对话，贴顶时完全显形，展开时轻柔显示）
 			backAlpha := clampF32(0.88+0.12*collapse, 0, 1) * amount
 			ui.Box(c).Absolute().Top(8).Left(14).Opacity(backAlpha).ZIndex(6).Children(func() {
-				buildGlassTopIconButton(c, th, "ai-panel-back-btn", "返回对话", 40, symbols.ArrowBack.Draw, func() {
+				buildGlassTopIconButton(c, th, "ai-panel-back-btn", s.T("desktop.ai.backToChat"), 40, symbols.ArrowBack.Draw, func() {
 					s.AI.PanelOpen = false
 				})
 			})
@@ -707,13 +707,13 @@ func buildAIChatPanelOverlay(c *ui.Context, s *app.State, th *md3e.Theme, amount
 
 func buildAIPanelHistory(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
-	md3e.TextWith(c, "仅保存已成功回复的对话，进入 AI 助手默认开启新对话", md3e.TextOptions{
+	md3e.TextWith(c, s.T("desktop.ai.historyHint"), md3e.TextOptions{
 		Role:  tokens.BodySmall,
 		Color: cs.OnSurfaceVariant,
 	})
 	if len(s.AI.Sessions) == 0 {
 		theme.TonalSurfaceCard(c.Key("ai-history-empty"), func() {
-			md3e.TextWith(c, "暂无历史对话记录", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.ai.noHistory"), md3e.TextOptions{
 				Role:  tokens.BodyMedium,
 				Color: cs.OnSurfaceVariant,
 			})
@@ -741,7 +741,7 @@ func buildAIPanelHistory(c *ui.Context, s *app.State, th *md3e.Theme) {
 		if rec.UpdatedAt > 0 {
 			timeLabel = time.UnixMilli(rec.UpdatedAt).Format("1/2 15:04")
 		}
-		meta := fmt.Sprintf("%d 轮对话", turns)
+		meta := s.T("desktop.ai.turnsFmt", "n", fmt.Sprintf("%d", turns))
 		if timeLabel != "" {
 			meta += " · " + timeLabel
 		}
@@ -749,7 +749,7 @@ func buildAIPanelHistory(c *ui.Context, s *app.State, th *md3e.Theme) {
 		theme.TonalSurfaceCard(c.Key("ai-hist-"+rec.ID), func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					md3e.TextWith(c, nonEmptyText(rec.Title, "新对话"), md3e.TextOptions{
+					md3e.TextWith(c, nonEmptyText(rec.Title, s.T("desktop.ai.newChatTitle")), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 						Color:      cs.OnSurface,
@@ -767,7 +767,7 @@ func buildAIPanelHistory(c *ui.Context, s *app.State, th *md3e.Theme) {
 						Color: cs.OnSurfaceVariant.Alpha(0.8),
 					})
 				})
-				if md3e.IconButton(c.Key("ai-hist-del-"+rec.ID), "删除对话", symbols.Delete.Draw, md3e.IconButtonOptions{
+				if md3e.IconButton(c.Key("ai-hist-del-"+rec.ID), s.T("desktop.ai.deleteChat"), symbols.Delete.Draw, md3e.IconButtonOptions{
 					Variant: md3e.IconButtonStandard,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -778,7 +778,7 @@ func buildAIPanelHistory(c *ui.Context, s *app.State, th *md3e.Theme) {
 			ContainerColor: bg,
 			Padding:        14,
 			Radius:         theme.RadiusCard,
-			Label:          nonEmptyText(rec.Title, "新对话"),
+			Label:          nonEmptyText(rec.Title, s.T("desktop.ai.newChatTitle")),
 			OnClick:        func() { s.SelectAISession(rec.ID) },
 		})
 	}
@@ -801,14 +801,14 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				md3e.TextWith(c, "AI 模型设置", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.ai.modelSettings"), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 					Color:      cs.OnPrimaryContainer,
 				})
-				sub := "填入 DeepSeek API Key 即可使用"
+				sub := s.T("desktop.ai.keyHintEmpty")
 				if configured {
-					sub = "API Key 已保存至本机配置文件"
+					sub = s.T("desktop.ai.keyHintSaved")
 				}
 				md3e.TextWith(c, sub, md3e.TextOptions{
 					Role:  tokens.BodySmall,
@@ -824,10 +824,10 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 	// API Key 输入
 	keyIcon := symbols.Visibility.Draw
-	keyLabel := "显示密钥"
+	keyLabel := s.T("desktop.ai.showKey")
 	if s.Settings.ShowAPIKey {
 		keyIcon = symbols.VisibilityOff.Draw
-		keyLabel = "隐藏密钥"
+		keyLabel = s.T("desktop.ai.hideKey")
 	}
 	theme.TextInput(c, "ai-panel-api-key", &s.Settings.AIAPIKey, theme.TextInputOptions{
 		Label:         "DeepSeek API Key",
@@ -863,16 +863,16 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 			}
 
 			consent := s.Config.LLM.Consent
-			switchRow("ai-panel-consent", "同意数据出网", "向 "+s.Config.ProviderHost()+" 发送对话与脱敏查询", &consent, func(v bool) {
+			switchRow("ai-panel-consent", s.T("desktop.ai.consentTitle"), s.T("desktop.ai.consentDesc", "host", s.Config.ProviderHost()), &consent, func(v bool) {
 				s.ToggleAIConsent(v)
 			})
-			switchRow("ai-panel-profile", "允许查询脱敏学籍", "仅开放学院、专业与班级，敏感信息始终打码", &s.Settings.AISendProfile, func(bool) {
+			switchRow("ai-panel-profile", s.T("desktop.ai.profileTitle"), s.T("desktop.ai.profileDesc"), &s.Settings.AISendProfile, func(bool) {
 				_ = s.SaveSettingsQuiet()
 			})
-			switchRow("ai-panel-captcha", "登录自动识别验证码", "登录页加载验证码后自动调用模型识码", &s.Settings.AutoFillCaptcha, func(bool) {
+			switchRow("ai-panel-captcha", s.T("desktop.ai.captchaTitle"), s.T("desktop.ai.captchaDesc"), &s.Settings.AutoFillCaptcha, func(bool) {
 				_ = s.SaveSettingsQuiet()
 			})
-			switchRow("ai-panel-silent", "静默登录", "会话失效时自动用已保存凭证与识码重新登录", &s.Settings.AISilentLogin, func(bool) {
+			switchRow("ai-panel-silent", s.T("desktop.ai.silentTitle"), s.T("desktop.ai.silentDesc"), &s.Settings.AISilentLogin, func(bool) {
 				_ = s.SaveSettingsQuiet()
 			})
 		})
@@ -883,9 +883,9 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 	})
 
 	// 可折叠兼容接口与模型配置
-	advLabel := "自定义兼容接口地址"
+	advLabel := s.T("desktop.ai.advOpen")
 	if s.AI.ShowAdvancedSettings {
-		advLabel = "收起高级接口配置"
+		advLabel = s.T("desktop.ai.advClose")
 	}
 	if md3e.Button(c.Key("ai-panel-adv-toggle"), advLabel, md3e.ButtonOptions{
 		Variant: md3e.ButtonText,
@@ -895,12 +895,12 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 	}
 	if s.AI.ShowAdvancedSettings {
 		theme.TextInput(c, "ai-panel-base-url", &s.Settings.AIBaseURL, theme.TextInputOptions{
-			Label:       "接口地址（OpenAI 兼容）",
+			Label:       s.T("desktop.ai.baseURLLabel"),
 			Placeholder: "https://api.deepseek.com/v1",
 			OnChanged:   func(string) { _ = s.SaveSettingsQuiet() },
 		})
 		theme.TextInput(c, "ai-panel-model", &s.Settings.AIModel, theme.TextInputOptions{
-			Label:       "模型名称",
+			Label:       s.T("desktop.ai.modelLabel"),
 			Placeholder: "deepseek-chat",
 			OnChanged:   func(string) { _ = s.SaveSettingsQuiet() },
 		})
@@ -908,9 +908,9 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 	// 测试连接 + 底部操作栏
 	ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		testLabel := "测试连接"
+		testLabel := s.T("desktop.ai.testConn")
 		if s.Settings.TestingAI {
-			testLabel = "测试中…"
+			testLabel = s.T("desktop.ai.testingConn")
 		}
 		if md3e.Button(c.Key("ai-panel-test-btn"), testLabel, md3e.ButtonOptions{
 			Variant:  md3e.ButtonOutlined,
@@ -920,7 +920,7 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 			s.TestAIConnection()
 		}
 		if configured {
-			if md3e.Button(c.Key("ai-panel-clear-key"), "清除密钥", md3e.ButtonOptions{
+			if md3e.Button(c.Key("ai-panel-clear-key"), s.T("desktop.ai.clearKey"), md3e.ButtonOptions{
 				Variant: md3e.ButtonText,
 				Size:    tokens.SizeXS,
 			}).Clicked() {
@@ -928,7 +928,7 @@ func buildAIPanelSettings(c *ui.Context, s *app.State, th *md3e.Theme) {
 			}
 		}
 		ui.Box(c).Grow(1)
-		if md3e.Button(c.Key("ai-panel-save-btn"), "保存设置", md3e.ButtonOptions{
+		if md3e.Button(c.Key("ai-panel-save-btn"), s.T("desktop.ai.saveSettings"), md3e.ButtonOptions{
 			Variant: md3e.ButtonFilled,
 			Size:    tokens.SizeXS,
 		}).Clicked() {
@@ -954,8 +954,8 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 	cs := th.Colors
 	draft := s.AvatarDraft
 	theme.AlertDialog(c.Key("ai-avatar-editor"), &s.AI.AvatarEditorOpen, md3e.AlertDialogOptions{
-		Headline:       "助手头像",
-		SupportingText: "支持图片与动图，动图播完暂停",
+		Headline:       s.T("desktop.ai.avatarTitle"),
+		SupportingText: s.T("desktop.ai.avatarSubtitle"),
 		Width:          440,
 		DismissOnScrim: !s.AI.AvatarMattingBusy,
 		Content: func() ui.Element {
@@ -1005,16 +1005,16 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 					box.Children(func() {
 						if draft != nil {
 							md3e.Image(c.Key("ai-avatar-draft-img"), draft.Preview(), md3e.ImageOptions{
-								Width: 172, Height: 172, Fit: ui.Cover, Label: "头像预览",
+								Width: 172, Height: 172, Fit: ui.Cover, Label: s.T("desktop.ai.avatarPreview"),
 							})
 						} else if bmp := s.AssistantImage(); bmp != nil {
 							md3e.Image(c.Key("ai-avatar-cur-img"), bmp, md3e.ImageOptions{
-								Width: 120, Height: 120, Fit: ui.Contain, Label: "当前头像",
+								Width: 120, Height: 120, Fit: ui.Contain, Label: s.T("desktop.ai.avatarCurrent"),
 							})
 						}
 						if s.AI.AvatarMattingBusy {
 							ui.Box(c).Fill().Background(ui.RGBA(0, 0, 0, 120)).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-								md3e.TextWith(c, "抠图中…", md3e.TextOptions{Role: tokens.LabelLarge, Color: ui.Hex("#ffffff")})
+								md3e.TextWith(c, s.T("desktop.ai.mattingBusy"), md3e.TextOptions{Role: tokens.LabelLarge, Color: ui.Hex("#ffffff")})
 							})
 						}
 					})
@@ -1027,9 +1027,9 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 						val       *float64
 						lo, hi    float64
 					}{
-						{"zoom", "缩放", &draft.Zoom, 1, 4},
-						{"x", "水平位置", &draft.X, 0, 1},
-						{"y", "垂直位置", &draft.Y, 0, 1},
+						{"zoom", s.T("desktop.ai.zoom"), &draft.Zoom, 1, 4},
+						{"x", s.T("desktop.ai.posX"), &draft.X, 0, 1},
+						{"y", s.T("desktop.ai.posY"), &draft.Y, 0, 1},
 					} {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 							ui.Box(c).Width(60).Children(func() {
@@ -1042,9 +1042,9 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 				// 选择图片 + 抠图/原图（统一高度单行）
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					pickLabel := "选择图片"
+					pickLabel := s.T("desktop.ai.pickImage")
 					if hasEditable || s.HasCustomAvatar() {
-						pickLabel = "更换图片"
+						pickLabel = s.T("desktop.ai.changeImage")
 					}
 					pickBtn := md3e.Button(c.Key("ai-avatar-pick"), pickLabel, md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
@@ -1057,7 +1057,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 					}
 					if draft != nil && !draft.Animated {
 						if draft.Matted == nil {
-							matBtn := md3e.Button(c.Key("ai-avatar-matte"), "抠图", md3e.ButtonOptions{
+							matBtn := md3e.Button(c.Key("ai-avatar-matte"), s.T("desktop.ai.matte"), md3e.ButtonOptions{
 								Variant:     md3e.ButtonTonal,
 								Size:        tokens.SizeS,
 								LeadingIcon: aiWandSymbol.Draw,
@@ -1067,7 +1067,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 								s.RunAvatarMatting(draft.Strength)
 							}
 						} else {
-							undoBtn := md3e.Button(c.Key("ai-avatar-undo-matte"), "原图", md3e.ButtonOptions{
+							undoBtn := md3e.Button(c.Key("ai-avatar-undo-matte"), s.T("desktop.ai.undoMatte"), md3e.ButtonOptions{
 								Variant:  md3e.ButtonOutlined,
 								Size:     tokens.SizeS,
 								Disabled: s.AI.AvatarMattingBusy,
@@ -1083,7 +1083,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 				// 抠图强度（三等分等高胶囊）
 				if draft != nil && draft.Matted != nil && !draft.Animated {
 					ui.Column(c).FillWidth().Gap(6).Padding(10, 12, 10, 12).Background(cs.SurfaceContainerHigh).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Children(func() {
-						md3e.TextWith(c, "强度", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
+						md3e.TextWith(c, s.T("desktop.ai.strength"), md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
 						ui.Row(c).FillWidth().Gap(8).Children(func() {
 							for _, lvl := range []app.MattingStrength{app.MattingSoft, app.MattingBalanced, app.MattingStrong} {
 								selected := draft.Strength == lvl
@@ -1108,16 +1108,16 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 				if hasEditable {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Padding(10, 14, 10, 14).Background(cs.SurfaceContainerHigh).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Children(func() {
 						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							md3e.TextWith(c, "圆形边框", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-							desc := "不透明图片自动显示边框"
+							md3e.TextWith(c, s.T("desktop.ai.circleBorder"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+							desc := s.T("desktop.ai.borderOpaque")
 							if hasTransparent {
-								desc = "透明背景默认无边框"
+								desc = s.T("desktop.ai.borderAlpha")
 							}
 							md3e.TextWith(c, desc, md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 						})
 						borderVal := showBorder
 						theme.LiquidGlassSwitch(c.Key("ai-avatar-border-switch"), &borderVal, md3e.SwitchOptions{
-							Label:    "圆形边框",
+							Label:    s.T("desktop.ai.circleBorder"),
 							Disabled: !hasTransparent || s.AI.AvatarMattingBusy,
 						})
 						if hasTransparent && borderVal != draft.Border {
@@ -1129,7 +1129,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 				// 底部按钮行
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 					if s.HasCustomAvatar() {
-						if md3e.Button(c.Key("ai-avatar-reset"), "恢复默认", md3e.ButtonOptions{
+						if md3e.Button(c.Key("ai-avatar-reset"), s.T("desktop.common.reset"), md3e.ButtonOptions{
 							Variant:  md3e.ButtonText,
 							Size:     tokens.SizeS,
 							Disabled: s.AI.AvatarMattingBusy,
@@ -1139,7 +1139,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 						}
 					}
 					ui.Box(c).Grow(1)
-					if md3e.Button(c.Key("ai-avatar-cancel"), "取消", md3e.ButtonOptions{
+					if md3e.Button(c.Key("ai-avatar-cancel"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 						Variant:  md3e.ButtonText,
 						Size:     tokens.SizeS,
 						Disabled: s.AI.AvatarMattingBusy,
@@ -1147,7 +1147,7 @@ func buildAIAvatarEditorDialog(c *ui.Context, s *app.State, th *md3e.Theme) {
 						s.AvatarDraft = nil
 						s.AI.AvatarEditorOpen = false
 					}
-					if md3e.Button(c.Key("ai-avatar-save"), "保存", md3e.ButtonOptions{
+					if md3e.Button(c.Key("ai-avatar-save"), s.T("desktop.common.save"), md3e.ButtonOptions{
 						Variant:  md3e.ButtonFilled,
 						Size:     tokens.SizeS,
 						Disabled: draft == nil || s.AI.AvatarMattingBusy,
@@ -1166,8 +1166,8 @@ func buildAINameEditorDialog(c *ui.Context, s *app.State) {
 		return
 	}
 	theme.AlertDialog(c.Key("ai-name-editor"), &s.AI.NameEditorOpen, md3e.AlertDialogOptions{
-		Headline:       "助手名称",
-		SupportingText: "留空使用默认名称",
+		Headline:       s.T("desktop.ai.nameTitle"),
+		SupportingText: s.T("desktop.ai.nameSubtitle"),
 		Width:          380,
 		DismissOnScrim: true,
 		Content: func() ui.Element {
@@ -1179,9 +1179,9 @@ func buildAINameEditorDialog(c *ui.Context, s *app.State) {
 				},
 			})
 		},
-		Dismiss: &md3e.DialogAction{Label: "取消"},
+		Dismiss: &md3e.DialogAction{Label: s.T("desktop.common.cancel")},
 		Confirm: &md3e.DialogAction{
-			Label: "保存",
+			Label: s.T("desktop.common.save"),
 			OnClick: func() {
 				s.SetAssistantName(s.AI.NameDraft)
 			},
@@ -1195,7 +1195,7 @@ func buildAIDeleteSessionDialog(c *ui.Context, s *app.State) {
 	}
 	open := true
 	targetID := s.AI.PendingDeleteSessionID
-	title := "这条对话"
+	title := s.T("desktop.ai.thisChat")
 	for _, rec := range s.AI.Sessions {
 		if rec.ID == targetID && strings.TrimSpace(rec.Title) != "" {
 			title = "「" + rec.Title + "」"
@@ -1203,12 +1203,12 @@ func buildAIDeleteSessionDialog(c *ui.Context, s *app.State) {
 		}
 	}
 	theme.AlertDialog(c.Key("ai-delete-session-confirm"), &open, md3e.AlertDialogOptions{
-		Headline:       "删除这条对话？",
-		SupportingText: title + "将永久删除且无法恢复。",
+		Headline:       s.T("desktop.ai.deleteTitle"),
+		SupportingText: s.T("desktop.ai.deleteBody", "title", title),
 		DismissOnScrim: true,
-		Dismiss:        &md3e.DialogAction{Label: "取消", OnClick: func() { s.AI.PendingDeleteSessionID = "" }},
+		Dismiss:        &md3e.DialogAction{Label: s.T("desktop.common.cancel"), OnClick: func() { s.AI.PendingDeleteSessionID = "" }},
 		Confirm: &md3e.DialogAction{
-			Label: "删除",
+			Label: s.T("desktop.common.delete"),
 			OnClick: func() {
 				s.DeleteAISession(targetID)
 				s.AI.PendingDeleteSessionID = ""

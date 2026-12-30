@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -70,16 +71,18 @@ func (s *Scores) openForecast() {
 	s.selectForecast(0, source.Courses)
 }
 func (s *Scores) forecastFields(course model.CurrentCourse) []forecastField {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	f := &s.forecast
 	parts := academic.AssessmentParts(course.ExamWay)
 	if len(parts) == 0 {
-		return []forecastField{{label: "假设总评", value: f.manual, part: "manual"}}
+		return []forecastField{{label: t("假设总评", "Assumed Final Score"), value: f.manual, part: "manual"}}
 	}
 	fields := []forecastField{}
 	for _, p := range parts {
 		fields = append(fields, forecastField{fmt.Sprintf("%s · %g%%", p.Label, float64(p.Weight)/100), f.values[p.Label], p.Label})
 	}
-	fields = append(fields, forecastField{"目标总评", f.target, "target"})
+	fields = append(fields, forecastField{t("目标总评", "Target Final Score"), f.target, "target"})
 	return fields
 }
 func (s *Scores) moveForecastField(delta int) {
@@ -127,7 +130,7 @@ func (s *Scores) handleForecastKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		case "enter":
 			if f.draft != "" {
 				if _, ok := academic.ForecastHundredths(f.draft); !ok {
-					f.errorText = "请输入 0–100、最多两位小数"
+					f.errorText = i18n.Text(s.deps.Locale(), "请输入 0–100、最多两位小数", "Enter 0–100 with up to 2 decimal places")
 					return s, nil
 				}
 			}
@@ -179,46 +182,48 @@ func (s *Scores) handleForecastKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 	return s, nil
 }
 func (s *Scores) forecastView(th theme.Theme) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	source := s.forecastSource()
 	f := &s.forecast
-	lines := []string{"假设成绩 · 不修改真实成绩单"}
-	footer := "g / Esc 返回"
+	lines := []string{t("假设成绩 · 不修改真实成绩单", "What-if simulation · does not modify official grades")}
+	footer := t("g / Esc 返回", "g / Esc Back")
 	if !source.CoursesAvailable || len(source.Courses) == 0 {
-		lines = append(lines, "同步当前账号的本学期在修课程后即可试算。")
+		lines = append(lines, t("同步当前账号的本学期在修课程后即可试算。", "Sync current term courses for this account to forecast grades."))
 	} else {
 		course := source.Courses[f.courseIndex]
 		result := academic.GradeForecast(source.Scores, course, f.values, f.manual, f.target, f.unknown)
-		lines = append(lines, fmt.Sprintf("课程 %d/%d · %s · %s", f.courseIndex+1, len(source.Courses), course.CourseName, course.CourseID))
+		lines = append(lines, i18n.Textf(locale, "课程 %d/%d · %s · %s", "Course %d/%d · %s · %s", f.courseIndex+1, len(source.Courses), course.CourseName, course.CourseID))
 		if course.CreditKnown {
-			lines = append(lines, fmt.Sprintf("%s · %g 学分", course.Property, course.Credit))
+			lines = append(lines, i18n.Textf(locale, "%s · %g 学分", "%s · %g cr", i18n.CourseAttrLabel(locale, course.Property), course.Credit))
 		}
 		if course.ExamWay != "" {
 			lines = append(lines, course.ExamWay)
 		}
 		if result.TargetNeed != nil {
 			if *result.TargetNeed > 100 {
-				lines = append(lines, "反推：即使满分也无法达到目标总评")
+				lines = append(lines, t("反推：即使满分也无法达到目标总评", "Needed: target is unreachable even with a perfect score"))
 			} else {
-				lines = append(lines, fmt.Sprintf("%s 至少 %d 分", f.unknown, *result.TargetNeed))
+				lines = append(lines, i18n.Textf(locale, "%s 至少 %d 分", "Need at least %d on %s", *result.TargetNeed, f.unknown))
 			}
 		} else if f.unknown != "" {
-			lines = append(lines, "待反推："+f.unknown+" · 填写其他项目及目标")
+			lines = append(lines, i18n.Textf(locale, "待反推：%s · 填写其他项目及目标", "Solve for: %s · fill other items and target", f.unknown))
 		}
 		if result.Total != nil && result.Point != nil {
-			lines = append(lines, fmt.Sprintf("试算总评 %.2f 分 · 单科绩点 %.2f", *result.Total, *result.Point))
+			lines = append(lines, i18n.Textf(locale, "试算总评 %.2f 分 · 单科绩点 %.2f", "Projected final %.2f · Course GPA %.2f", *result.Total, *result.Point))
 			if source.ScoresAvailable && result.Projection.After != nil {
 				before := "—"
 				if result.Projection.Before != nil {
 					before = fmt.Sprintf("%.2f", *result.Projection.Before)
 				}
-				lines = append(lines, fmt.Sprintf("试算必修 GPA %.2f · 已出分 %s", *result.Projection.After, before))
+				lines = append(lines, i18n.Textf(locale, "试算必修 GPA %.2f · 已出分 %s", "Projected Required GPA %.2f · Current %s", *result.Projection.After, before))
 				if result.Projection.Repeated {
-					lines = append(lines, "已有课程按择优规则合并，学分不重复累加。")
+					lines = append(lines, t("已有课程按择优规则合并，学分不重复累加。", "Existing course merged using best-grade rule; credits counted once."))
 				}
 			} else if !source.ScoresAvailable {
-				lines = append(lines, "成绩缓存尚未取得；当前仅试算单科。")
+				lines = append(lines, t("成绩缓存尚未取得；当前仅试算单科。", "Grade cache unavailable; showing single-course projection only."))
 			} else {
-				lines = append(lines, "该课程不计入必修 GPA。")
+				lines = append(lines, t("该课程不计入必修 GPA。", "This course is excluded from Required GPA."))
 			}
 		}
 		fields := s.forecastFields(course)
@@ -244,10 +249,10 @@ func (s *Scores) forecastView(th theme.Theme) string {
 			lines = append(lines, f.errorText)
 		}
 		if f.editing {
-			footer = "输入分数 · Enter 确认 · Esc 取消"
+			footer = t("输入分数 · Enter 确认 · Esc 取消", "Enter score · Enter Confirm · Esc Cancel")
 		} else {
-			footer = "←→课程 · ↑↓项目 · Enter 输入 · u 切换反推项 · g 返回"
+			footer = t("←→课程 · ↑↓项目 · Enter 输入 · u 切换反推项 · g 返回", "←→ Course · ↑↓ Field · Enter Edit · u Target item · g Back")
 		}
 	}
-	return components.Card{Icon: th.Glyphs.Icons.Scores, Title: "成绩试算", Body: strings.Join(lines, "\n"), Footer: footer, Width: s.Width, Height: s.Height}.Render(th)
+	return components.Card{Icon: th.Glyphs.Icons.Scores, Title: t("成绩试算", "Grade Forecast"), Body: strings.Join(lines, "\n"), Footer: footer, Width: s.Width, Height: s.Height}.Render(th)
 }

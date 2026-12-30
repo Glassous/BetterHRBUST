@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.glescompose.dialog.LiquidGlassDialog
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 
@@ -49,19 +50,17 @@ fun UpdateDialog(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "发现新版本 v$latestVersion",
+                        text = L("发现新版本 v$latestVersion", "Update available: v$latestVersion"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = buildString {
-                            append("当前版本 v")
-                            append(currentVersion)
+                            append(L("当前版本 v$currentVersion", "Current v$currentVersion"))
                             if (publishedDate.isNotBlank()) {
                                 append(" · ")
-                                append(publishedDate)
-                                append(" 发布")
+                                append(L("$publishedDate 发布", "Released $publishedDate"))
                             }
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -71,7 +70,7 @@ fun UpdateDialog(
                 IconButton(onClick = dialogDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "关闭",
+                        contentDescription = L("关闭", "Close"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -86,7 +85,10 @@ fun UpdateDialog(
             ) {
                 if (notes.isBlank()) {
                     Text(
-                        text = "该版本未提供更新说明，可前往 Release 页面查看详情。",
+                        text = L(
+                            "该版本未提供更新说明，可前往 Release 页面查看详情。",
+                            "No release notes provided. View details on the Releases page."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -103,12 +105,12 @@ fun UpdateDialog(
             ) {
                 if (onIgnore != null) {
                     TextButton(onClick = onIgnore) {
-                        Text("忽略此版本")
+                        Text(L("忽略此版本", "Ignore"))
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(onClick = dialogDismiss) {
-                    Text("稍后")
+                    Text(L("稍后", "Later"))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(

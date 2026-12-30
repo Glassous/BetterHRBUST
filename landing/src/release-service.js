@@ -55,10 +55,26 @@ export function releasePageUrl(release) {
   return tag ? `${RELEASES}/tag/${encodeURIComponent(tag)}` : `${RELEASES}/latest`
 }
 
-export function releaseStatus(release, source) {
-  if (!release) return source === 'loading' ? '正在核对版本信息…' : '未能获取版本信息，请在 GitHub 最新发布页核对附件'
-  if (release.stale) return `${release.tag_name} · 镜像缓存，可能不是最新版本`
-  return `${release.tag_name} · ${source === 'mirror' ? '版本信息来自国内分发接口，源站为 GitHub Release' : '版本信息来自 GitHub Release'}`
+export function releaseStatus(release, source, t) {
+  if (!release) {
+    if (source === 'loading') {
+      return t ? t('releaseStatus.loading') : '正在核对版本信息…'
+    }
+    return t ? t('releaseStatus.unavailable') : '未能获取版本信息，请在 GitHub 最新发布页核对附件'
+  }
+  if (release.stale) {
+    return t
+      ? t('releaseStatus.stale', { tag: release.tag_name })
+      : `${release.tag_name} · 镜像缓存，可能不是最新版本`
+  }
+  if (source === 'mirror') {
+    return t
+      ? t('releaseStatus.mirror', { tag: release.tag_name })
+      : `${release.tag_name} · 版本信息来自国内分发接口，源站为 GitHub Release`
+  }
+  return t
+    ? t('releaseStatus.github', { tag: release.tag_name })
+    : `${release.tag_name} · 版本信息来自 GitHub Release`
 }
 
 async function fetchJson(url, timeoutMs) {

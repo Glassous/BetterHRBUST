@@ -10,10 +10,10 @@
       @click="toggle"
     >
       <Icon name="mail" customClass="w-3.5 h-3.5 text-zinc-400" />
-      <span class="text-xs font-semibold text-zinc-800 dark:text-zinc-200">回复历史</span>
-      <UiBadge variant="info" size="sm">{{ sorted.length }} 次</UiBadge>
+      <span class="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ t('reply.historyTitle') }}</span>
+      <UiBadge variant="info" size="sm">{{ t('reply.historyCount', { count: sorted.length }) }}</UiBadge>
       <span class="ml-auto min-w-0 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
-        {{ collapsible ? `最近 ${formatRelative(latest.sentAt)} · ${latest.adminName || '管理员'}` : formatDateTime(latest.sentAt) }}
+        {{ collapsible ? t('reply.latestSummary', { time: formatRelative(latest.sentAt), admin: latest.adminName || t('reply.defaultAdmin') }) : formatDateTime(latest.sentAt) }}
       </span>
       <Icon
         v-if="collapsible"
@@ -30,20 +30,20 @@
         <div class="divide-y divide-zinc-100 dark:divide-zinc-800/80 border-t border-zinc-100 dark:border-zinc-800/80">
           <article v-for="(reply, index) in sorted" :key="reply.id || index" class="px-4 py-3.5 space-y-2">
             <div class="flex flex-wrap items-center gap-2">
-              <UiBadge variant="default" size="sm">{{ reply.adminName || '管理员' }}</UiBadge>
-              <span class="text-[11px] text-zinc-400 dark:text-zinc-500">第 {{ sorted.length - index }} 次回复</span>
+              <UiBadge variant="default" size="sm">{{ reply.adminName || t('reply.defaultAdmin') }}</UiBadge>
+              <span class="text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('reply.nthReply', { n: sorted.length - index }) }}</span>
               <span class="ml-auto text-[11px] text-zinc-400 dark:text-zinc-500">{{ formatDateTime(reply.sentAt) }}</span>
             </div>
 
             <p class="text-xs font-semibold text-zinc-800 dark:text-zinc-200 break-words">
-              {{ reply.subject || '（无标题）' }}
+              {{ reply.subject || t('reply.noSubject') }}
             </p>
             <p class="text-xs leading-[1.8] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words">
               {{ reply.body }}
             </p>
             <p class="inline-flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500 break-all">
               <Icon name="mail" customClass="w-3 h-3 shrink-0" />
-              已发送至 {{ reply.to }}
+              {{ t('reply.sentTo', { email: reply.to }) }}
             </p>
           </article>
         </div>
@@ -57,6 +57,9 @@ import { computed, ref, watch } from 'vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   // 所属反馈 ID：切换反馈时重置折叠状态

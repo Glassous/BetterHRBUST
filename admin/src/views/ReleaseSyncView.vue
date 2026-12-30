@@ -2,9 +2,9 @@
   <div class="max-w-5xl mx-auto space-y-5">
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
       <div>
-        <h1 class="text-xl font-bold text-zinc-900 dark:text-zinc-100">版本同步与 COS 转存</h1>
+        <h1 class="text-xl font-bold text-zinc-900 dark:text-zinc-100">{{ t('release.title') }}</h1>
         <p class="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-          服务端自动接收 GitHub Release Webhook、定时轮询对账并转存附件到腾讯云 COS。页面只展示状态，不展示任何密钥。
+          {{ t('release.subtitle') }}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -14,7 +14,7 @@
           class="px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 disabled:opacity-50 cursor-pointer"
           @click="triggerSync(false)"
         >
-          {{ acting ? '处理中…' : '立即检查' }}
+          {{ acting ? t('release.processing') : t('release.checkNow') }}
         </button>
         <button
           type="button"
@@ -22,60 +22,60 @@
           class="px-4 py-2.5 rounded-xl text-sm font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
           @click="triggerSync(true)"
         >
-          强制重新同步
+          {{ t('release.forceSync') }}
         </button>
       </div>
     </div>
 
     <!-- 降级与配置提醒（只显示布尔能力，不显示密钥） -->
     <div v-if="status && !status.cosConfigured" class="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-      服务端尚未完整配置腾讯云 COS（COS_REGION / COS_BUCKET / COS_SECRET_ID / COS_SECRET_KEY），版本中转接口仍可用，所有附件继续提供 GitHub 直链。
+      {{ t('release.cosMissing') }}
     </div>
     <div v-if="status && !status.webhookConfigured" class="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 px-4 py-3 text-sm text-zinc-600 dark:text-zinc-400">
-      未配置 GITHUB_WEBHOOK_SECRET，Webhook 推送通道处于关闭状态；当前依靠每 {{ status.pollIntervalMinutes }} 分钟的定时轮询对账与手动检查。
+      {{ t('release.webhookMissing', { minutes: status.pollIntervalMinutes }) }}
     </div>
     <div v-if="status?.stale" class="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-      最近一次拉取 GitHub 失败，对外返回上次缓存并标记 stale：{{ status.lastError || '网络异常' }}
+      {{ t('release.staleBanner', { error: status.lastError || t('release.networkError') }) }}
     </div>
     <div v-if="status?.cosCircuit?.small?.open || status?.cosCircuit?.large?.open" class="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/20 px-4 py-3 text-sm text-rose-800 dark:text-rose-300">
-      COS 预估下行流量已触发熔断：
-      <span v-if="status?.cosCircuit?.small?.open">小包已自动回退 GitHub Release（小时 {{ status.cosCircuit.small.hourlyUsedMB }}/{{ status.cosCircuit.small.hourlyLimitMB || '∞' }} MB，日 {{ status.cosCircuit.small.dailyUsedMB }}/{{ status.cosCircuit.small.dailyLimitMB || '∞' }} MB）</span>
+      {{ t('release.circuitBanner') }}
+      <span v-if="status?.cosCircuit?.small?.open">{{ t('release.circuitSmall', { hourlyUsed: status.cosCircuit.small.hourlyUsedMB, hourlyLimit: status.cosCircuit.small.hourlyLimitMB || '∞', dailyUsed: status.cosCircuit.small.dailyUsedMB, dailyLimit: status.cosCircuit.small.dailyLimitMB || '∞' }) }}</span>
       <span v-if="status?.cosCircuit?.small?.open && status?.cosCircuit?.large?.open">；</span>
-      <span v-if="status?.cosCircuit?.large?.open">大包已自动回退 GitHub Release（小时 {{ status.cosCircuit.large.hourlyUsedMB }}/{{ status.cosCircuit.large.hourlyLimitMB || '∞' }} MB，日 {{ status.cosCircuit.large.dailyUsedMB }}/{{ status.cosCircuit.large.dailyLimitMB || '∞' }} MB）</span>
+      <span v-if="status?.cosCircuit?.large?.open">{{ t('release.circuitLarge', { hourlyUsed: status.cosCircuit.large.hourlyUsedMB, hourlyLimit: status.cosCircuit.large.hourlyLimitMB || '∞', dailyUsed: status.cosCircuit.large.dailyUsedMB, dailyLimit: status.cosCircuit.large.dailyLimitMB || '∞' }) }}</span>
     </div>
 
     <!-- 概览卡片 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
-        <div class="text-xs text-zinc-500 dark:text-zinc-400">当前对外版本</div>
-        <div class="mt-1.5 text-lg font-bold text-zinc-900 dark:text-zinc-100 font-mono">{{ status?.current?.tagName || '尚未同步' }}</div>
-        <div class="mt-1 text-xs text-zinc-500">发布时间：{{ formatDateTime(status?.current?.publishedAt) }}</div>
+        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ t('release.currentVersion') }}</div>
+        <div class="mt-1.5 text-lg font-bold text-zinc-900 dark:text-zinc-100 font-mono">{{ status?.current?.tagName || t('release.notSynced') }}</div>
+        <div class="mt-1 text-xs text-zinc-500">{{ t('release.publishedAt', { time: formatDateTime(status?.current?.publishedAt) }) }}</div>
       </div>
       <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
-        <div class="text-xs text-zinc-500 dark:text-zinc-400">最近触发来源</div>
+        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ t('release.lastTrigger') }}</div>
         <div class="mt-1.5 text-lg font-bold text-zinc-900 dark:text-zinc-100">{{ triggerLabel(status?.lastTrigger) }}</div>
-        <div class="mt-1 text-xs text-zinc-500">检查时间：{{ formatDateTime(status?.lastCheckAt) }}</div>
+        <div class="mt-1 text-xs text-zinc-500">{{ t('release.checkedAt', { time: formatDateTime(status?.lastCheckAt) }) }}</div>
       </div>
       <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
-        <div class="text-xs text-zinc-500 dark:text-zinc-400">运行状态</div>
+        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ t('release.runtimeStatus') }}</div>
         <div class="mt-1.5 flex items-center gap-2">
           <span
             class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
             :class="status?.syncing ? 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'"
           >
-            {{ status?.syncing ? '同步 / 转存进行中' : '空闲就绪' }}
+            {{ status?.syncing ? t('release.syncing') : t('release.idle') }}
           </span>
         </div>
-        <div class="mt-1.5 text-xs text-zinc-500">最近成功：{{ formatDateTime(status?.lastSuccessAt) }}</div>
+        <div class="mt-1.5 text-xs text-zinc-500">{{ t('release.lastSuccessAt', { time: formatDateTime(status?.lastSuccessAt) }) }}</div>
       </div>
       <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
-        <div class="text-xs text-zinc-500 dark:text-zinc-400">转存与保留策略</div>
+        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ t('release.mirrorPolicy') }}</div>
         <div class="mt-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200">
-          {{ mirroredCount }}/{{ mirrorableCount }} 个附件已走 COS
+          {{ t('release.mirroredSummary', { mirrored: mirroredCount, total: mirrorableCount }) }}
         </div>
-        <div class="mt-1 text-xs text-zinc-500">轮询 {{ status?.pollIntervalMinutes || '—' }} 分钟 · 保留最近 {{ status?.keepVersions || '—' }} 版</div>
+        <div class="mt-1 text-xs text-zinc-500">{{ t('release.policyMeta', { minutes: status?.pollIntervalMinutes || '—', keep: status?.keepVersions || '—' }) }}</div>
         <div v-if="status?.cosCircuit" class="mt-1 text-[11px] text-zinc-500">
-          小包 {{ status.cosCircuit.small.dailyUsedMB }}/{{ status.cosCircuit.small.dailyLimitMB || '∞' }} MB · 大包 {{ status.cosCircuit.large.dailyUsedMB }}/{{ status.cosCircuit.large.dailyLimitMB || '∞' }} MB
+          {{ t('release.quotaMeta', { smallUsed: status.cosCircuit.small.dailyUsedMB, smallLimit: status.cosCircuit.small.dailyLimitMB || '∞', largeUsed: status.cosCircuit.large.dailyUsedMB, largeLimit: status.cosCircuit.large.dailyLimitMB || '∞' }) }}
         </div>
       </div>
     </div>
@@ -83,19 +83,19 @@
     <!-- 附件转存列表 -->
     <div class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 overflow-hidden">
       <div class="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">附件转存明细</h2>
+        <h2 class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ t('release.assetsTitle') }}</h2>
         <button
           type="button"
           class="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
           @click="loadStatus(true)"
         >
-          刷新状态
+          {{ t('release.refreshStatus') }}
         </button>
       </div>
 
-      <div v-if="loading" class="px-5 py-10 text-center text-sm text-zinc-500">正在加载同步状态…</div>
+      <div v-if="loading" class="px-5 py-10 text-center text-sm text-zinc-500">{{ t('release.loading') }}</div>
       <div v-else-if="!assets.length" class="px-5 py-10 text-center text-sm text-zinc-500">
-        暂无附件记录。可点击右上角「立即检查」从 GitHub 拉取最新版本。
+        {{ t('release.emptyAssets') }}
       </div>
       <ul v-else class="divide-y divide-zinc-100 dark:divide-zinc-800">
         <li v-for="asset in assets" :key="asset.name" class="px-5 py-4 space-y-2">
@@ -105,12 +105,12 @@
               <div class="text-xs text-zinc-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>{{ formatBytes(asset.size) }}</span>
                 <span class="font-medium text-zinc-700 dark:text-zinc-300">· {{ platformLabel(asset.platform) }}</span>
-                <span class="font-medium text-sky-600 dark:text-sky-400">· 下载 {{ formatNumber(asset.downloads) }} 次</span>
+                <span class="font-medium text-sky-600 dark:text-sky-400">· {{ t('release.downloadCount', { count: formatNumber(asset.downloads) }) }}</span>
                 <span v-if="asset.digest" class="font-mono">· {{ shortDigest(asset.digest) }}</span>
-                <span v-if="asset.downloadMs > 0">· 拉取 {{ formatDuration(asset.downloadMs) }}</span>
-                <span v-if="asset.uploadMs > 0">· 上传 {{ formatDuration(asset.uploadMs) }}</span>
+                <span v-if="asset.downloadMs > 0">· {{ t('release.fetchTime', { time: formatDuration(asset.downloadMs) }) }}</span>
+                <span v-if="asset.uploadMs > 0">· {{ t('release.uploadTime', { time: formatDuration(asset.uploadMs) }) }}</span>
                 <span v-if="asset.uploadSpeedKBps > 0">({{ formatSpeed(asset.uploadSpeedKBps) }})</span>
-                <span v-if="asset.attempts > 0" class="text-amber-600 dark:text-amber-400">· 已重试 {{ asset.attempts }} 次</span>
+                <span v-if="asset.attempts > 0" class="text-amber-600 dark:text-amber-400">· {{ t('release.attempts', { count: asset.attempts }) }}</span>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -126,13 +126,13 @@
                 rel="noopener noreferrer"
                 class="px-3 py-1 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"
               >
-                测试下载 ↗
+                {{ t('release.testDownload') }}
               </a>
             </div>
           </div>
           <div v-if="asset.lastError" class="text-xs text-rose-600 dark:text-rose-400">
             {{ asset.lastError }}
-            <span v-if="asset.nextRetryAt" class="text-zinc-500 ml-2">（预计 {{ formatDateTime(asset.nextRetryAt) }} 后自动重试）</span>
+            <span v-if="asset.nextRetryAt" class="text-zinc-500 ml-2">{{ t('release.retryAfter', { time: formatDateTime(asset.nextRetryAt) }) }}</span>
           </div>
         </li>
       </ul>
@@ -142,13 +142,13 @@
     <div v-if="downloadStats" class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 overflow-hidden">
       <div class="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">持久下载量统计</h2>
+          <h2 class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ t('release.statsTitle') }}</h2>
           <p class="text-xs text-zinc-500 mt-0.5">
-            仅匿名累加计数（不记录 IP/Cookie），历史版本被清理后统计依然永久保留。
+            {{ t('release.statsSubtitle') }}
           </p>
         </div>
         <div class="text-right shrink-0">
-          <div class="text-[11px] text-zinc-500">全部累计总下载</div>
+          <div class="text-[11px] text-zinc-500">{{ t('release.totalDownloads') }}</div>
           <div class="text-xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">{{ formatNumber(downloadStats.totalDownloads) }}</div>
         </div>
       </div>
@@ -156,7 +156,7 @@
       <div class="p-5 space-y-5">
         <!-- 分系统总计 -->
         <div>
-          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">分系统累计</div>
+          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">{{ t('release.byPlatform') }}</div>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <div
               v-for="item in platformStats"
@@ -171,7 +171,7 @@
 
         <!-- 分版本总计 -->
         <div v-if="versionStats.length">
-          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">分版本累计（含已清理旧版）</div>
+          <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2.5">{{ t('release.byVersion') }}</div>
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
@@ -179,7 +179,7 @@
               :class="selectedStatsTag === '' ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100' : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'"
               @click="selectedStatsTag = ''"
             >
-              全部版本 · {{ formatNumber(downloadStats.totalDownloads) }}
+              {{ t('release.allVersions', { count: formatNumber(downloadStats.totalDownloads) }) }}
             </button>
             <button
               v-for="item in versionStats"
@@ -197,18 +197,18 @@
         <!-- 历史文件明细 -->
         <div v-if="filteredStatAssets.length">
           <div class="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-            各文件累计明细
+            {{ t('release.assetBreakdown') }}
             <span v-if="selectedStatsTag" class="font-mono ml-1">({{ selectedStatsTag }})</span>
           </div>
           <div class="overflow-x-auto rounded-xl border border-zinc-200/80 dark:border-zinc-800/80">
             <table class="min-w-full text-xs">
               <thead class="bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400">
                 <tr>
-                  <th class="text-left font-medium px-3.5 py-2">版本</th>
-                  <th class="text-left font-medium px-3.5 py-2">文件名</th>
-                  <th class="text-left font-medium px-3.5 py-2">系统</th>
-                  <th class="text-right font-medium px-3.5 py-2">下载量</th>
-                  <th class="text-right font-medium px-3.5 py-2">最近下载</th>
+                  <th class="text-left font-medium px-3.5 py-2">{{ t('release.colVersion') }}</th>
+                  <th class="text-left font-medium px-3.5 py-2">{{ t('release.colFile') }}</th>
+                  <th class="text-left font-medium px-3.5 py-2">{{ t('release.colPlatform') }}</th>
+                  <th class="text-right font-medium px-3.5 py-2">{{ t('release.colDownloads') }}</th>
+                  <th class="text-right font-medium px-3.5 py-2">{{ t('release.colLastDownload') }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -224,13 +224,13 @@
           </div>
         </div>
         <div v-else class="text-xs text-zinc-500">
-          暂无通过统计跳转链接产生的下载记录；新客户端或官网下载会自动计入此处。
+          {{ t('release.noStats') }}
         </div>
       </div>
     </div>
 
     <div v-if="status?.retainedTags?.length" class="rounded-2xl bg-white dark:bg-[#1b1e24] border border-zinc-200/80 dark:border-zinc-800/80 p-4">
-      <div class="text-xs text-zinc-500 dark:text-zinc-400 mb-2">服务端当前保留的版本记录</div>
+      <div class="text-xs text-zinc-500 dark:text-zinc-400 mb-2">{{ t('release.retainedTags') }}</div>
       <div class="flex flex-wrap gap-2">
         <span
           v-for="tag in status.retainedTags"
@@ -248,9 +248,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { adminApi } from '@/services/api.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
 import { formatDateTime } from '@/utils/format.js';
 
 const { showToast } = useToast();
+const { t, locale } = useI18n();
 
 const status = ref(null);
 const loading = ref(false);
@@ -279,44 +281,44 @@ function platformLabel(value) {
     windows: 'Windows',
     macos: 'macOS',
     linux: 'Linux',
-    bundle: '整合包',
-    other: '其他'
-  }[value] || value || '其他';
+    bundle: t('release.platformBundle'),
+    other: t('release.platformOther')
+  }[value] || value || t('release.platformOther');
 }
 
 function formatNumber(val) {
   const n = Number(val || 0);
   if (!Number.isFinite(n)) return '0';
-  return n.toLocaleString('zh-CN');
+  return n.toLocaleString(locale.value === 'en' ? 'en-US' : 'zh-CN');
 }
 
 function triggerLabel(value) {
   return {
-    startup: '服务启动对账',
-    webhook: 'GitHub Webhook',
-    poll: '定时轮询',
-    manual: '手动触发'
+    startup: t('release.triggerStartup'),
+    webhook: t('release.triggerWebhook'),
+    poll: t('release.triggerPoll'),
+    manual: t('release.triggerManual')
   }[value] || '—';
 }
 
 function statusLabel(value, phase) {
   if (value === 'transferring' || (value === 'pending' && phase)) {
     const phaseText = {
-      queued: '排队中…',
-      downloading: '下载中…',
-      verifying: '校验中…',
-      uploading: '上传中…',
-      checking: '核对中…'
+      queued: t('release.phaseQueued'),
+      downloading: t('release.phaseDownloading'),
+      verifying: t('release.phaseVerifying'),
+      uploading: t('release.phaseUploading'),
+      checking: t('release.phaseChecking')
     }[phase];
     if (phaseText) return phaseText;
   }
   return {
-    ready: '已转存 COS',
-    transferring: '转存中…',
-    failed: '转存失败（待重试）',
-    pending: '待转存（GitHub 直链）',
-    github_only: 'GitHub 直链（不走 COS）'
-  }[value] || value || '未知';
+    ready: t('release.statusReady'),
+    transferring: t('release.statusTransferring'),
+    failed: t('release.statusFailed'),
+    pending: t('release.statusPending'),
+    github_only: t('release.statusGithubOnly')
+  }[value] || value || t('release.statusUnknown');
 }
 
 function badgeClass(value) {
@@ -367,7 +369,7 @@ async function loadStatus(silent = false) {
   try {
     status.value = await adminApi.getReleaseSyncStatus();
   } catch (err) {
-    if (!silent) showToast({ title: '加载版本同步状态失败', message: err.message || '', type: 'error' });
+    if (!silent) showToast({ title: t('release.loadFailed'), message: err.message || '', type: 'danger' });
   } finally {
     if (!silent) loading.value = false;
   }
@@ -391,13 +393,13 @@ async function triggerSync(force) {
   try {
     const result = await adminApi.syncReleaseNow(force);
     if (result?.started === false) {
-      showToast({ title: '已有同步任务正在执行', type: 'info' });
+      showToast({ title: t('release.alreadySyncing'), type: 'info' });
     } else {
-      showToast({ title: force ? '已发起强制重新同步' : '已发起立即检查', message: '正在后台拉取版本信息并转存附件', type: 'success' });
+      showToast({ title: force ? t('release.forceSyncStarted') : t('release.checkStarted'), message: t('release.syncStartedMsg'), type: 'success' });
     }
     scheduleAutoRefresh(20);
   } catch (err) {
-    showToast({ title: '触发同步失败', message: err.message || '', type: 'error' });
+    showToast({ title: t('release.syncFailed'), message: err.message || '', type: 'danger' });
   } finally {
     acting.value = false;
   }

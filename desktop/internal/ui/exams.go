@@ -56,12 +56,12 @@ func buildExamsView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.ExamsScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TextWith(c, "考试日程", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.exams.title"), md3e.TextOptions{
 					Role:       tokens.HeadlineMedium,
 					Emphasized: true,
 					Color:      cs.OnBackground,
 				})
-				md3e.TextWith(c, "近期倒计时与历年全部考试安排，均可导出为日历。", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.exams.subtitle"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -70,7 +70,7 @@ func buildExamsView(c *ui.Context, s *app.State) {
 
 		if s.Snapshot != nil && s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() && !s.Syncing {
 			if overlap := academic.UpcomingExamOverlap(s.Snapshot.Exams(), s.Snapshot.SyncMeta(), time.Now()); overlap != nil {
-				theme.FeedbackBanner(c, "exam-overlap", theme.StatusWarning, "两场考试时间重叠", overlap.Label())
+				theme.FeedbackBanner(c, "exam-overlap", theme.StatusWarning, s.T("desktop.exams.overlap"), overlap.Label())
 			}
 		}
 		buildExamsTab(c, s, th)

@@ -5,6 +5,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
 )
 
@@ -29,6 +30,7 @@ type Palette struct {
 	query    string
 	cursor   int
 	maxWidth int
+	Locale   string
 }
 
 // Match 是一条命中结果。
@@ -204,13 +206,13 @@ func (p *Palette) Render(th theme.Theme, height int) string {
 	lines := make([]string, 0, height)
 	prompt := th.Title().Render(th.Glyphs.Prompt+" ") + th.Body().Render(p.query)
 	if p.query == "" {
-		prompt = th.Title().Render(th.Glyphs.Prompt+" ") + th.SubtleStyle().Render("输入命令或页面名…")
+		prompt = th.Title().Render(th.Glyphs.Prompt+" ") + th.SubtleStyle().Render(i18n.Text(p.Locale, "输入命令或页面名…", "Type a command or screen name…"))
 	}
 	lines = append(lines, prompt)
 	lines = append(lines, "")
 
 	if len(p.matches) == 0 {
-		lines = append(lines, th.SubtleStyle().Render("没有匹配项"))
+		lines = append(lines, th.SubtleStyle().Render(i18n.Text(p.Locale, "没有匹配项", "No matches")))
 		return strings.Join(lines, "\n")
 	}
 

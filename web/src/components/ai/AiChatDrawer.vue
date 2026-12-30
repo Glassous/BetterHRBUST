@@ -22,7 +22,7 @@
       class="w-full h-full min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container-low)] transition-opacity duration-200 ease-out motion-reduce:transition-none"
       :class="open ? 'opacity-100' : 'opacity-0'"
       role="complementary"
-      aria-label="AI 对话"
+      :aria-label="t('ai.drawerAria')"
     >
           <!-- 手机端拖动把手 -->
           <div
@@ -41,7 +41,7 @@
           <div class="px-4 pt-2 md:pt-4 pb-3 border-b border-[var(--app-color-outline-hairline)] flex items-center justify-between gap-2.5 bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="relative w-9 h-9 rounded-full overflow-hidden shrink-0 ring-1 ring-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-high)]">
-                <img :src="aiCopilotUrl" alt="AI 助手" class="w-full h-full object-cover" />
+                <img :src="aiCopilotUrl" :alt="t('ai.assistantName')" class="w-full h-full object-cover" />
               </div>
               <div class="min-w-0">
                 <h3 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight truncate leading-tight">
@@ -59,9 +59,9 @@
                     "
                   />
                   <span class="truncate">
-                    <template v-if="streaming">思考生成中<template v-if="round"> · 第 {{ round }} 轮</template></template>
-                    <template v-else-if="ready">已就绪 · {{ provider }}</template>
-                    <template v-else>尚未配置</template>
+                    <template v-if="streaming">{{ round ? t('ai.thinkingRound', { round }) : t('ai.thinkingShort') }}</template>
+                    <template v-else-if="ready">{{ t('ai.ready', { provider }) }}</template>
+                    <template v-else>{{ t('ai.notConfigured') }}</template>
                   </span>
                 </p>
               </div>
@@ -69,16 +69,16 @@
             <div class="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                title="开启新对话"
+                :title="t('ai.newChatTitle')"
                 class="inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-colors"
                 @click="onNewSession"
               >
                 <Icon name="plus" customClass="w-3.5 h-3.5" />
-                <span>新对话</span>
+                <span>{{ t('ai.newChat') }}</span>
               </button>
               <button
                 type="button"
-                title="历史对话"
+                :title="t('ai.history')"
                 :class="[
                   'inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-medium cursor-pointer transition-colors',
                   showHistory
@@ -93,8 +93,8 @@
               <UiIconButton
                 variant="standard"
                 size="xsmall"
-                aria-label="AI 设置"
-                title="AI 设置"
+                :aria-label="t('ai.aiSettings')"
+                :title="t('ai.aiSettings')"
                 @click="openSettings"
               >
                 <Icon name="settings" customClass="w-4 h-4" />
@@ -102,7 +102,7 @@
               <UiIconButton
                 variant="standard"
                 size="xsmall"
-                aria-label="关闭对话"
+                :aria-label="t('ai.closeChat')"
                 @click="close"
               >
                 <Icon name="x" customClass="w-4 h-4" />
@@ -116,11 +116,11 @@
             class="mx-4 mt-3 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] p-2.5 space-y-1 max-h-60 overflow-y-auto border border-[var(--app-color-outline-hairline)] shadow-[var(--md-sys-elevation-level3)]"
           >
             <div class="flex items-center justify-between px-2 py-1">
-              <span class="text-[12px] font-semibold text-[var(--md-sys-color-on-surface)]">历史对话</span>
-              <span class="text-[11px] text-[var(--app-color-on-surface-muted)]">本地保存最近 30 条</span>
+              <span class="text-[12px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('ai.history') }}</span>
+              <span class="text-[11px] text-[var(--app-color-on-surface-muted)]">{{ t('ai.historyLimit') }}</span>
             </div>
             <p v-if="!sessions.length" class="text-[12px] text-[var(--app-color-on-surface-muted)] px-2 py-3 text-center">
-              暂无历史对话记录
+              {{ t('ai.noHistory') }}
             </p>
             <div
               v-for="item in sessions"
@@ -139,7 +139,7 @@
               </div>
               <button
                 type="button"
-                aria-label="删除会话"
+                :aria-label="t('ai.deleteSession')"
                 class="w-6 h-6 rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 text-[var(--app-color-on-surface-muted)] hover:text-[var(--app-color-danger)] hover:bg-[var(--app-color-danger-container)] shrink-0 cursor-pointer transition-all"
                 @click.stop="deleteSession(item.id)"
               >
@@ -156,34 +156,34 @@
               class="rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] p-5 space-y-4 shadow-sm"
             >
               <div class="flex items-center gap-3">
-                <img :src="aiCopilotUrl" alt="AI 助手" class="w-11 h-11 rounded-2xl object-cover shrink-0" />
+                <img :src="aiCopilotUrl" :alt="t('ai.assistantName')" class="w-11 h-11 rounded-2xl object-cover shrink-0" />
                 <div>
-                  <p class="text-[14px] font-semibold text-[var(--md-sys-color-on-surface)]">三步启用教务 AI 助手</p>
+                  <p class="text-[14px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('ai.setupTitle') }}</p>
                   <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5">{{ readiness.reason }}</p>
                 </div>
               </div>
               <ol class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] space-y-2 list-decimal pl-4 leading-relaxed">
-                <li>在设置页填写接口地址与模型名（OpenAI 兼容协议）</li>
-                <li>填写 API Key 并保存</li>
-                <li>打开「AI 对话」并同意数据出网</li>
+                <li>{{ t('ai.setupStep1') }}</li>
+                <li>{{ t('ai.setupStep2') }}</li>
+                <li>{{ t('ai.setupStep3') }}</li>
               </ol>
               <div class="flex flex-wrap gap-1.5 text-[11.5px] text-[var(--app-color-on-surface-muted)]">
                 <span class="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">DeepSeek · api.deepseek.com/v1</span>
                 <span class="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container)]">Ollama · 127.0.0.1:11434/v1</span>
               </div>
-              <UiButton variant="primary" size="sm" @click="openSettings">前往设置</UiButton>
+              <UiButton variant="primary" size="sm" @click="openSettings">{{ t('ai.goSettings') }}</UiButton>
             </div>
 
             <!-- 空态欢迎页 -->
             <div v-else-if="entries.length === 0" class="py-2 space-y-5">
               <div class="flex flex-col items-center text-center px-2 pt-3 space-y-2.5">
                 <div class="w-14 h-14 rounded-2xl overflow-hidden ring-4 ring-[var(--md-sys-color-primary-container)]/60 shadow-sm">
-                  <img :src="aiCopilotUrl" alt="AI 助手" class="w-full h-full object-cover" />
+                  <img :src="aiCopilotUrl" :alt="t('ai.assistantName')" class="w-full h-full object-cover" />
                 </div>
                 <div class="space-y-1">
-                  <h4 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">你好，我是你的教务助手</h4>
+                  <h4 class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('ai.welcomeTitle') }}</h4>
                   <p class="text-[12.5px] text-[var(--app-color-on-surface-muted)] leading-relaxed max-w-[300px]">
-                    基于本机缓存查询成绩、课表与考试，支持发送截图与一句话生成调课/补课卡片。
+                    {{ t('ai.welcomeDesc') }}
                   </p>
                 </div>
               </div>
@@ -217,11 +217,11 @@
                   <img
                     v-if="entry.imagePreview"
                     :src="entry.imagePreview"
-                    alt="附带图片"
+                    :alt="t('ai.attachedImage')"
                     class="max-h-44 rounded-[var(--md-sys-shape-corner-medium)] object-contain bg-black/10"
                   />
                   <span v-else-if="entry.hadImage" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[11px]">
-                    附带图片
+                    {{ t('ai.attachedImage') }}
                   </span>
                   <div>{{ entry.text }}</div>
                 </div>
@@ -245,21 +245,21 @@
                     v-if="entry.proposal.status === 'applied'"
                     class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--app-color-success-container)] text-[var(--app-color-success)] shrink-0"
                   >
-                    已写入课表
+                    {{ t('ai.proposalApplied') }}
                   </span>
                   <span
                     v-else-if="entry.proposal.status === 'cancelled'"
                     class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--md-sys-color-surface-container-highest)] text-[var(--app-color-on-surface-muted)] shrink-0"
                   >
-                    已取消
+                    {{ t('ai.proposalCancelled') }}
                   </span>
                 </div>
                 <div v-if="entry.proposal.status === 'pending'" class="flex items-center gap-2 pt-0.5">
                   <UiButton type="button" variant="primary" size="sm" @click="onConfirmScheduleProposal(entry.id)">
-                    确认写入课表
+                    {{ t('ai.proposalApply') }}
                   </UiButton>
                   <UiButton type="button" variant="outline" size="sm" @click="rejectProposal(entry.id)">
-                    取消
+                    {{ t('common.cancel') }}
                   </UiButton>
                 </div>
               </div>
@@ -268,7 +268,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <img :src="aiCopilotUrl" alt="AI" class="w-5 h-5 rounded-full object-cover" />
-                    <span class="text-[11.5px] font-medium text-[var(--app-color-on-surface-muted)]">AI 助手</span>
+                    <span class="text-[11.5px] font-medium text-[var(--app-color-on-surface-muted)]">{{ t('ai.assistantName') }}</span>
                   </div>
                   <button
                     v-if="!entry.pending && entry.text"
@@ -276,7 +276,7 @@
                     class="opacity-0 group-hover:opacity-100 text-[11px] px-2 py-0.5 rounded-full text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer transition-all"
                     @click="copyText(entry.text)"
                   >
-                    复制
+                    {{ t('common.copy') }}
                   </button>
                 </div>
                 <div class="rounded-[18px] rounded-tl-[6px] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
@@ -301,7 +301,7 @@
                 v-else-if="entry.role === 'error'"
                 class="rounded-[var(--md-sys-shape-corner-large)] bg-[var(--app-color-danger-container)] border border-[var(--app-color-danger)]/20 px-4 py-2.5 text-[13px] text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-words"
               >
-                <span class="font-semibold text-[var(--app-color-danger)]">出错了</span>
+                <span class="font-semibold text-[var(--app-color-danger)]">{{ t('ai.errorPrefix') }}</span>
                 <span class="ml-2">{{ entry.text }}</span>
               </div>
 
@@ -325,11 +325,11 @@
             <div class="rounded-[20px] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] focus-within:border-[var(--md-sys-color-primary)] focus-within:ring-2 focus-within:ring-[var(--md-sys-color-primary)]/15 shadow-sm transition-all overflow-hidden">
               <!-- 待发送图片预览 -->
               <div v-if="pendingImage" class="flex items-center gap-2.5 px-3.5 pt-3 pb-1.5">
-                <img :src="pendingImage" alt="待发送图片" class="w-11 h-11 rounded-[var(--md-sys-shape-corner-medium)] object-cover ring-1 ring-[var(--app-color-outline-hairline)]" />
-                <span class="text-[12px] text-[var(--md-sys-color-on-surface-variant)] flex-1 truncate">已附加图片（支持多模态识别）</span>
+                <img :src="pendingImage" :alt="t('ai.pendingImage')" class="w-11 h-11 rounded-[var(--md-sys-shape-corner-medium)] object-cover ring-1 ring-[var(--app-color-outline-hairline)]" />
+                <span class="text-[12px] text-[var(--md-sys-color-on-surface-variant)] flex-1 truncate">{{ t('ai.pendingImageHint') }}</span>
                 <button
                   type="button"
-                  aria-label="移除图片"
+                  :aria-label="t('ai.removeImage')"
                   class="w-6 h-6 rounded-full flex items-center justify-center text-[var(--app-color-on-surface-muted)] hover:text-[var(--app-color-danger)] hover:bg-[var(--app-color-danger-container)] cursor-pointer"
                   @click="pendingImage = ''"
                 >
@@ -346,10 +346,10 @@
                   <span class="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] animate-ping shrink-0" />
                   <span class="truncate">
                     <template v-if="voiceState.transcribing">
-                      {{ voiceState.action === 'send' ? '正在转写并发送…' : '正在转写语音…' }}
+                      {{ voiceState.action === 'send' ? t('ai.voiceTranscribingSend') : t('ai.voiceTranscribing') }}
                     </template>
                     <template v-else>
-                      {{ voiceState.engine === 'deepseek_asr' ? 'DeepSeek 录音中' : '语音识别中' }}
+                      {{ voiceState.engine === 'deepseek_asr' ? t('ai.voiceDeepSeek') : t('ai.voiceListening') }}
                       · {{ voiceState.seconds }}s
                       <template v-if="voiceState.partial"> · {{ voiceState.partial }}</template>
                     </template>
@@ -366,7 +366,7 @@
                     class="w-full py-1.5 rounded-full border border-[var(--app-color-on-surface-muted)]/30 bg-[var(--app-color-card-surface)]/45 text-[var(--md-sys-color-on-surface-variant)] font-medium text-center hover:bg-[var(--app-color-card-surface)]/75 cursor-pointer transition-colors"
                     @click="voice.cancel()"
                   >
-                    取消
+                    {{ t('common.cancel') }}
                   </button>
                   <template v-if="voiceState.listening">
                     <button
@@ -374,27 +374,27 @@
                       class="w-full py-1.5 rounded-full bg-[var(--app-color-card-surface)] text-[var(--md-sys-color-on-surface)] font-medium text-center cursor-pointer hover:brightness-95 transition-all"
                       @click="voice.insert()"
                     >
-                      插入
+                      {{ t('ai.voiceInsert') }}
                     </button>
                     <button
                       type="button"
                       class="w-full py-1.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-medium text-center cursor-pointer hover:brightness-105 transition-all"
                       @click="voice.send()"
                     >
-                      发送
+                      {{ t('ai.send') }}
                     </button>
                   </template>
                 </div>
               </div>
 
-              <label :for="chatInputId" class="visually-hidden">向 AI 助手提问</label>
+              <label :for="chatInputId" class="visually-hidden">{{ t('ai.inputAria') }}</label>
               <textarea
                 :id="chatInputId"
                 v-model="input"
                 rows="2"
                 :disabled="streaming"
                 enterkeyhint="send"
-                placeholder="问点什么，或粘贴/上传课表与调课通知截图…"
+                :placeholder="t('ai.placeholder')"
                 class="ai-chat-textarea w-full resize-none bg-transparent px-4 pt-3 pb-1.5 text-[13.5px] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] outline-none disabled:opacity-60"
                 @keydown="onKeydown"
                 @paste="onPaste"
@@ -405,7 +405,7 @@
                   <button
                     type="button"
                     :disabled="streaming"
-                    title="上传图片"
+                    :title="t('ai.uploadImageTitle')"
                     class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] disabled:opacity-45 cursor-pointer transition-colors"
                     @click="imageInputRef?.click()"
                   >
@@ -414,12 +414,12 @@
                       <circle cx="8.5" cy="8.5" r="1.5" />
                       <path d="m21 15-5-5L5 21" />
                     </svg>
-                    <span>图片</span>
+                    <span>{{ t('ai.image') }}</span>
                   </button>
                   <button
                     type="button"
                     :disabled="streaming || voiceState.transcribing"
-                    title="语音输入"
+                    :title="t('ai.voiceInputTitle')"
                     :class="[
                       'inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium disabled:opacity-45 cursor-pointer transition-colors',
                       voiceState.listening
@@ -433,16 +433,16 @@
                       <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                       <line x1="12" y1="19" x2="12" y2="22" />
                     </svg>
-                    <span>{{ voiceState.listening ? '停止' : '语音' }}</span>
+                    <span>{{ voiceState.listening ? t('ai.stop') : t('ai.voice') }}</span>
                   </button>
                   <button
                     v-if="!streaming && entries.length"
                     type="button"
-                    title="清空当前对话"
+                    :title="t('ai.clearTitle')"
                     class="inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[12px] font-medium text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer transition-colors"
                     @click="reset"
                   >
-                    <span>清空</span>
+                    <span>{{ t('ai.clear') }}</span>
                   </button>
                 </div>
 
@@ -453,7 +453,7 @@
                   @click="cancel"
                 >
                   <span class="w-2 h-2 rounded-xs bg-current" />
-                  <span>停止</span>
+                  <span>{{ t('ai.stop') }}</span>
                 </button>
                 <button
                   v-else
@@ -462,7 +462,7 @@
                   class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[12px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-105 active:scale-95 transition-all"
                 >
                   <Icon name="send" customClass="w-3.5 h-3.5" />
-                  <span>发送</span>
+                  <span>{{ t('ai.send') }}</span>
                 </button>
               </div>
             </div>
@@ -481,7 +481,10 @@ import { renderMarkdown } from '@/utils/markdown.js';
 import { useAiChat } from '@/composables/useAiChat.js';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
 import { createVoiceRecorder } from '@/services/ai/voice.js';
+
+const { t, locale } = useI18n();
 
 const {
   open,
@@ -510,7 +513,7 @@ const {
 const { navigateTo } = useSession();
 const { showToast } = useToast();
 function onConfirmScheduleProposal(id) {
-  if (!confirmProposal(id)) showToast({title:'这条课表操作已失效，请刷新后重新发起',type:'error'});
+  if (!confirmProposal(id)) showToast({ title: t('ai.proposalExpired'), type: 'error' });
 }
 
 const chatInputId = useId();
@@ -533,7 +536,7 @@ const voice = createVoiceRecorder({
     }
   },
   onError: message => {
-    showToast({ title: '语音输入', message, type: 'error' });
+    showToast({ title: t('ai.voiceErrorTitle'), message, type: 'error' });
   }
 });
 
@@ -659,27 +662,30 @@ function onMobileSheetMediaChange(event) {
   if (open.value) sheetHeight.value = defaultSheetHeight();
 }
 
-const sampleCards = [
-  { icon: 'score', prompt: '我这学期的绩点是多少？', hint: '查询必修课 GPA、加权平均与挂科预警' },
-  { icon: 'timetable', prompt: '今天还有什么课？', hint: '结合本周临时调课与实验课安排' },
-  { icon: 'calendar', prompt: '把周五第3大节的课调到下周一第5大节', hint: '生成课表变更确认卡片，确认后写入' },
-  { icon: 'exam', prompt: '最近有哪些考试？', hint: '查看考试时间、考场与倒计时' }
-];
+const sampleCards = computed(() => [
+  { icon: 'score', prompt: t('ai.suggest1Prompt'), hint: t('ai.suggest1Hint') },
+  { icon: 'timetable', prompt: t('ai.suggest2Prompt'), hint: t('ai.suggest2Hint') },
+  { icon: 'calendar', prompt: t('ai.suggest3Prompt'), hint: t('ai.suggest3Hint') },
+  { icon: 'exam', prompt: t('ai.suggest4Prompt'), hint: t('ai.suggest4Hint') }
+]);
 
 function formatSessionTime(ts) {
   if (!ts) return '';
   const diff = Date.now() - Number(ts);
-  if (diff < 60 * 1000) return '刚刚';
-  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前`;
+  if (diff < 60 * 1000) return t('ai.justNow');
+  if (diff < 60 * 60 * 1000) return t('ai.minutesAgo', { n: Math.floor(diff / 60000) });
   const d = new Date(ts);
   const pad = n => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const datePart = locale.value === 'en'
+    ? `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    : `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${datePart} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    showToast({ title: '已复制回答', type: 'success' });
+    showToast({ title: t('ai.copiedAnswer'), type: 'success' });
   } catch {
     // 忽略剪贴板权限拒绝
   }
@@ -746,7 +752,7 @@ watch(
 watch(open, async value => {
   if (!value || isMobileSheet.value) return;
   await nextTick();
-  const area = document.querySelector('[aria-label="AI 对话"] textarea');
+  const area = document.querySelector(`[aria-label="${t('ai.drawerAria')}"] textarea`);
   if (area && typeof area.focus === 'function') area.focus();
 });
 

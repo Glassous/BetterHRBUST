@@ -85,12 +85,12 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 									Gap(8).
 									Children(func() {
 										ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-											md3e.TextWith(c, "AI 正在思考并回答…", md3e.TextOptions{
+											md3e.TextWith(c, s.T("ai.thinking"), md3e.TextOptions{
 												Role:       tokens.LabelMedium,
 												Emphasized: true,
 												Color:      cs.Primary,
 											})
-											if md3e.Button(c.Key("ai-stop-stream-btn"), "停止", md3e.ButtonOptions{
+											if md3e.Button(c.Key("ai-stop-stream-btn"), s.T("desktop.ai.stop"), md3e.ButtonOptions{
 												Variant:     md3e.ButtonTonal,
 												Size:        tokens.SizeXS,
 												LeadingIcon: symbols.Stop.Draw,
@@ -99,15 +99,15 @@ func buildAIDrawer(c *ui.Context, s *app.State) {
 											}
 										})
 										md3e.LinearWavyProgress(c.Key("ai-stream-progress"), -1, md3e.ProgressOptions{
-											Label: "AI 响应进度",
+											Label: s.T("desktop.ai.progressLabel"),
 										})
 
 										if len(s.AI.StreamTools) > 0 {
-											buildAIToolChips(c, cs, th.Dark, "stream-tool", s.AI.StreamTools)
+											buildAIToolChips(c, s, cs, th.Dark, "stream-tool", s.AI.StreamTools)
 										}
 
 										if strings.TrimSpace(s.AI.StreamReasoning) != "" {
-											buildReasoningFold(c, cs, "stream-reason", s.AI.StreamReasoning, &s.AI.StreamShowReason)
+											buildReasoningFold(c, s, cs, "stream-reason", s.AI.StreamReasoning, &s.AI.StreamShowReason)
 										}
 
 										if strings.TrimSpace(s.AI.StreamContent) != "" {
@@ -209,24 +209,24 @@ func buildAIComposer(c *ui.Context, s *app.State) {
 				buildAIVoiceRecorderCard(c, s)
 			}
 			theme.TextInput(c, "ai-composer-input", &s.AI.Input, theme.TextInputOptions{
-				Placeholder: "输入问题，按 Enter 发送…",
+				Placeholder: s.T("desktop.ai.inputPh"),
 				Disabled:    s.AI.Streaming || s.AI.VoiceTranscribing,
 				OnSubmitted: func(val string) {
 					s.SendAIMessage(val)
 				},
 			})
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				md3e.TextWith(c, "Cmd/Ctrl+J 开关抽屉", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.ai.shortcutHint"), md3e.TextOptions{
 					Role:  tokens.LabelSmall,
 					Color: cs.OnSurfaceVariant,
 				})
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if s.CanUseVoiceInput() && !s.AI.Streaming {
 						variant := md3e.IconButtonStandard
-						label := "语音输入"
+						label := s.T("desktop.ai.voiceInput")
 						if s.AI.VoiceListening {
 							variant = md3e.IconButtonTonal
-							label = "停止录音"
+							label = s.T("desktop.ai.stopRecord")
 						}
 						if md3e.IconButton(c.Key("ai-composer-mic"), label, aiMicSymbol.Draw, md3e.IconButtonOptions{
 							Variant:  variant,
@@ -237,7 +237,7 @@ func buildAIComposer(c *ui.Context, s *app.State) {
 						}
 					}
 					if s.AI.Streaming {
-						if md3e.Button(c.Key("ai-composer-stop"), "停止生成", md3e.ButtonOptions{
+						if md3e.Button(c.Key("ai-composer-stop"), s.T("desktop.ai.stopGen"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeXS,
 							LeadingIcon: symbols.Stop.Draw,
@@ -245,7 +245,7 @@ func buildAIComposer(c *ui.Context, s *app.State) {
 							s.CancelAIStream()
 						}
 					} else {
-						if md3e.Button(c.Key("ai-composer-send"), "发送", md3e.ButtonOptions{
+						if md3e.Button(c.Key("ai-composer-send"), s.T("desktop.ai.send"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonFilled,
 							Size:        tokens.SizeXS,
 							LeadingIcon: symbols.Send.Draw,
@@ -267,13 +267,13 @@ func buildAIVoiceRecorderCard(c *ui.Context, s *app.State) {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					dotColor := cs.Error
-					statusLabel := "DeepSeek 语音识别"
+					statusLabel := s.T("desktop.ai.voiceTitle")
 					if s.AI.VoiceTranscribing {
 						dotColor = cs.Primary
 						if s.AI.VoicePendingSend {
-							statusLabel = "正在转写并发送…"
+							statusLabel = s.T("desktop.ai.voiceSending")
 						} else {
-							statusLabel = "正在转写语音…"
+							statusLabel = s.T("desktop.ai.voiceTranscribing")
 						}
 					}
 					ui.Box(c).Size(8, 8).Radius(4).Background(dotColor)
@@ -313,20 +313,20 @@ func buildAIVoiceRecorderCard(c *ui.Context, s *app.State) {
 			})
 
 			ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
-				if md3e.Button(c.Key("ai-voice-cancel"), "取消", md3e.ButtonOptions{
+				if md3e.Button(c.Key("ai-voice-cancel"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 					Variant: md3e.ButtonText,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
 					s.CancelAIVoice()
 				}
 				if !s.AI.VoiceTranscribing {
-					if md3e.Button(c.Key("ai-voice-insert"), "插入", md3e.ButtonOptions{
+					if md3e.Button(c.Key("ai-voice-insert"), s.T("desktop.ai.insert"), md3e.ButtonOptions{
 						Variant: md3e.ButtonTonal,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
 						s.FinishAIVoice(false)
 					}
-					if md3e.Button(c.Key("ai-voice-send"), "发送", md3e.ButtonOptions{
+					if md3e.Button(c.Key("ai-voice-send"), s.T("desktop.ai.send"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonFilled,
 						Size:        tokens.SizeXS,
 						LeadingIcon: symbols.Send.Draw,
@@ -382,23 +382,23 @@ func buildAIMessageItem(c *ui.Context, s *app.State, th *md3e.Theme, md *aiMarkd
 			Gap(8).
 			Children(func() {
 				if len(msg.Tools) > 0 {
-					buildAIToolChips(c, cs, th.Dark, fmt.Sprintf("msg-%d-tool", idx), msg.Tools)
+					buildAIToolChips(c, s, cs, th.Dark, fmt.Sprintf("msg-%d-tool", idx), msg.Tools)
 				}
 				if strings.TrimSpace(msg.Reasoning) != "" {
-					buildReasoningFold(c, cs, fmt.Sprintf("msg-%d-reason", idx), msg.Reasoning, &msg.ShowReasoning)
+					buildReasoningFold(c, s, cs, fmt.Sprintf("msg-%d-reason", idx), msg.Reasoning, &msg.ShowReasoning)
 				}
 				md.message(c.Key("ai-md-"+msg.ID), s, th, msg.Content)
 			})
 	}
 }
 
-func buildAIToolChips(c *ui.Context, cs tokens.ColorScheme, dark bool, prefix string, tools []app.ToolCallStatus) {
+func buildAIToolChips(c *ui.Context, s *app.State, cs tokens.ColorScheme, dark bool, prefix string, tools []app.ToolCallStatus) {
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		for i, t := range tools {
 			bg := cs.SecondaryContainer
 			fg := cs.OnSecondaryContainer
 			icon := symbols.HourglassEmpty.Draw
-			text := "调用 " + t.Name
+			text := s.T("desktop.ai.callingTool", "name", t.Name)
 			if t.Done {
 				ok := theme.SuccessColorsFor(md3e.CurrentTheme(c))
 				bg = ok.Container
@@ -421,11 +421,11 @@ func buildAIToolChips(c *ui.Context, cs tokens.ColorScheme, dark bool, prefix st
 	})
 }
 
-func buildReasoningFold(c *ui.Context, cs tokens.ColorScheme, keyPrefix, reasoning string, expanded *bool) {
-	label := "展开推理过程"
+func buildReasoningFold(c *ui.Context, s *app.State, cs tokens.ColorScheme, keyPrefix, reasoning string, expanded *bool) {
+	label := s.T("desktop.ai.expandReason")
 	icon := symbols.ExpandMore.Draw
 	if *expanded {
-		label = "收起推理过程"
+		label = s.T("desktop.ai.collapseReason")
 		icon = symbols.ExpandLess.Draw
 	}
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
@@ -463,30 +463,30 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 		okPal := theme.SuccessColorsFor(th)
 		cardBg = okPal.Container.Alpha(0.55)
 		borderCol = okPal.Accent.Alpha(0.45)
-		statusLabel = "已应用到本地课表"
+		statusLabel = s.T("desktop.ai.propApplied")
 		statusTone = theme.StatusSuccess
 		statusIcon = symbols.CheckCircle.Draw
 	case "cancelled":
 		cardBg = cs.SurfaceContainerLow
 		borderCol = cs.OutlineVariant.Alpha(0.55)
-		statusLabel = "已舍弃"
+		statusLabel = s.T("desktop.ai.propDismissed")
 		statusTone = theme.StatusNeutral
 	default: // pending
 		cardBg = cs.PrimaryContainer.Alpha(0.42)
 		borderCol = cs.Primary.Alpha(0.45)
-		statusLabel = "待确认"
+		statusLabel = s.T("desktop.ai.propPending")
 		statusTone = theme.StatusPrimary
 		statusDot = true
 	}
 
-	actionTag := "课表变更提案"
+	actionTag := s.T("desktop.ai.propDefault")
 	switch p.Type {
 	case "add_course":
-		actionTag = "新增课程"
+		actionTag = s.T("desktop.ai.propAdd")
 	case "move_course":
-		actionTag = "临时调课"
+		actionTag = s.T("desktop.ai.propMove")
 	case "cancel_course", "delete_or_restore_course":
-		actionTag = "停课/恢复"
+		actionTag = s.T("desktop.ai.propCancel")
 	}
 
 	ui.Column(c.Key("ai-proposal-"+p.ID)).
@@ -514,7 +514,7 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 
 			// 主体标题与摘要
 			ui.Column(c).FillWidth().Gap(3).Children(func() {
-				md3e.TitleText(c, nonEmptyText(p.Title, "课表变更提案"), md3e.TextOptions{
+				md3e.TitleText(c, nonEmptyText(p.Title, s.T("desktop.ai.propDefault")), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 					Color:      cs.OnSurface,
@@ -540,7 +540,7 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 						for i := range limit {
 							e := p.Entries[i]
 							slot := academic.FormatDaySectionLabel(e.Day, e.SlotPeriod, e.SlotType)
-							line := fmt.Sprintf("• %s · 第 %d 周 %s", e.CourseName, e.Week, slot)
+							line := s.T("desktop.ai.propLine", "name", e.CourseName, "week", fmt.Sprintf("%d", e.Week), "slot", slot)
 							if e.Location != "" {
 								line += " · @" + e.Location
 							}
@@ -552,7 +552,7 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 							})
 						}
 						if len(p.Entries) > limit {
-							md3e.LabelText(c, fmt.Sprintf("…另含 %d 条安排", len(p.Entries)-limit), md3e.TextOptions{
+							md3e.LabelText(c, s.T("desktop.ai.propMore", "n", fmt.Sprintf("%d", len(p.Entries)-limit)), md3e.TextOptions{
 								Role:  tokens.LabelSmall,
 								Color: cs.OnSurfaceVariant,
 							})
@@ -561,19 +561,19 @@ func buildAIProposalCard(c *ui.Context, s *app.State, card *app.AIProposal) {
 			}
 
 			if card.Error != "" {
-				theme.FeedbackBanner(c, "ai-prop-err-"+p.ID, theme.StatusDanger, "应用失败", card.Error)
+				theme.FeedbackBanner(c, "ai-prop-err-"+p.ID, theme.StatusDanger, s.T("desktop.ai.propApplyFail"), card.Error)
 			}
 
 			// 主次操作按钮区分
 			if p.Status == "pending" {
 				ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
-					if md3e.Button(c.Key("dismiss-proposal"), "舍弃提案", md3e.ButtonOptions{
+					if md3e.Button(c.Key("dismiss-proposal"), s.T("desktop.ai.propDismiss"), md3e.ButtonOptions{
 						Variant: md3e.ButtonText,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
 						p.Status = "cancelled"
 					}
-					if md3e.Button(c.Key("apply-proposal"), "确认应用", md3e.ButtonOptions{
+					if md3e.Button(c.Key("apply-proposal"), s.T("desktop.ai.propConfirm"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonFilled,
 						Size:        tokens.SizeXS,
 						LeadingIcon: symbols.Check.Draw,

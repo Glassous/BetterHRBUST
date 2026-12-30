@@ -3,6 +3,7 @@
 package winuninstall
 
 import (
+	"github.com/Glassous/BetterHRBUST/core/i18n"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/assets"
 
 	"github.com/egoist/mygo/ui"
@@ -49,13 +50,89 @@ func buildWindow(c *ui.Context, s *State, th *md3e.Theme) {
 	})
 }
 
+func ut(key string) string {
+	loc := i18n.DetectSystemLocale()
+	if loc == i18n.En {
+		switch key {
+		case "titleBar":
+			return "Uninstaller title bar"
+		case "titleIcon":
+			return "BetterHRBUST uninstaller icon"
+		case "title":
+			return "BetterHRBUST Uninstaller"
+		case "confirmTitle":
+			return "Uninstall BetterHRBUST?"
+		case "confirmBody":
+			return "Removes the desktop app, CLI tools, shortcuts, and PATH entries. Local sign-in data and cache are kept by default."
+		case "clearData":
+			return "Also remove local data, cache, and environment variables"
+		case "clearDataHint":
+			return "Permanently deletes sign-in state, timetable cache, AI config, and BETTERHRBUST_* variables."
+		case "uninstall":
+			return "Uninstall"
+		case "runningTitle":
+			return "Uninstalling BetterHRBUST"
+		case "progress":
+			return "Uninstall progress"
+		case "doneTitle":
+			return "BetterHRBUST has been uninstalled"
+		case "doneKeep":
+			return "Thanks for using BetterHRBUST. Your local sign-in data has been kept."
+		case "doneCleared":
+			return "The app and all local data have been removed. Thanks for using BetterHRBUST."
+		case "errorTitle":
+			return "Uninstall incomplete"
+		case "mascotTeary":
+			return "Teary-eyed BetterHRBUST mascot"
+		case "mascotWaving":
+			return "Waving BetterHRBUST mascot"
+		}
+	}
+	switch key {
+	case "titleBar":
+		return "卸载程序标题栏"
+	case "titleIcon":
+		return "BetterHRBUST 卸载图标"
+	case "title":
+		return "BetterHRBUST 卸载程序"
+	case "confirmTitle":
+		return "确定要卸载 BetterHRBUST 吗？"
+	case "confirmBody":
+		return "将移除桌面应用、命令行工具、快捷方式与 PATH 配置。默认保留本地登录数据与缓存。"
+	case "clearData":
+		return "同时清空本地数据、缓存与环境变量"
+	case "clearDataHint":
+		return "会删除登录状态、课表缓存、AI 配置与 BETTERHRBUST_* 环境变量，且不可撤销。"
+	case "uninstall":
+		return "卸载"
+	case "runningTitle":
+		return "正在卸载 BetterHRBUST"
+	case "progress":
+		return "卸载进度"
+	case "doneTitle":
+		return "BetterHRBUST 已卸载"
+	case "doneKeep":
+		return "感谢使用，期待下次再见。个人登录数据仍然保留。"
+	case "doneCleared":
+		return "应用与全部本地数据已移除，感谢使用，期待下次再见。"
+	case "errorTitle":
+		return "卸载未完成"
+	case "mascotTeary":
+		return "泪眼汪汪的 BetterHRBUST 吉祥物"
+	case "mascotWaving":
+		return "挥手告别的 BetterHRBUST 吉祥物"
+	default:
+		return i18n.T(loc, key)
+	}
+}
+
 func buildTitleBar(c *ui.Context, s *State, th *md3e.Theme) {
 	cs := th.Colors
 	md3e.WindowTitleBar(c, md3e.WindowTitleBarOptions{
 		Height:     48,
 		Background: cs.Surface,
 		Divider:    true,
-		Label:      "卸载程序标题栏",
+		Label:      ut("titleBar"),
 		Window:     s.Win,
 		OnMinimize: func() {
 			if s.Win != nil && !s.Win.IsDestroyed() {
@@ -73,10 +150,10 @@ func buildTitleBar(c *ui.Context, s *State, th *md3e.Theme) {
 						Height: 26,
 						Fit:    ui.Contain,
 						NoFade: true,
-						Label:  "BetterHRBUST 卸载图标",
+						Label:  ut("titleIcon"),
 					})
 				}
-				md3e.TextWith(c, "BetterHRBUST 卸载程序", md3e.TextOptions{
+				md3e.TextWith(c, ut("title"), md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 					Color:      cs.OnSurface,
@@ -89,22 +166,22 @@ func buildTitleBar(c *ui.Context, s *State, th *md3e.Theme) {
 
 func buildConfirm(c *ui.Context, s *State, th *md3e.Theme) {
 	cs := th.Colors
-	uninstallArt(c, tearyBitmap(), "泪眼汪汪的 BetterHRBUST 吉祥物")
-	centeredText(c, "确定要卸载 BetterHRBUST 吗？", tokens.HeadlineSmall, true, cs.OnSurface)
-	centeredText(c, "将移除桌面应用、命令行工具、快捷方式与 PATH 配置。默认保留本地登录数据与缓存。", tokens.BodyMedium, false, cs.OnSurfaceVariant)
+	uninstallArt(c, tearyBitmap(), ut("mascotTeary"))
+	centeredText(c, ut("confirmTitle"), tokens.HeadlineSmall, true, cs.OnSurface)
+	centeredText(c, ut("confirmBody"), tokens.BodyMedium, false, cs.OnSurfaceVariant)
 	pathChip(c, cs, s.Dir)
 	md3e.Checkbox(c.Key("uninstall-clear-data"), &s.ClearData, md3e.CheckboxOptions{
-		Label: "同时清空本地数据、缓存与环境变量",
+		Label: ut("clearData"),
 	})
-	centeredText(c, "会删除登录状态、课表缓存、AI 配置与 BETTERHRBUST_* 环境变量，且不可撤销。", tokens.LabelSmall, false, cs.OnSurfaceVariant)
+	centeredText(c, ut("clearDataHint"), tokens.LabelSmall, false, cs.OnSurfaceVariant)
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		if md3e.Button(c.Key("uninstall-cancel"), "取消", md3e.ButtonOptions{
+		if md3e.Button(c.Key("uninstall-cancel"), i18n.T(i18n.DetectSystemLocale(), "common.cancel"), md3e.ButtonOptions{
 			Variant: md3e.ButtonText,
 			Size:    tokens.SizeS,
 		}).Clicked() {
 			s.requestClose()
 		}
-		if md3e.Button(c.Key("uninstall-confirm"), "卸载", md3e.ButtonOptions{
+		if md3e.Button(c.Key("uninstall-confirm"), ut("uninstall"), md3e.ButtonOptions{
 			Variant:     md3e.ButtonFilled,
 			Size:        tokens.SizeS,
 			LeadingIcon: symbols.Delete.Draw,
@@ -116,11 +193,11 @@ func buildConfirm(c *ui.Context, s *State, th *md3e.Theme) {
 
 func buildRunning(c *ui.Context, s *State, th *md3e.Theme) {
 	cs := th.Colors
-	uninstallArt(c, tearyBitmap(), "泪眼汪汪的 BetterHRBUST 吉祥物")
-	centeredText(c, "正在卸载 BetterHRBUST", tokens.HeadlineSmall, true, cs.OnSurface)
+	uninstallArt(c, tearyBitmap(), ut("mascotTeary"))
+	centeredText(c, ut("runningTitle"), tokens.HeadlineSmall, true, cs.OnSurface)
 	centeredText(c, s.Status, tokens.BodyMedium, false, cs.OnSurfaceVariant)
 	md3e.LinearWavyProgress(c, s.Progress, md3e.ProgressOptions{
-		Label:     "卸载进度",
+		Label:     ut("progress"),
 		Width:     360,
 		Thickness: 6,
 		TrackGap:  5,
@@ -129,14 +206,14 @@ func buildRunning(c *ui.Context, s *State, th *md3e.Theme) {
 
 func buildDone(c *ui.Context, s *State, th *md3e.Theme) {
 	cs := th.Colors
-	uninstallArt(c, wavingBitmap(), "挥手告别的 BetterHRBUST 吉祥物")
-	centeredText(c, "BetterHRBUST 已卸载", tokens.HeadlineSmall, true, cs.OnSurface)
-	doneText := "感谢使用，期待下次再见。个人登录数据仍然保留。"
+	uninstallArt(c, wavingBitmap(), ut("mascotWaving"))
+	centeredText(c, ut("doneTitle"), tokens.HeadlineSmall, true, cs.OnSurface)
+	doneText := ut("doneKeep")
 	if s.ClearData {
-		doneText = "应用与全部本地数据已移除，感谢使用，期待下次再见。"
+		doneText = ut("doneCleared")
 	}
 	centeredText(c, doneText, tokens.BodyMedium, false, cs.OnSurfaceVariant)
-	if md3e.Button(c.Key("uninstall-close"), "关闭", md3e.ButtonOptions{
+	if md3e.Button(c.Key("uninstall-close"), i18n.T(i18n.DetectSystemLocale(), "common.close"), md3e.ButtonOptions{
 		Variant: md3e.ButtonFilled,
 		Size:    tokens.SizeS,
 	}).Clicked() {
@@ -146,17 +223,17 @@ func buildDone(c *ui.Context, s *State, th *md3e.Theme) {
 
 func buildError(c *ui.Context, s *State, th *md3e.Theme) {
 	cs := th.Colors
-	uninstallArt(c, tearyBitmap(), "泪眼汪汪的 BetterHRBUST 吉祥物")
-	centeredText(c, "卸载未完成", tokens.HeadlineSmall, true, cs.OnSurface)
+	uninstallArt(c, tearyBitmap(), ut("mascotTeary"))
+	centeredText(c, ut("errorTitle"), tokens.HeadlineSmall, true, cs.OnSurface)
 	centeredText(c, s.ErrText, tokens.BodyMedium, false, cs.Error)
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		if md3e.Button(c.Key("uninstall-retry"), "重试", md3e.ButtonOptions{
+		if md3e.Button(c.Key("uninstall-retry"), i18n.T(i18n.DetectSystemLocale(), "common.retry"), md3e.ButtonOptions{
 			Variant: md3e.ButtonFilled,
 			Size:    tokens.SizeS,
 		}).Clicked() {
 			s.startUninstall()
 		}
-		if md3e.Button(c.Key("uninstall-error-close"), "关闭", md3e.ButtonOptions{
+		if md3e.Button(c.Key("uninstall-error-close"), i18n.T(i18n.DetectSystemLocale(), "common.close"), md3e.ButtonOptions{
 			Variant: md3e.ButtonText,
 			Size:    tokens.SizeS,
 		}).Clicked() {

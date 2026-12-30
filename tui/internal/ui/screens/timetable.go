@@ -12,6 +12,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/core/store"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -81,29 +82,35 @@ type Timetable struct {
 	}
 }
 
+func (s *Timetable) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("课程表", "Timetable")
+	s.keys.Legacy = key.NewBinding(key.WithKeys("e"), key.WithHelp("e", t("旧版课程", "Legacy")))
+	s.keys.PrevWeek = key.NewBinding(key.WithKeys("h", "["), key.WithHelp("h/[", t("上周", "Prev wk")))
+	s.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", t("下周", "Next wk")))
+	s.keys.ThisWeek = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", t("本周", "Today")))
+	s.keys.Base = key.NewBinding(key.WithKeys("b"), key.WithHelp("b", t("大/小节", "Block/Period")))
+	s.keys.DayView = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", t("周/日视图", "Week/Day")))
+	s.keys.HideWeekend = key.NewBinding(key.WithKeys("w"), key.WithHelp("w", t("隐周末", "Weekend")))
+	s.keys.Unarr = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", t("未安排", "Unscheduled")))
+	s.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", t("导出ICS", "Export ICS")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦详情", "Details")))
+	s.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", t("切换面板", "Next pane")))
+	s.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", t("上一面板", "Prev pane")))
+}
+
 // NewTimetable 构造课表页。
 func NewTimetable(deps ui.Deps) ui.Screen {
 	screen := &Timetable{deps: deps, cursorDay: 1, cursorSlot: 1, showUn: true, hideWeekend: false}
 	screen.ScreenID = ui.ScreenTimetable
-	screen.ScreenTitle = "课程表"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(timetablePaneCount))
-	screen.keys.Legacy = key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "旧版课程"))
-	screen.keys.PrevWeek = key.NewBinding(key.WithKeys("h", "["), key.WithHelp("h/[", "上周"))
-	screen.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", "下周"))
-	screen.keys.ThisWeek = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "本周"))
-	screen.keys.Base = key.NewBinding(key.WithKeys("b"), key.WithHelp("b", "大/小节"))
-	screen.keys.DayView = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "周/日视图"))
-	screen.keys.HideWeekend = key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "隐周末"))
-	screen.keys.Unarr = key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "未安排"))
-	screen.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "导出ICS"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
 	screen.keys.Left = key.NewBinding(key.WithKeys("left"))
 	screen.keys.Right = key.NewBinding(key.WithKeys("right"))
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"))
-	screen.keys.Next = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "切换面板"))
-	screen.keys.Prev = key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "上一面板"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -161,6 +168,10 @@ func (s *Timetable) load() tea.Cmd {
 // Update 处理消息。
 func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenTimetable {
 			return s, nil
@@ -204,7 +215,7 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			s.legacyMessage = typed.err.Error()
 			return s, nil
 		}
-		s.legacyMessage = "已恢复到本学期"
+		s.legacyMessage = i18n.Text(s.deps.Locale(), "已恢复到本学期", "Restored to current term")
 		if s.deps.Reload != nil {
 			s.deps = s.deps.Reload(s.deps)
 		}
@@ -230,7 +241,7 @@ func (s *Timetable) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 			s.legacyCursor = minInt(len(s.legacy)-1, s.legacyCursor+1)
 		case key.Matches(msg, s.keys.Open):
 			if s.legacyScope == "" {
-				s.legacyMessage = "请先刷新完整课表，确认学期"
+				s.legacyMessage = i18n.Text(s.deps.Locale(), "请先刷新完整课表，确认学期", "Sync full timetable first to confirm term")
 				return s, nil
 			}
 			if s.legacyCursor < 0 || s.legacyCursor >= len(s.legacy) {
@@ -392,7 +403,7 @@ func (s *Timetable) exportICS() tea.Cmd {
 	}
 	if len(cells) == 0 {
 		return func() tea.Msg {
-			return ui.ToastMsg{Text: "本周课表暂无课程可导出", Level: "warn"}
+			return ui.ToastMsg{Text: i18n.Text(s.deps.Locale(), "本周课表暂无课程可导出", "No classes this week to export"), Level: "warn"}
 		}
 	}
 	today := s.deps.Clock.Today
@@ -404,7 +415,7 @@ func (s *Timetable) exportICS() tea.Cmd {
 	)
 	if len(events) == 0 {
 		return func() tea.Msg {
-			return ui.ToastMsg{Text: "未匹配到第 " + fmt.Sprintf("%d", s.week) + " 周对应校历日期，无法导出 ICS", Level: "warn"}
+			return ui.ToastMsg{Text: i18n.Textf(s.deps.Locale(), "未匹配到第 %d 周对应校历日期，无法导出 ICS", "No calendar dates matched for Week %d", s.week), Level: "warn"}
 		}
 	}
 	content := academic.BuildIcsCalendar(events, "-//BetterHRBUST//Timetable//ZH", clockTimestamp(s.deps.Clock))
@@ -413,11 +424,13 @@ func (s *Timetable) exportICS() tea.Cmd {
 
 // View 渲染课表。
 func (s *Timetable) View() string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	th := s.deps.Themes.Get()
 	if s.legacyOpen {
-		lines := []string{"旧记录没有学期信息。选择后按 Enter 恢复到本学期，e/Esc 返回。"}
+		lines := []string{t("旧记录没有学期信息。选择后按 Enter 恢复到本学期，e/Esc 返回。", "Legacy entries lack term info. Press Enter to restore to current term, e/Esc to go back.")}
 		if s.legacyScope == "" {
-			lines = append(lines, "请先刷新完整课表。")
+			lines = append(lines, t("请先刷新完整课表。", "Sync full timetable first."))
 		}
 		if s.legacyMessage != "" {
 			lines = append(lines, s.legacyMessage)
@@ -433,14 +446,14 @@ func (s *Timetable) View() string {
 			}
 			lines = append(lines, line)
 		}
-		return components.Card{Title: "旧版本的本地课程", Body: strings.Join(lines, "\n"), Width: s.Width, Height: s.Height, Subtitle: fmt.Sprintf("%d / %d", s.legacyCursor+1, len(s.legacy))}.Render(th)
+		return components.Card{Title: t("旧版本的本地课程", "Legacy Local Overrides"), Body: strings.Join(lines, "\n"), Width: s.Width, Height: s.Height, Subtitle: fmt.Sprintf("%d / %d", s.legacyCursor+1, len(s.legacy))}.Render(th)
 	}
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取课表…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, t("正在读取课表…", "Loading timetable…")); handled {
 		return content
 	}
 	if s.Width < 56 || s.Height < 12 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Timetable, Title: "课程表",
+			Icon: th.Glyphs.Icons.Timetable, Title: t("课程表", "Timetable"),
 			Body:  s.renderGridBody(th, maxInt(20, s.Width-4), maxInt(4, s.Height-2)),
 			Width: s.Width, Height: s.Height,
 		}.Render(th)
@@ -460,13 +473,13 @@ func (s *Timetable) View() string {
 		gridHeight = s.Height - statsHeight - 1
 	}
 
-	title := labelWeek(s.week, s.data.CurrentWeek)
+	title := labelWeekLocale(locale, s.week, s.data.CurrentWeek)
 	if s.adv.SemesterCoursesFinished && !s.data.Holiday {
-		title += " · 本学期已结课 [假期快乐]"
+		title += t(" · 本学期已结课 [假期快乐]", " · Term Ended [Break]")
 	} else if !s.dayView && s.adv.WeekFinished && s.adv.HasNextWeek && s.week == s.adv.NextWeek {
-		title += " · 本周已结束 [下周]"
+		title += t(" · 本周已结束 [下周]", " · Week Ended [Next]")
 	} else if s.dayView && s.adv.TodayFinished && s.adv.HasNextDayWeek && s.week == s.adv.NextDayWeek && s.cursorDay == s.adv.NextDay.Weekday() {
-		title += " · 今日已结束 [明日]"
+		title += t(" · 今日已结束 [明日]", " · Today Ended [Tomorrow]")
 	}
 
 	gridCard := components.Card{
@@ -482,7 +495,7 @@ func (s *Timetable) View() string {
 	left := gridCard
 	if stackStats {
 		stats := components.Card{
-			Icon: th.Glyphs.Icons.Spark, Title: "本周统计",
+			Icon: th.Glyphs.Icons.Spark, Title: t("本周统计", "Week Summary"),
 			Body:  s.renderWeekStats(th, widths[0]-4),
 			Width: widths[0], Height: statsHeight,
 		}.Render(th)
@@ -509,16 +522,17 @@ func (s *Timetable) linesPerSlot(width int) int {
 
 // renderWeekStats 渲染本周统计：每天门数与总门数。
 func (s *Timetable) renderWeekStats(th theme.Theme, width int) string {
+	locale := s.deps.Locale()
 	counts := make([]components.Distribution, 0, 7)
 	total := 0
 	for _, block := range s.data.Days {
 		count := len(block.Courses)
 		total += count
 		counts = append(counts, components.Distribution{
-			Label: block.Weekday, Count: count, Level: "",
+			Label: i18n.WeekdayShortFromZh(locale, block.Weekday), Count: count, Level: "",
 		})
 	}
-	header := th.MutedStyle().Render(fmt.Sprintf("共 %d 门课 · 每天分布", total))
+	header := th.MutedStyle().Render(i18n.Textf(locale, "共 %d 门课 · 每天分布", "%d classes · Daily distribution", total))
 	chart := components.BarChart(th, counts, width)
 	if chart == "" {
 		return header
@@ -528,26 +542,33 @@ func (s *Timetable) renderWeekStats(th theme.Theme, width int) string {
 
 // gridSubtitle 返回网格卡副标题。
 func (s *Timetable) gridSubtitle() string {
-	mode := "大节"
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	mode := t("大节", "Blocks")
 	if s.base {
-		mode = "小节"
+		mode = t("小节", "Periods")
 	}
 	if s.data.Holiday {
-		return mode + " · 假期"
+		return mode + t(" · 假期", " · Break")
 	}
-	return fmt.Sprintf("%s · 共 %d 周", mode, s.data.TeachingWeeks)
+	return i18n.Textf(locale, "%s · 共 %d 周", "%s · %d Weeks", mode, s.data.TeachingWeeks)
+}
+
+// labelWeekLocale 返回本地化周次标签。
+func labelWeekLocale(locale string, week, current int) string {
+	switch {
+	case week <= 0:
+		return i18n.WeekLabel(locale, 1)
+	case week == current:
+		return i18n.WeekLabel(locale, week) + i18n.Text(locale, " · 本周", " · Current")
+	default:
+		return i18n.WeekLabel(locale, week)
+	}
 }
 
 // labelWeek 返回周次标签。
 func labelWeek(week, current int) string {
-	switch {
-	case week <= 0:
-		return "第 1 周"
-	case week == current:
-		return fmt.Sprintf("第 %d 周 · 本周", week)
-	default:
-		return fmt.Sprintf("第 %d 周", week)
-	}
+	return labelWeekLocale(i18n.ZhCN, week, current)
 }
 
 // renderSide 渲染右侧列：课程详情 + 当日课程 + 未安排时间。
@@ -584,11 +605,12 @@ func (s *Timetable) renderSide(th theme.Theme, width int) string {
 		parts = append(parts, components.Part{Width: dayHeight, Content: s.renderDayCard(th, width, dayHeight)})
 	}
 	if unarrangedHeight > 0 {
+		locale := s.deps.Locale()
 		parts = append(parts, components.Part{
 			Width: unarrangedHeight,
 			Content: components.Card{
-				Icon: th.Glyphs.Icons.Courses, Title: "未安排时间",
-				Subtitle: fmt.Sprintf("%d 门", len(s.data.Unarranged)),
+				Icon: th.Glyphs.Icons.Courses, Title: i18n.Text(locale, "未安排时间", "Unscheduled"),
+				Subtitle: i18n.Textf(locale, "%d 门", "%d", len(s.data.Unarranged)),
 				Body:     s.renderUnarrangedBody(th, width-4),
 				Width:    width, Height: unarrangedHeight,
 			}.Render(th),
@@ -602,6 +624,8 @@ func (s *Timetable) renderSide(th theme.Theme, width int) string {
 // 列出全部节次（没课的显示"空闲"），而不是只列有课的几门：
 // 时间轴的用途正是让人一眼看出"哪几节空着"，这比看网格空格更直观。
 func (s *Timetable) renderDayCard(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var block query.DayBlock
 	if s.cursorDay-1 < len(s.data.Days) {
 		block = s.data.Days[s.cursorDay-1]
@@ -627,7 +651,7 @@ func (s *Timetable) renderDayCard(th theme.Theme, width, height int) string {
 		cell, ok := bySection[slot]
 		label := th.SubtleStyle().Render(components.PadRight(start, 6))
 		if !ok {
-			lines = append(lines, label+" "+th.SubtleStyle().Render("空闲"))
+			lines = append(lines, label+" "+th.SubtleStyle().Render(t("空闲", "Free")))
 			for extra := 1; extra < linesPerSlot; extra++ {
 				lines = append(lines, "")
 			}
@@ -647,8 +671,8 @@ func (s *Timetable) renderDayCard(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Calendar,
-		Title:    query.WeekdayNames[s.cursorDay] + " 时间轴",
-		Subtitle: fmt.Sprintf("%d 门课", len(block.Courses)),
+		Title:    i18n.WeekdayShort(locale, s.cursorDay) + t(" 时间轴", " Timeline"),
+		Subtitle: i18n.Textf(locale, "%d 门课", "%d classes", len(block.Courses)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneDetail)),
 		Width:    width,
@@ -657,12 +681,14 @@ func (s *Timetable) renderDayCard(th theme.Theme, width, height int) string {
 }
 
 func (s *Timetable) renderFullDayTimeline(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var block query.DayBlock
 	if s.cursorDay-1 >= 0 && s.cursorDay-1 < len(s.data.Days) {
 		block = s.data.Days[s.cursorDay-1]
 	}
-	header := fmt.Sprintf("%s %s（共 %d 门课 · ←/→ 切换星期 · d 返回周网格）",
-		query.WeekdayNames[s.cursorDay], block.Date, len(block.Courses))
+	header := i18n.Textf(locale, "%s %s（共 %d 门课 · ←/→ 切换星期 · d 返回周网格）", "%s %s (%d classes · ←/→ Day · d Week grid)",
+		i18n.WeekdayShort(locale, s.cursorDay), block.Date, len(block.Courses))
 	lines := []string{th.Heading().Render(components.Truncate(header, width)), ""}
 
 	bySection := map[int][]model.TimetableCell{}
@@ -676,13 +702,13 @@ func (s *Timetable) renderFullDayTimeline(th theme.Theme, width, height int) str
 		if s.base && slot-1 < len(academic.BaseSlots) {
 			timeRange = academic.BaseSlots[slot-1]
 		}
-		slotLabel := fmt.Sprintf("第%2d大节 %-13s", slot, timeRange)
+		slotLabel := i18n.Textf(locale, "第%2d大节 %-13s", "B%02d %-13s", slot, timeRange)
 		if s.base {
-			slotLabel = fmt.Sprintf("第%2d小节 %-13s", slot, timeRange)
+			slotLabel = i18n.Textf(locale, "第%2d小节 %-13s", "P%02d %-13s", slot, timeRange)
 		}
 		cells := bySection[slot]
 		if len(cells) == 0 {
-			lines = append(lines, th.SubtleStyle().Render(slotLabel+" · 空闲"))
+			lines = append(lines, th.SubtleStyle().Render(slotLabel+t(" · 空闲", " · Free")))
 			continue
 		}
 		for _, cell := range cells {
@@ -705,13 +731,15 @@ func (s *Timetable) renderFullDayTimeline(th theme.Theme, width, height int) str
 
 // renderDetailCard 渲染当前格详情。
 func (s *Timetable) renderDetailCard(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	cell := s.cellAt(s.cursorDay, s.cursorSlot)
-	title := "课程详情"
-	subtitle := query.WeekdayNames[s.cursorDay]
+	title := t("课程详情", "Class Details")
+	subtitle := i18n.WeekdayShort(locale, s.cursorDay)
 	body := ""
 	if cell == nil {
-		body = th.SubtleStyle().Render(fmt.Sprintf(
-			"%s 第 %d 节没有课程", query.WeekdayNames[s.cursorDay], s.cursorSlot))
+		body = th.SubtleStyle().Render(i18n.Textf(locale,
+			"%s 第 %d 节没有课程", "%s slot %d has no class", i18n.WeekdayShort(locale, s.cursorDay), s.cursorSlot))
 	} else {
 		subtitle = cell.CourseName
 		inner := maxInt(8, width-4)
@@ -719,17 +747,18 @@ func (s *Timetable) renderDetailCard(th theme.Theme, width, height int) string {
 			return th.SubtleStyle().Render(components.PadRight(label, 6)) +
 				th.Body().Render(components.Truncate(value, maxInt(4, inner-7)))
 		}
+		notRec := t("未记录", "Not recorded")
 		lines := []string{
 			th.Heading().Render(components.Truncate(cell.CourseName, inner)),
 			"",
-			line("时间", query.WeekdayNames[s.cursorDay]+" "+slotLabel(cell, s.base)),
-			line("地点", orDefault(cell.Location, "未记录")),
-			line("教师", orDefault(cell.Teacher, "未记录")),
-			line("周次", orDefault(cell.Weeks, "全学期")),
-			line("学时", orDefault(cell.HoursType, "未记录")),
+			line(t("时间", "Time"), i18n.WeekdayShort(locale, s.cursorDay)+" "+slotLabelLocale(locale, cell, s.base)),
+			line(t("地点", "Room"), orDefault(cell.Location, notRec)),
+			line(t("教师", "Teacher"), orDefault(cell.Teacher, notRec)),
+			line(t("周次", "Weeks"), orDefault(cell.Weeks, t("全学期", "Full term"))),
+			line(t("学时", "Type"), orDefault(cell.HoursType, notRec)),
 		}
 		if cell.CourseSeq != "" {
-			lines = append(lines, line("课序", cell.CourseSeq))
+			lines = append(lines, line(t("课序", "Seq"), cell.CourseSeq))
 		}
 		body = strings.Join(lines, "\n")
 	}
@@ -790,7 +819,7 @@ func (s *Timetable) renderGridBody(th theme.Theme, width, height int) string {
 	}
 
 	gutter := make([]string, 0, slots*linesPerSlot+1)
-	gutter = append(gutter, th.SubtleStyle().Render(components.PadRight("节次", gutterWidth)))
+	gutter = append(gutter, th.SubtleStyle().Render(components.PadRight(i18n.Text(s.deps.Locale(), "节次", "Slot"), gutterWidth)))
 	for slot := 1; slot <= slots; slot++ {
 		label := academic.CombineSlotStartTime(slot)
 		if label == "" {
@@ -876,7 +905,8 @@ func insertSpacing(columns [][]string, slots, linesPerSlot, spacing int) [][]str
 
 // renderDayColumn 渲染某一天的所有节次。
 func (s *Timetable) renderDayColumn(th theme.Theme, day, slots, linesPerSlot, width int) []string {
-	header := query.WeekdayNames[day]
+	locale := s.deps.Locale()
+	header := i18n.WeekdayShort(locale, day)
 	if day-1 < len(s.data.Days) && s.data.Days[day-1].Date != "" {
 		date := s.data.Days[day-1].Date
 		// 列宽够就写「周一 11/09」，不够就用「一 11/09」，
@@ -885,7 +915,11 @@ func (s *Timetable) renderDayColumn(th theme.Theme, day, slots, linesPerSlot, wi
 		case width >= 10:
 			header = header + " " + date
 		case width >= 7:
-			header = strings.TrimSuffix(header, "周") + " " + date
+			if i18n.IsEn(locale) {
+				header = header + " " + date
+			} else {
+				header = strings.TrimSuffix(header, "周") + " " + date
+			}
 		default:
 			header = date
 		}
@@ -942,13 +976,18 @@ func (s *Timetable) cellAt(day, slot int) *model.TimetableCell {
 	return nil
 }
 
-// slotLabel 返回节次描述。
-func slotLabel(cell *model.TimetableCell, base bool) string {
+// slotLabelLocale 返回本地化节次描述。
+func slotLabelLocale(locale string, cell *model.TimetableCell, base bool) string {
 	if base {
-		return fmt.Sprintf("第 %d 节", cell.SectionIndex)
+		return i18n.Textf(locale, "第 %d 节", "Period %d", cell.SectionIndex)
 	}
 	if text := academic.CombineSlotTime(cell.SectionIndex); text != "" {
-		return fmt.Sprintf("第 %d 大节 %s", cell.SectionIndex, text)
+		return i18n.Textf(locale, "第 %d 大节 %s", "Block %d %s", cell.SectionIndex, text)
 	}
-	return orDefault(cell.SectionLabel, fmt.Sprintf("第 %d 节", cell.SectionIndex))
+	return orDefault(cell.SectionLabel, i18n.Textf(locale, "第 %d 节", "Period %d", cell.SectionIndex))
+}
+
+// slotLabel 返回节次描述。
+func slotLabel(cell *model.TimetableCell, base bool) string {
+	return slotLabelLocale(i18n.ZhCN, cell, base)
 }

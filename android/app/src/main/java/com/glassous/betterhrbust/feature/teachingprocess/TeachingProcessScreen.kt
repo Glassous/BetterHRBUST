@@ -33,6 +33,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.PatternGroup
 import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.model.ProcessClass
@@ -106,14 +109,14 @@ fun TeachingProcessScreen(
 
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "教学进程", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("教学进程", "Academic Calendar"), onBack = onBack) }
     ) {
         val loaded = data
         when {
-            loading -> LoadingView(message = "正在读取教学进程…")
+            loading -> LoadingView(message = L("正在读取教学进程…", "Loading academic calendar…"))
             loaded == null || loaded.semesters.isEmpty() -> EmptyView(
-                title = "教学进程数据缺失",
-                description = "安装包内未包含进程表快照，请更新应用后重试"
+                title = L("教学进程数据缺失", "Calendar data unavailable"),
+                description = L("安装包内未包含进程表快照，请更新应用后重试", "No calendar snapshot bundled. Update the app and retry.")
             )
 
             else -> TeachingProcessContent(loaded)
@@ -287,7 +290,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         semesters = semesters,
                         semester = semester,
                         isDefaultSemester = semester?.id == defaultSemester?.id,
-                        defaultLabel = if (defaultState.phase == ProcessSemesterPhase.ACTIVE) "回到本学期" else "查看近期学期",
+                        defaultLabel = if (defaultState.phase == ProcessSemesterPhase.ACTIVE) L("回到本学期", "Current Term") else L("查看近期学期", "Recent Term"),
                         onSelect = { semesterId = it.takeUnless { id -> id == defaultSemester?.id } },
                         onBackToDefault = { semesterId = null }
                     )
@@ -309,12 +312,12 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     Spacer(modifier = Modifier.height(10.dp))
                     val span = remember(semester) { semesterSpan(semester) }
                     Text(
-                        text = "${semesterState.phase.label} · $span · $weekCount 周",
+                        text = "${semesterState.phase.label} · $span · " + L("$weekCount 周", "$weekCount wks"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "原站更新 ${data.sourceUpdatedAt.ifBlank { "未标注" }} · 本页整理 ${data.updatedAt.ifBlank { "未标注" }}",
+                        text = L("原站更新 ${data.sourceUpdatedAt.ifBlank { "未标注" }} · 本页整理 ${data.updatedAt.ifBlank { "未标注" }}", "Source ${data.sourceUpdatedAt.ifBlank { "—" }} · Compiled ${data.updatedAt.ifBlank { "—" }}"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -348,10 +351,10 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text("我的班级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(L("我的班级", "My Class"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "所选学期未在${myClassCampus.ifBlank { "已知校区" }}找到唯一的「$myClassName」班级，请重新选择。",
+                            text = L("所选学期未在${myClassCampus.ifBlank { "已知校区" }}找到唯一的「$myClassName」班级，请重新选择。", "Could not find a unique match for \"$myClassName\" in this term. Please pick again."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -361,8 +364,8 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                                 pickerQuery = ""
                                 pickerCampusName = myClassCampus.ifEmpty { campus?.name.orEmpty() }
                                 pickerOpen = true
-                            }, shape = AppShapes.Pill) { Text("换一个班级") }
-                            TextButton(onClick = { clearMyClass() }) { Text("清除") }
+                            }, shape = AppShapes.Pill) { Text(L("换一个班级", "Change Class")) }
+                            TextButton(onClick = { clearMyClass() }) { Text(L("清除", "Clear")) }
                         }
                     }
                 }
@@ -400,10 +403,10 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("全部班级的进程", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(L("全部班级的进程", "All Classes"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${campus?.name.orEmpty()} · ${classes.size} 个班",
+                                text = "${campus?.name.orEmpty()} · " + L("${classes.size} 个班", "${classes.size} classes"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -428,7 +431,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
-                                label = { Text("搜索班级，例如：材型、软件、电气") },
+                                label = { Text(L("搜索班级，例如：材型、软件、电气", "Search class name…")) },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -437,13 +440,13 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             SegmentedOptions(
-                                options = listOf("按进程", "按班级"),
+                                options = listOf(L("按进程", "By Schedule"), L("按班级", "By Class")),
                                 selected = groupView,
                                 onSelect = { groupView = it }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "${groups.size} 组 · ${filteredClasses.size} 个班",
+                                text = L("${groups.size} 组 · ${filteredClasses.size} 个班", "${groups.size} groups · ${filteredClasses.size} classes"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -462,7 +465,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "没有匹配的班级，试试年级数字（如 26）或专业缩写（如 材型）。",
+                            text = L("没有匹配的班级，试试年级数字（如 26）或专业缩写（如 材型）。", "No matching classes. Try a cohort year (e.g. 26) or major abbreviation."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
@@ -512,10 +515,10 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("符号与阶段", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(L("符号与阶段", "Legend & Phases"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "原表用单个字形表示整周安排，这里按含义分组并配色",
+                                text = L("原表用单个字形表示整周安排，这里按含义分组并配色", "Color-coded breakdown of the single-character symbols used in the official chart"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -547,7 +550,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                             if (legend.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = "原表图例",
+                                    text = L("原表图例", "Original Legend"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -627,7 +630,7 @@ private fun SemesterSelector(
                 onClick = { semesters.getOrNull(index + 1)?.let { onSelect(it.id) } },
                 enabled = index in 0 until semesters.lastIndex
             ) {
-                Icon(Icons.Default.ChevronLeft, contentDescription = "更早的学期")
+                Icon(Icons.Default.ChevronLeft, contentDescription = L("更早的学期", "Previous term"))
             }
             Box(modifier = Modifier.weight(1f)) {
                 Row(
@@ -646,7 +649,7 @@ private fun SemesterSelector(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         Icons.Default.ExpandMore,
-                        contentDescription = "选择学期",
+                        contentDescription = L("选择学期", "Select term"),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -667,7 +670,7 @@ private fun SemesterSelector(
                 onClick = { semesters.getOrNull(index - 1)?.let { onSelect(it.id) } },
                 enabled = index > 0
             ) {
-                Icon(Icons.Default.ChevronRight, contentDescription = "更新的学期")
+                Icon(Icons.Default.ChevronRight, contentDescription = L("更新的学期", "Next term"))
             }
         }
         if (!isDefaultSemester) {
@@ -744,7 +747,7 @@ private fun HeroCard(
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                    ) { Text("是我的班级") }
+                    ) { Text(L("是我的班级", "Confirm")) }
                 }
             }
 
@@ -783,7 +786,7 @@ private fun HeroCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    TextButton(onClick = onOpenPicker) { Text("换一个") }
+                    TextButton(onClick = onOpenPicker) { Text(L("换一个", "Change")) }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -794,7 +797,7 @@ private fun HeroCard(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "第 $currentWeek / $weekCount 周",
+                                text = L("第 $currentWeek / $weekCount 周", "Week $currentWeek / $weekCount"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -871,13 +874,13 @@ private fun HeroCard(
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "我这学期的阶段",
+                            text = L("我这学期的阶段", "My Term Phases"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "${heroSegments.size} 段 · 共 $weekCount 周",
+                            text = L("${heroSegments.size} 段 · 共 $weekCount 周", "${heroSegments.size} phases · $weekCount wks"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -917,27 +920,27 @@ private fun CampusStageCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text("现在处于什么阶段？", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(L("现在处于什么阶段？", "What phase is it now?"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(8.dp))
             if (currentWeek > 0) {
                 Text(
-                    text = "第 $currentWeek / $weekCount 周 · $campusName · $semesterLabel",
+                    text = L("第 $currentWeek / $weekCount 周", "Week $currentWeek / $weekCount") + " · $campusName · $semesterLabel",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
             Text(
-                text = if (currentWeek > 0) top?.label ?: "本周安排未取得" else semesterState.phase.label,
+                text = if (currentWeek > 0) top?.label ?: L("本周安排未取得", "This week unavailable") else semesterState.phase.label,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (top != null && currentWeek > 0) {
-                    "$campusName 有 ${top.count} 个班处于这个安排。选择班级查看自己的进程。"
+                    L("$campusName 有 ${top.count} 个班处于这个安排。选择班级查看自己的进程。", "${top.count} classes at $campusName are in this phase. Pick your class for details.")
                 } else {
-                    "选择班级查看该学期公布的阶段安排。"
+                    L("选择班级查看该学期公布的阶段安排。", "Pick your class to view the published phase schedule.")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -966,7 +969,7 @@ private fun CampusStageCard(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onOpenPicker, shape = AppShapes.Pill) { Text("指定我的班级") }
+            Button(onClick = onOpenPicker, shape = AppShapes.Pill) { Text(L("指定我的班级", "Select My Class")) }
         }
     }
 }
@@ -1155,20 +1158,20 @@ private fun StageRow(
                 Spacer(modifier = Modifier.width(6.dp))
                 when (status) {
                     StageStatus.CURRENT -> Text(
-                        text = "进行中",
+                        text = L("进行中", "Current"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
 
                     StageStatus.PAST -> Text(
-                        text = "已结束",
+                        text = L("已结束", "Ended"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     StageStatus.UPCOMING -> Text(
-                        text = if (currentWeek > 0) "${segment.startWeek - currentWeek} 周后开始" else "尚未开始",
+                        text = if (currentWeek > 0) L("${segment.startWeek - currentWeek} 周后开始", "In ${segment.startWeek - currentWeek} wks") else L("尚未开始", "Upcoming"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1460,13 +1463,13 @@ private fun ClassPickerSheet(
         modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp).padding(horizontal = 20.dp)
             .padding(top = topInset, bottom = 20.dp)
     ) {
-        Text("指定我的班级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(L("指定我的班级", "Select My Class"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            label = { Text("搜索班级，如 软件24-4") },
+            label = { Text(L("搜索班级，如 软件24-4", "Search class name…")) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             modifier = Modifier.fillMaxWidth().registerInputField(),
             shape = AppTextFieldShape
@@ -1474,14 +1477,14 @@ private fun ClassPickerSheet(
         if (campuses.size > 1) {
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("" to "全部校区") + campuses.map { it.name to it.name }).forEach { (value,label) ->
+                (listOf("" to L("全部校区", "All Campuses")) + campuses.map { it.name to it.name }).forEach { (value,label) ->
                     FilterChip(selected = pickerCampus == value,
                         onClick = { pickerCampus = value; onCampusChange(value) },
                         shape = AppShapes.Pill, label = { Text(label) })
                 }
             }
         }
-        Text("找到 ${results.size} 个班级", style = MaterialTheme.typography.labelMedium,
+        Text(L("找到 ${results.size} 个班级", "${results.size} classes found"), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
         LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 560.dp)) {
             itemsIndexed(results, key = { index, entry -> "${entry.campus}/${entry.item.name}/$index" }) { _, entry ->
@@ -1502,12 +1505,12 @@ private fun ClassPickerSheet(
             }
             if (results.isEmpty()) {
                 item {
-                    Text("没有匹配的班级", style = MaterialTheme.typography.bodyMedium,
+                    Text(L("没有匹配的班级", "No matching classes"), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 14.dp))
                 }
             }
         }
-        TextButton(onClick = onClear) { Text("清除我的班级") }
+        TextButton(onClick = onClear) { Text(L("清除我的班级", "Clear My Class")) }
     }
 }
 

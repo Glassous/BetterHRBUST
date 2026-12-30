@@ -9,41 +9,42 @@ struct BetterHRBUSTApp: App {
             RootView()
                 .environmentObject(app)
                 .environmentObject(app.atrust)
+                .environment(\.locale, app.effectiveSwiftLocale)
                 .preferredColorScheme(colorScheme)
                 .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
         }
         .commands {
-            CommandMenu("导航") {
-                Button("概览") {
+            CommandMenu(L10n.t("导航", "Navigate")) {
+                Button(L10n.t("概览", "Overview")) {
                     app.selectTab(.dashboard)
                 }
                 .keyboardShortcut("1", modifiers: .command)
 
-                Button("课表") {
+                Button(L10n.t("课表", "Schedule")) {
                     app.selectTab(.timetable)
                 }
                 .keyboardShortcut("2", modifiers: .command)
 
-                Button("学业") {
+                Button(L10n.t("学业", "Academics")) {
                     app.selectTab(.academic)
                 }
                 .keyboardShortcut("3", modifiers: .command)
 
-                Button("我的") {
+                Button(L10n.t("我的", "Profile")) {
                     app.selectTab(.mine)
                 }
                 .keyboardShortcut("4", modifiers: .command)
 
                 Divider()
 
-                Button("AI 教务助手") {
+                Button(L10n.t("AI 教务助手", "AI Assistant")) {
                     app.requestAIAssistant()
                 }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
 
                 Divider()
 
-                Button("同步教务数据") {
+                Button(L10n.t("同步教务数据", "Sync Academic Data")) {
                     guard app.isLoggedIn else { return }
                     Task { @MainActor in
                         await app.syncAll(manual: true)

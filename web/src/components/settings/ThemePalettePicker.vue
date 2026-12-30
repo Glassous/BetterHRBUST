@@ -1,8 +1,8 @@
 <template>
   <fieldset class="min-w-0 border-0 p-0 m-0">
-    <legend class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">主题配色</legend>
+    <legend class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('settings.paletteTitle') }}</legend>
     <p class="text-[13px] leading-relaxed text-[var(--app-color-on-surface-muted)] mt-1 mb-3">
-      会一起改变页面底色、卡片、侧栏和按钮。石墨灰不带蓝调；错误和提醒仍保留原色。
+      {{ t('settings.paletteDesc') }}
     </p>
     <div class="palette-options">
       <label v-for="item in THEME_PALETTES" :key="item.id" class="block cursor-pointer min-w-0">
@@ -27,14 +27,14 @@
             <span class="flex-1 h-7 rounded-[var(--md-sys-shape-corner-medium)]" :style="{backgroundColor:colors(item)[1]}" />
           </div>
           <div class="flex items-center justify-between gap-1 mt-2.5 min-h-6">
-            <span class="text-[13px] font-semibold">{{ item.label }}<span v-if="item.id === 'default'" class="sr-only">（默认）</span></span>
+            <span class="text-[13px] font-semibold">{{ t('settings.paletteNames.' + item.id) }}<span v-if="item.id === 'default'" class="sr-only">{{ t('settings.paletteDefaultSuffix') }}</span></span>
             <Icon v-if="palette === item.id" name="check" custom-class="w-4 h-4 shrink-0" aria-hidden="true" />
           </div>
         </div>
       </label>
     </div>
     <p v-if="paletteSaveFailed" role="status" class="mt-2 text-[12px] text-[var(--app-color-warning)]">
-      已应用配色，但浏览器未能保存本次偏好；刷新后可能恢复。
+      {{ t('settings.paletteSaveFailed') }}
     </p>
   </fieldset>
 </template>
@@ -44,6 +44,9 @@ import Icon from '@/components/icons/Icon.vue';
 import { THEME_PALETTES } from '@/data/themePalettes.js';
 import { usePalette } from '@/composables/usePalette.js';
 import { useTheme } from '@/composables/useTheme.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const { palette, setPalette, paletteSaveFailed } = usePalette();
 const { isDark } = useTheme();

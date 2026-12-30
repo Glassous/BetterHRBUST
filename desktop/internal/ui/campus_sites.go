@@ -16,7 +16,7 @@ func buildCampusSitesView(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 
 	pageContainer(c, &s.ResourcesScroll, func() {
-		theme.SectionHeader(c, "校园服务", "常用校内官网、网上办事大厅、教师主页与图书馆，统一在内置浏览器打开并持久化保存登录状态")
+		theme.SectionHeader(c, s.T("desktop.campusSites.title"), s.T("desktop.campusSites.subtitle"))
 
 		theme.TonalSurfaceCard(c.Key("campus-sites-tip"), func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
@@ -27,8 +27,8 @@ func buildCampusSitesView(c *ui.Context, s *app.State) {
 					IconColor:      cs.OnPrimaryContainer,
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					md3e.TitleText(c, "持久化登录与快捷切换", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-					md3e.BodyText(c, "网上办事大厅等现代网页的登录状态会持久化保存，不随应用关闭而失效；内置浏览器顶部支持在各校内站点间直接切换路由且保持登录态不变。", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.campusSites.tipTitle"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+					md3e.BodyText(c, s.T("desktop.campusSites.tipBody"), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -110,7 +110,7 @@ func buildCampusSitesView(c *ui.Context, s *app.State) {
 			MediumColumns:   2,
 			ExpandedColumns: 2,
 			Gap:             12,
-			Label:           "校园服务网页列表",
+			Label:           s.T("desktop.campusSites.gridLabel"),
 		})
 	})
 }

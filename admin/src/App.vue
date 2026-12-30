@@ -5,7 +5,7 @@
     class="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f6f7f9] dark:bg-[#14161a] text-zinc-500"
   >
     <Icon name="refresh" customClass="w-5 h-5 animate-spin" />
-    <span class="text-xs">正在校验登录状态…</span>
+    <span class="text-xs">{{ t('app.verifyingSession') }}</span>
   </div>
 
   <LoginView v-else-if="!isAuthenticated" />
@@ -39,8 +39,10 @@ import ReleaseSyncView from '@/views/ReleaseSyncView.vue';
 import AdminLayout from '@/components/layout/AdminLayout.vue';
 import UiToast from '@/components/ui/UiToast.vue';
 import { useAuth } from '@/composables/useAuth.js';
+import { useI18n } from '@/composables/useI18n.js';
 
 const { isAuthenticated, mustChangePassword, isSuperAdmin, authChecked, verifySession, logout } = useAuth();
+const { t } = useI18n();
 
 const activeTab = ref('feedback');
 

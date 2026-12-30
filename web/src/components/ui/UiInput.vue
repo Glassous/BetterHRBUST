@@ -40,7 +40,7 @@
         <button
           v-if="clearable && hasValue"
           type="button"
-          aria-label="清除输入"
+          :aria-label="t('common.clearInput')"
           class="m3-field__clear md-state-layer rounded-[var(--md-sys-shape-corner-full)]"
           @click="$emit('update:modelValue', '')"
         >
@@ -66,6 +66,9 @@
 <script setup>
 import { computed, ref, useId } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 /**
  * M3 填充式文本框（Filled Text Field）

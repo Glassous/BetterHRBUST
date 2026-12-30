@@ -19,10 +19,10 @@
           >
             {{ segment.short }}
           </span>
-          <span v-if="statusOf(segment) === 'current'" class="text-[11px] font-semibold text-[var(--md-sys-color-primary)]">进行中</span>
-          <span v-else-if="statusOf(segment) === 'past'" class="text-[11px] text-[var(--app-color-on-surface-muted)]">已结束</span>
+          <span v-if="statusOf(segment) === 'current'" class="text-[11px] font-semibold text-[var(--md-sys-color-primary)]">{{ t('timetable.slotOngoing') }}</span>
+          <span v-else-if="statusOf(segment) === 'past'" class="text-[11px] text-[var(--app-color-on-surface-muted)]">{{ t('exam.finished') }}</span>
           <span v-else-if="currentWeek" class="text-[11px] text-[var(--app-color-on-surface-muted)]">
-            {{ segment.startWeek - currentWeek }} 周后开始
+            {{ t('processStage.startsInWeeks', { n: segment.startWeek - currentWeek }) }}
           </span>
         </div>
 
@@ -40,6 +40,9 @@
 <script setup>
 import { formatWeekRange, stageStatusOf } from '@/utils/teachingProcess.js';
 import { stageDotStyle } from '@/utils/teachingProcessSymbols.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   segments: { type: Array, default: () => [] },
@@ -59,9 +62,9 @@ function barStyle(segment) {
 function weekText(segment) {
   const count = segment.weekCount;
   if (!count) return '';
-  if (count < 1) return '半周';
+  if (count < 1) return t('processStage.halfWeek');
   const whole = Math.floor(count);
-  return Number.isInteger(count) ? `${whole} 周` : `${whole} 周半`;
+  return Number.isInteger(count) ? t('process.weeksUnit', { n: whole }) : t('processStage.weeksAndHalf', { n: whole });
 }
 
 function dateRange(segment) {

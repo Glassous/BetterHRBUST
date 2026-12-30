@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/response"
 )
 
@@ -67,7 +68,7 @@ func (r *RateLimiter) Middleware(scope string, extraKey func(*gin.Context) strin
 				return
 			}
 			if !allowed {
-				response.Fail(c, http.StatusTooManyRequests, response.CodeRateLimited, "提交过于频繁，请稍后再试")
+				response.Fail(c, http.StatusTooManyRequests, response.CodeRateLimited, i18n.T(i18n.FromContext(c), "ratelimit.too_many_requests"))
 				return
 			}
 		}

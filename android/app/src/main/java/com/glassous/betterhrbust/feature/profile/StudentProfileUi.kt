@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.AppPreferences
+import com.glassous.betterhrbust.core.i18n.AppLocale
 import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.MaxStudentPhotoBytes
@@ -37,6 +38,7 @@ internal data class StudentProfileUi(
 @Composable
 internal fun rememberStudentProfileUi(prefs: AppPreferences?): StudentProfileUi {
     val app = remember { BetterHrbustApp.instance }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { app.academicRepository }
     val prefsManager = remember { app.preferencesManager }
     val owner = prefs.studentProfileIdentity()
@@ -104,7 +106,7 @@ internal fun rememberStudentProfileUi(prefs: AppPreferences?): StudentProfileUi 
                         val decoded = withContext(Dispatchers.Default) { decodeStudentPhoto(result.data) }
                         if (ownerStillCurrent()) {
                             if (decoded != null) avatar = decoded
-                            else photoError = "证件照格式无效"
+                            else photoError = AppLocale.tr(appContext, "证件照格式无效", "Invalid photo format")
                         }
                     }
                     is Resource.Error -> if (ownerStillCurrent()) photoError = result.message

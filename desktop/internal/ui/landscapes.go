@@ -164,7 +164,7 @@ func landscapeDialog(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 	a := &d.Layout.Appearance
 	theme.AlertDialog(c.Key("landscapes"), &d.LandscapeOpen, md3e.AlertDialogOptions{
-		Headline: "风景主题", Width: 660, DismissOnScrim: true, Confirm: &md3e.DialogAction{Label: "完成"},
+		Headline: s.T("desktop.landscape.title"), Width: 660, DismissOnScrim: true, Confirm: &md3e.DialogAction{Label: s.T("desktop.common.done")},
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Wrap().Gap(10).Children(func() {
@@ -190,7 +190,7 @@ func landscapeDialog(c *ui.Context, s *app.State) {
 										}
 									})
 								} else if d.CoverBitmap != nil {
-									md3e.Image(c, d.CoverBitmap, md3e.ImageOptions{Width: 134, Height: 68, Fit: ui.Cover, Label: "已保存的封面"})
+									md3e.Image(c, d.CoverBitmap, md3e.ImageOptions{Width: 134, Height: 68, Fit: ui.Cover, Label: s.T("desktop.landscape.savedCover")})
 								} else {
 									ui.Box(c).FillWidth().Height(68).Background(cs.SecondaryContainer).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 										ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -211,16 +211,16 @@ func landscapeDialog(c *ui.Context, s *app.State) {
 				})
 				if a.Landscape == "custom" && d.Layout.CoverFile != "" {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(14).Children(func() {
-						md3e.TextWith(c, "莫奈取色", md3e.TextOptions{Role: tokens.BodyLarge})
+						md3e.TextWith(c, s.T("desktop.landscape.monet"), md3e.TextOptions{Role: tokens.BodyLarge})
 						prev := d.Layout.CoverMonet
-						el := theme.LiquidGlassSwitch(c.Key("scene-custom-monet"), &d.Layout.CoverMonet).Label("莫奈取色")
+						el := theme.LiquidGlassSwitch(c.Key("scene-custom-monet"), &d.Layout.CoverMonet).Label(s.T("desktop.landscape.monet"))
 						if prev != d.Layout.CoverMonet || el.Changed() {
 							s.SetDashboardCoverMonet(d.Layout.CoverMonet)
 						}
 					})
 				} else if a.Seed() != "" {
-					appearanceSwitch(c, s, "scene-monet", "莫奈取色", &a.LandscapeMonet)
-					md3e.BodyText(c, "节日和寒暑假期间暂时显示专属风景。")
+					appearanceSwitch(c, s, "scene-monet", s.T("desktop.landscape.monet"), &a.LandscapeMonet)
+					md3e.BodyText(c, s.T("desktop.landscape.holidayTip"))
 				}
 			})
 		},

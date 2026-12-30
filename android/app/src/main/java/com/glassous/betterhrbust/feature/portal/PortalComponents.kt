@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.betterhrbust.core.ui.components.BentoAccentCard
@@ -104,12 +106,12 @@ internal fun PortalHeroCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MetricPill(
-                    text = if (refreshing) "正在读取栏目" else updatedText,
+                    text = if (refreshing) L("正在读取栏目", "Loading") else updatedText,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 MetricPill(
-                    text = "无需教务登录",
+                    text = L("无需教务登录", "No Sign-in Needed"),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -120,11 +122,11 @@ internal fun PortalHeroCard(
                 OutlinedTextField(
                     value = searchInput,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("搜索教务公告关键词") },
+                    placeholder = { Text(L("搜索教务公告关键词", "Search notices…")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchInput.isNotEmpty()) IconButton(onClick = onClearSearch) {
-                            Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                            Icon(Icons.Outlined.Close, contentDescription = L("清空搜索", "Clear search"))
                         }
                     },
                     singleLine = true,
@@ -146,7 +148,7 @@ internal fun PortalHeroCard(
                         CircularWavyProgressIndicator(modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (searching) "正在搜索" else "搜索公告")
+                    Text(if (searching) L("正在搜索", "Searching") else L("搜索公告", "Search Notices"))
                 }
             }
 
@@ -169,7 +171,7 @@ private fun PortalRefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (refreshing) CircularWavyProgressIndicator(modifier = Modifier.size(20.dp))
-            else Icon(Icons.Outlined.Refresh, contentDescription = "刷新栏目", modifier = Modifier.size(22.dp))
+            else Icon(Icons.Outlined.Refresh, contentDescription = L("刷新栏目", "Refresh"), modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -205,7 +207,7 @@ internal fun PortalSearchResultCard(
     onOpen: (PortalListItem) -> Unit
 ) {
     TonalSurfaceCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
-        PortalSectionHeader(title = "搜索结果", subtitle = "关键词：$keyword")
+        PortalSectionHeader(title = L("搜索结果", "Search Results"), subtitle = L("关键词：$keyword", "Keyword: $keyword"))
         Spacer(modifier = Modifier.height(10.dp))
         when (resource) {
             null, Resource.Loading -> PortalSectionSkeleton()
@@ -216,7 +218,7 @@ internal fun PortalSearchResultCard(
                 val items = resource.data
                 if (items.isEmpty()) {
                     Text(
-                        text = "未找到匹配的公告，试试更短的关键词。",
+                        text = L("未找到匹配的公告，试试更短的关键词。", "No matching notices. Try a shorter keyword."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -272,12 +274,12 @@ internal fun PortalMailboxCard(
 ) {
     TonalSurfaceCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
         PortalSectionHeader(
-            title = "教务处处长信箱",
-            subtitle = "对教学工作有建议或意见，可直接来信"
+            title = L("教务处处长信箱", "Dean's Mailbox"),
+            subtitle = L("对教学工作有建议或意见，可直接来信", "Send feedback directly to Academic Affairs")
         )
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "教务处会尽快答复，或将问题转交上级部门处理。来信可实名也可匿名。",
+            text = L("教务处会尽快答复，或将问题转交上级部门处理。来信可实名也可匿名。", "Academic Affairs will reply or forward as appropriate. Anonymous messages are accepted."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -303,18 +305,19 @@ internal fun PortalMailboxCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "复制",
+                text = L("复制", "Copy"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
         }
         TextButton(onClick = onMail) {
-            Text(text = "打开邮件应用写信", style = MaterialTheme.typography.labelLarge)
+            Text(text = L("打开邮件应用写信", "Compose Email"), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
+@Composable
 internal fun formatUpdatedAt(stamp: Long): String {
-    if (stamp <= 0L) return "尚未读取"
-    return "读取于 ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(stamp))}"
+    if (stamp <= 0L) return L("尚未读取", "Not loaded")
+    return L("读取于 ${SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(stamp))}", "Updated ${SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(stamp))}")
 }

@@ -1,14 +1,14 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    title="课程信息"
+    :title="t('courseInfo.title')"
     max-width="md"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <div v-if="course" class="space-y-4">
       <div>
-        <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">课程名称</p>
-        <p class="mt-1 text-[16px] font-semibold text-[var(--md-sys-color-on-surface)] leading-6">{{ course.name || '未知课程' }}</p>
+        <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">{{ t('courseSearch.colName') }}</p>
+        <p class="mt-1 text-[16px] font-semibold text-[var(--md-sys-color-on-surface)] leading-6">{{ course.name || t('courseInfo.unknownCourse') }}</p>
         <p class="mt-1 text-[12.5px] font-mono text-[var(--app-color-on-surface-muted)]">{{ course.code || '—' }}</p>
       </div>
 
@@ -20,18 +20,18 @@
       </div>
 
       <p class="text-[12px] leading-5 text-[var(--app-color-on-surface-muted)]">
-        课程库只提供基础信息；任课教师、教学班与教学记录以教务原站为准。
+        {{ t('courseInfo.disclaimer') }}
       </p>
     </div>
 
     <template #footer>
       <UiButton variant="outline" size="sm" @click="openOfficial">
-        在教务查看
+        {{ t('courseInfo.viewOfficial') }}
         <template #suffix>
           <Icon name="external-link" customClass="w-3.5 h-3.5" />
         </template>
       </UiButton>
-      <UiButton size="sm" @click="$emit('update:modelValue', false)">关闭</UiButton>
+      <UiButton size="sm" @click="$emit('update:modelValue', false)">{{ t('common.close') }}</UiButton>
     </template>
   </UiModal>
 </template>
@@ -41,6 +41,9 @@ import { computed } from 'vue';
 import UiModal from '@/components/ui/UiModal.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -50,11 +53,11 @@ const props = defineProps({
 defineEmits(['update:modelValue']);
 
 const fields = computed(() => [
-  { label: '学分', value: props.course?.credit },
-  { label: '总学时', value: props.course?.hours },
-  { label: '开课院系', value: props.course?.department },
-  { label: '考核方式', value: props.course?.exam },
-  { label: '任课教师', value: props.course?.teacher }
+  { label: t('course.credit'), value: props.course?.credit },
+  { label: t('courseInfo.totalHours'), value: props.course?.hours },
+  { label: t('courseSearch.colDept'), value: props.course?.department },
+  { label: t('courseInfo.assessmentMethod'), value: props.course?.exam },
+  { label: t('courseInfo.instructor'), value: props.course?.teacher }
 ]);
 
 function openOfficial() {

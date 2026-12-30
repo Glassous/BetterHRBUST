@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -994,7 +997,7 @@ internal fun TimetableGrid(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Surface(shape = AppShapes.Pill, color = if (valid) primaryContainerColor else errorContainerColor) {
-                                            Text(text = if (valid) "调至此处" else "原位置",
+                                            Text(text = if (valid) L("调至此处", "Drop here") else L("原位置", "Origin"),
                                                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
                                                 fontSize = if (dense) 9.sp else 11.sp,
                                                 fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -1017,7 +1020,7 @@ internal fun TimetableGrid(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Add,
-                                            contentDescription = "点击添加实验或课程",
+                                            contentDescription = L("点击添加实验或课程", "Tap to add lab or class"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -1058,7 +1061,7 @@ internal fun TimetableGrid(
                     ) {
                         if (weekStart != null) {
                             Text(
-                                text = "${weekStart.monthValue}月",
+                                text = L("${weekStart.monthValue}月", weekStart.format(DateTimeFormatter.ofPattern("MMM", java.util.Locale.ENGLISH))),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1090,8 +1093,14 @@ internal fun TimetableGrid(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
+                                val englishHeader = isEnglish()
                                 Text(
-                                    text = if (dayColumnWidth < 30.dp * textScale) DayNames[day - 1].takeLast(1) else DayNames[day - 1],
+                                    text = if (englishHeader) {
+                                        if (dayColumnWidth < 30.dp * textScale) AppLocale.weekdayShort(day, true).take(1)
+                                        else AppLocale.weekdayShort(day, true)
+                                    } else {
+                                        if (dayColumnWidth < 30.dp * textScale) DayNames[day - 1].takeLast(1) else DayNames[day - 1]
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isToday) {
@@ -1136,17 +1145,17 @@ internal fun TimetableGrid(
                         Box(Modifier.weight(.3f).fillMaxHeight().background(
                             if (dragEdgeDir < 0) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
                             contentAlignment = Alignment.Center) {
-                            Text("‹ 上周", color = if (selectedWeek <= 1) normal.copy(alpha = .55f)
+                            Text(L("‹ 上周", "‹ Prev"), color = if (selectedWeek <= 1) normal.copy(alpha = .55f)
                                 else if (dragEdgeDir < 0) hot else normal, style = MaterialTheme.typography.labelLarge)
                         }
                         Column(Modifier.weight(.4f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("第 $selectedWeek 周", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text("悬停切周", style = MaterialTheme.typography.labelSmall, color = normal)
+                            Text(AppLocale.weekLabel(selectedWeek, isEnglish()), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text(L("悬停切周", "Hold to switch"), style = MaterialTheme.typography.labelSmall, color = normal)
                         }
                         Box(Modifier.weight(.3f).fillMaxHeight().background(
                             if (dragEdgeDir > 0) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
                             contentAlignment = Alignment.Center) {
-                            Text("下周 ›", color = if (selectedWeek >= maxTeachingWeek) normal.copy(alpha = .55f)
+                            Text(L("下周 ›", "Next ›"), color = if (selectedWeek >= maxTeachingWeek) normal.copy(alpha = .55f)
                                 else if (dragEdgeDir > 0) hot else normal, style = MaterialTheme.typography.labelLarge)
                         }
                     }
@@ -1172,11 +1181,12 @@ internal fun TimetableGrid(
                                 color = colors.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val target = dragHoverTarget
                             val valid = target != null && checkDragValid(cell, target.first, target.second)
+                            val englishPreview = isEnglish()
                             Text(when {
-                                dragEdgeDir != 0 -> "悬停切周"
-                                target == null -> "移到课表格内"
-                                valid && target != null -> "周${DayShortNames[target.first-1]} · 第${target.second}${if (sectionMode == SectionMode.COMBINE) "大节" else "节"}"
-                                else -> "原位置"
+                                dragEdgeDir != 0 -> L("悬停切周", "Hold to switch")
+                                target == null -> L("移到课表格内", "Move into grid")
+                                valid && target != null -> if (englishPreview) "${AppLocale.weekdayShort(target.first, true)} · ${if (sectionMode == SectionMode.COMBINE) "B" else "P"}${target.second}" else "周${DayShortNames[target.first-1]} · 第${target.second}${if (sectionMode == SectionMode.COMBINE) "大节" else "节"}"
+                                else -> L("原位置", "Origin")
                             }, style = MaterialTheme.typography.labelSmall, color = colors.content,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1229,7 +1239,7 @@ private fun CourseBlock(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "已调出",
+                text = L("已调出", "Moved"),
                 fontSize = if (dense) 8.sp else 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1323,10 +1333,10 @@ private fun CourseBlock(
         ) {
             if (hasBadge && !short) {
                 val badgeLabel = when {
-                    cell.isExam -> "考试"
-                    cell.customCategory == "lab" -> "实验"
-                    cell.isCustomCourse -> "自定"
-                    cell.isRescheduled -> "调课"
+                    cell.isExam -> L("考试", "Exam")
+                    cell.customCategory == "lab" -> L("实验", "Lab")
+                    cell.isCustomCourse -> L("自定", "Custom")
+                    cell.isRescheduled -> L("调课", "Moved")
                     else -> ""
                 }
                 if (badgeLabel.isNotEmpty()) {
@@ -1357,9 +1367,9 @@ private fun CourseBlock(
             )
             Text(
                 text = if ((dense || (cell.isExam && TimetableOverrides.effectiveTimeRangeOf(cell) == null)) && cell.customTimeText.isNotEmpty()) {
-                    "${cell.customTimeText} · ${cell.location.ifEmpty { "待定" }}"
+                    "${cell.customTimeText} · ${cell.location.ifEmpty { L("待定", "TBA") }}"
                 } else {
-                    cell.location.ifEmpty { "待定" }
+                    cell.location.ifEmpty { L("待定", "TBA") }
                 },
                 fontSize = if (dense) 9.sp else 11.sp,
                 lineHeight = if (dense) 11.sp else 14.sp,
@@ -1379,7 +1389,7 @@ private fun CourseBlock(
             }
             if (!active && !short) {
                 Text(
-                    text = "非本周",
+                    text = L("非本周", "Other wk"),
                     fontSize = 8.5.sp,
                     lineHeight = 11.sp,
                     fontWeight = FontWeight.SemiBold,

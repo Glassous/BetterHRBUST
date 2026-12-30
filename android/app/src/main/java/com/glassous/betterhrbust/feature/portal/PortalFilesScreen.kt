@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.model.PortalDownloadsResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -107,7 +108,7 @@ fun PortalFilesScreen(
     ) {
         PageBackdropBox(
             modifier = Modifier.fillMaxSize(),
-            topBar = { FixedPageTopBar(title = "教务资料", onBack = onBack) }
+            topBar = { FixedPageTopBar(title = L("教务资料", "Resources"), onBack = onBack) }
         ) {
             AppPullToRefreshBox(
                 isRefreshing = refreshing,
@@ -127,14 +128,14 @@ fun PortalFilesScreen(
                 ) {
                     item(key = "hero") {
                         PortalHeroCard(
-                            title = "教务资料",
-                            subtitle = "资料下载、常用资料与办事依据",
+                            title = L("教务资料", "Resources"),
+                            subtitle = L("资料下载、常用资料与办事依据", "Downloads, references, and policies"),
                             updatedText = formatUpdatedAt(updatedAt),
                             refreshing = loadingAll,
                             onRefresh = { loadAll(force = true) },
                             pills = {
                                 PortalQuickPill(
-                                    text = "教务动态",
+                                    text = L("教务动态", "News & Notices"),
                                     icon = Icons.Outlined.Campaign,
                                     onClick = onOpenNews
                                 )

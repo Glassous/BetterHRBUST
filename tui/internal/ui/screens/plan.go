@@ -10,6 +10,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -43,17 +44,23 @@ type Plan struct {
 	filter    string
 }
 
+func (s *Plan) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("培养方案", "Curriculum")
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上一个课组", "Prev group")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下一个课组", "Next group")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦明细", "Details")))
+	s.keys.Filter = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜课组、课名或课号", "Filter group/course")))
+}
+
 // NewPlan 构造培养方案页。
 func NewPlan(deps ui.Deps) ui.Screen {
 	screen := &Plan{deps: deps}
 	screen.ScreenID = ui.ScreenPlan
-	screen.ScreenTitle = "培养方案"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(planPaneCount))
-	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上一个课组"))
-	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下一个课组"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦明细"))
-	screen.keys.Filter = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜课组、课名或课号"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -71,6 +78,10 @@ func (s *Plan) load() tea.Cmd {
 // Update 处理消息。
 func (s *Plan) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenPlan {
 			return s, nil
@@ -84,9 +95,9 @@ func (s *Plan) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.data, _ = typed.Data.(query.PlanData)
 		s.data.Groups = s.data.CourseGroups()
 		s.state.Empty = len(s.data.Groups) == 0
-		s.state.EmptyText = "培养方案为空：请在图形界面刷新一次"
+		s.state.EmptyText = i18n.Text(s.deps.Locale(), "培养方案为空：请在图形界面刷新一次", "Curriculum is empty. Sync once to load.")
 		if s.data.Filter != "" {
-			s.state.EmptyText = "没有匹配的课组或课程 · / 重新搜索，Esc 清除"
+			s.state.EmptyText = i18n.Text(s.deps.Locale(), "没有匹配的课组或课程 · / 重新搜索，Esc 清除", "No matching groups or courses · / Search, Esc Clear")
 		}
 		s.win.Clamp(len(s.data.Groups))
 		return s, nil
@@ -179,7 +190,7 @@ func (s *Plan) Keys() []key.Binding {
 // View 渲染培养方案。
 func (s *Plan) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取培养方案…"); handled && !s.filtering {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在读取培养方案…", "Loading curriculum…")); handled && !s.filtering {
 		return content
 	}
 
@@ -210,6 +221,8 @@ func (s *Plan) View() string {
 
 // renderStrip 渲染总进度带。
 func (s *Plan) renderStrip(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	progress := s.data.Progress
 	inner := maxInt(20, width-4)
 
@@ -225,28 +238,28 @@ func (s *Plan) renderStrip(th theme.Theme, width, height int) string {
 	}
 
 	body := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("已获学分",
-			academic.FormatCredits(progress.EarnedTotal), "按要求口径归集", "")},
-		components.Part{Width: columns[1], Content: cell("要求学分",
-			academic.FormatCredits(progress.RequiredTotal), "读取方案真实值", "")},
-		components.Part{Width: columns[2], Content: cell("完成度",
-			fmt.Sprintf("%d%%", progress.CompletionPercent), "已获 / 要求",
+		components.Part{Width: columns[0], Content: cell(t("已获学分", "Earned Credits"),
+			academic.FormatCredits(progress.EarnedTotal), t("按要求口径归集", "By requirement"), "")},
+		components.Part{Width: columns[1], Content: cell(t("要求学分", "Required Credits"),
+			academic.FormatCredits(progress.RequiredTotal), t("读取方案真实值", "From curriculum"), "")},
+		components.Part{Width: columns[2], Content: cell(t("完成度", "Completion"),
+			fmt.Sprintf("%d%%", progress.CompletionPercent), t("已获 / 要求", "Earned / Req"),
 			okIf(progress.CompletionPercent >= 100))},
-		components.Part{Width: columns[3], Content: cell("课组数",
-			fmt.Sprintf("%d 组", len(s.data.Groups)), "已归集", "")},
+		components.Part{Width: columns[3], Content: cell(t("课组数", "Course Groups"),
+			i18n.Textf(locale, "%d 组", "%d groups", len(s.data.Groups)), t("已归集", "Grouped"), "")},
 	)
 	if height >= 5 {
-		body += "\n" + th.SubtleStyle().Render("总进度 ") +
+		body += "\n" + th.SubtleStyle().Render(t("总进度 ", "Overall ")) +
 			components.Meter(th, float64(progress.CompletionPercent)/100, maxInt(6, inner-8))
 	}
 
-	subtitle := "全部课组"
+	subtitle := t("全部课组", "All Groups")
 	if s.filter != "" {
-		subtitle = "筛选：" + s.filter
+		subtitle = t("筛选：", "Filter: ") + s.filter
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Plan,
-		Title:    "学分进度",
+		Title:    t("学分进度", "Credit Progress"),
 		Subtitle: subtitle,
 		Body:     body,
 		Width:    width,
@@ -256,6 +269,8 @@ func (s *Plan) renderStrip(th theme.Theme, width, height int) string {
 
 // renderGroups 渲染课组列表。
 func (s *Plan) renderGroups(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
 	if len(s.data.Groups) == 0 {
 		footer := ""
@@ -263,7 +278,7 @@ func (s *Plan) renderGroups(th theme.Theme, width, height int) string {
 			footer = "/ " + s.filter + th.Glyphs.Cursor
 		}
 		return components.Card{
-			Icon: th.Glyphs.Icons.Plan, Title: "课组",
+			Icon: th.Glyphs.Icons.Plan, Title: t("课组", "Groups"),
 			Body: th.SubtleStyle().Render(s.state.EmptyText), Footer: footer, Width: width, Height: height,
 		}.Render(th)
 	}
@@ -284,14 +299,14 @@ func (s *Plan) renderGroups(th theme.Theme, width, height int) string {
 			start+1, end, len(s.data.Groups)))
 	}
 
-	footer := "要求学分读取方案原始数值"
+	footer := t("要求学分读取方案原始数值", "Required credits read directly from curriculum")
 	if s.filtering {
 		footer = "/ " + s.filter + th.Glyphs.Cursor
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Plan,
-		Title:    "课组完成度",
-		Subtitle: fmt.Sprintf("%d 组", len(s.data.Groups)),
+		Title:    t("课组完成度", "Group Progress"),
+		Subtitle: i18n.Textf(locale, "%d 组", "%d groups", len(s.data.Groups)),
 		Body:     body,
 		Footer:   footer,
 		Focused:  s.focus.Is(int(paneGroups)),
@@ -309,7 +324,7 @@ func (s *Plan) renderGroupRow(th theme.Theme, group model.PlanGroup, width int, 
 		style = th.SelectedRow()
 	}
 	row, ok := s.data.GroupGaps[academic.PlanGroupKey(group)]
-	note := "暂无已公布成绩可核对"
+	note := i18n.Text(s.deps.Locale(), "暂无已公布成绩可核对", "No published grades to check yet")
 	if ok {
 		note = row.Label()
 	}
@@ -321,10 +336,12 @@ func (s *Plan) renderGroupRow(th theme.Theme, group model.PlanGroup, width int, 
 
 // renderGroupDetail 渲染选中课组的候选课程。
 func (s *Plan) renderGroupDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.data.Groups) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Courses, Title: "课组明细",
-			Body:    th.SubtleStyle().Render("在左侧选择一个课组"),
+			Icon: th.Glyphs.Icons.Courses, Title: t("课组明细", "Group Details"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择一个课组", "Select a course group on the left")),
 			Focused: s.focus.Is(int(paneGroupDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -333,7 +350,7 @@ func (s *Plan) renderGroupDetail(th theme.Theme, width, height int) string {
 
 	header := []string{
 		th.Heading().Render(components.Truncate(group.Name, inner)),
-		th.SubtleStyle().Render(components.Truncate(orDefault(group.Property, "未分类")+" · "+academic.PlanGroupRequirementLabel(group), inner)),
+		th.SubtleStyle().Render(components.Truncate(i18n.CourseAttrLabel(locale, orDefault(group.Property, t("未分类", "Uncategorized")))+" · "+academic.PlanGroupRequirementLabel(group), inner)),
 		"",
 	}
 
@@ -341,9 +358,9 @@ func (s *Plan) renderGroupDetail(th theme.Theme, width, height int) string {
 		header = append(header, components.Wrap(row.Label(), inner)...)
 	}
 	if len(group.Courses) == 0 {
-		header = append(header, th.SubtleStyle().Render("该课组没有候选课程明细"))
+		header = append(header, th.SubtleStyle().Render(t("该课组没有候选课程明细", "No candidate courses in this group")))
 		return components.Card{
-			Icon: th.Glyphs.Icons.Courses, Title: "课组明细",
+			Icon: th.Glyphs.Icons.Courses, Title: t("课组明细", "Group Details"),
 			Subtitle: group.Name, Body: strings.Join(header, "\n"),
 			Focused: s.focus.Is(int(paneGroupDetail)), Width: width, Height: height,
 		}.Render(th)
@@ -353,19 +370,19 @@ func (s *Plan) renderGroupDetail(th theme.Theme, width, height int) string {
 	lines := header
 	for index, course := range group.Courses {
 		if index >= budget {
-			lines = append(lines, th.SubtleStyle().Render(fmt.Sprintf(
-				"…… 另有 %d 门候选课程", len(group.Courses)-budget)))
+			lines = append(lines, th.SubtleStyle().Render(i18n.Textf(locale,
+				"…… 另有 %d 门候选课程", "… %d more courses", len(group.Courses)-budget)))
 			break
 		}
 		lines = append(lines, th.MutedStyle().Render(components.PadRight(course.Code, 10))+
 			" "+th.Body().Render(components.Truncate(course.Name, maxInt(4, inner-22)))+
-			th.SubtleStyle().Render("  "+academic.FormatCredits(course.Credit)+" 学分"))
+			th.SubtleStyle().Render("  "+academic.FormatCredits(course.Credit)+t(" 学分", " cr")))
 	}
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
-		Title:    "课组明细",
-		Subtitle: fmt.Sprintf("%d 门候选", len(group.Courses)),
+		Title:    t("课组明细", "Group Details"),
+		Subtitle: i18n.Textf(locale, "%d 门候选", "%d candidates", len(group.Courses)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneGroupDetail)),
 		Width:    width,

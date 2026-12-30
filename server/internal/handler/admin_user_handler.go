@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/server/internal/middleware"
 	"github.com/Glassous/BetterHRBUST/server/internal/pkg/response"
 	"github.com/Glassous/BetterHRBUST/server/internal/service"
@@ -25,7 +26,7 @@ func NewAdminUserHandler(admins *service.AdminService) *AdminUserHandler {
 func (h *AdminUserHandler) List(c *gin.Context) {
 	items, err := h.admins.List(c.Request.Context())
 	if err != nil {
-		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "加载管理员列表失败")
+		response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(i18n.FromContext(c), "admin_user.list_failed"))
 		return
 	}
 	response.OK(c, gin.H{"items": items, "total": len(items)})
@@ -34,15 +35,16 @@ func (h *AdminUserHandler) List(c *gin.Context) {
 // Create POST /api/admin/users
 // 初始口令自动生成并仅在本次响应中返回一次，之后数据库中只保留哈希。
 func (h *AdminUserHandler) Create(c *gin.Context) {
+	locale := i18n.FromContext(c)
 	actor, ok := middleware.CurrentAdmin(c)
 	if !ok {
-		response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "请先登录管理端")
+		response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(locale, "auth.login_required"))
 		return
 	}
 
 	var input service.CreateAdminInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "参数格式不正确")
+		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, i18n.T(locale, "common.invalid_params"))
 		return
 	}
 
@@ -50,15 +52,15 @@ func (h *AdminUserHandler) Create(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidUsername):
-			response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "用户名需为 3-32 位字母、数字、下划线、点或短横线")
+			response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, i18n.T(locale, "admin_user.invalid_username"))
 		case errors.Is(err, service.ErrInvalidNickname):
-			response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "昵称必填且不超过 32 个字")
+			response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, i18n.T(locale, "admin_user.invalid_nickname"))
 		case errors.Is(err, service.ErrPasswordTooWeak):
-			response.Fail(c, http.StatusBadRequest, response.CodePasswordTooWeak, "初始密码至少 8 位")
+			response.Fail(c, http.StatusBadRequest, response.CodePasswordTooWeak, i18n.T(locale, "admin_user.initial_password_too_short"))
 		case errors.Is(err, service.ErrUsernameTaken):
-			response.Fail(c, http.StatusConflict, response.CodeUsernameTaken, "该用户名已存在")
+			response.Fail(c, http.StatusConflict, response.CodeUsernameTaken, i18n.T(locale, "admin_user.username_taken"))
 		default:
-			response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "创建失败，请稍后重试")
+			response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(locale, "admin_user.create_failed"))
 		}
 		return
 	}
@@ -76,15 +78,16 @@ type statusRequest struct {
 
 // SetStatus PATCH /api/admin/users/:id/status
 func (h *AdminUserHandler) SetStatus(c *gin.Context) {
+	locale := i18n.FromContext(c)
 	actor, ok := middleware.CurrentAdmin(c)
 	if !ok {
-		response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, "请先登录管理端")
+		response.Fail(c, http.StatusUnauthorized, response.CodeUnauthorized, i18n.T(locale, "auth.login_required"))
 		return
 	}
 
 	var req statusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "参数格式不正确")
+		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, i18n.T(locale, "common.invalid_params"))
 		return
 	}
 
@@ -92,13 +95,13 @@ func (h *AdminUserHandler) SetStatus(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrCannotSuspendSelf):
-			response.Fail(c, http.StatusBadRequest, response.CodeForbidden, "不能暂停自己的账号")
+			response.Fail(c, http.StatusBadRequest, response.CodeForbidden, i18n.T(locale, "admin_user.cannot_suspend_self"))
 		case errors.Is(err, service.ErrSuperNotSuspendable):
-			response.Fail(c, http.StatusBadRequest, response.CodeForbidden, "超级管理员账号不可被暂停")
+			response.Fail(c, http.StatusBadRequest, response.CodeForbidden, i18n.T(locale, "admin_user.cannot_suspend_super"))
 		case errors.Is(err, service.ErrNotFound):
-			response.Fail(c, http.StatusNotFound, response.CodeNotFound, "管理员不存在")
+			response.Fail(c, http.StatusNotFound, response.CodeNotFound, i18n.T(locale, "admin_user.not_found"))
 		default:
-			response.Fail(c, http.StatusInternalServerError, response.CodeInternal, "操作失败，请稍后重试")
+			response.Fail(c, http.StatusInternalServerError, response.CodeInternal, i18n.T(locale, "admin_user.update_failed"))
 		}
 		return
 	}

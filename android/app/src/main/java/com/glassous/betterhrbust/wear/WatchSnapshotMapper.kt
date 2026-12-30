@@ -19,7 +19,8 @@ object WatchSnapshotMapper {
     fun fromWidgetSnapshot(
         snapshot: WidgetSnapshot,
         nowEpochMs: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.of("Asia/Shanghai")
+        zoneId: ZoneId = ZoneId.of("Asia/Shanghai"),
+        locale: String = ""
     ): WatchSnapshot {
         val holidayState = when {
             snapshot.isHolidayEgg && snapshot.isWinterHoliday ->
@@ -43,7 +44,8 @@ object WatchSnapshotMapper {
             upcomingExams = snapshot.upcomingExams.toWatchExams(),
             examOverlap = snapshot.examOverlap?.takeIf { it.visibleAt(nowEpochMs) },
             holidayState = holidayState,
-            message = snapshot.message
+            message = snapshot.message,
+            locale = locale
         )
     }
 

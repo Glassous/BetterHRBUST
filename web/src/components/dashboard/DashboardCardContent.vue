@@ -13,9 +13,9 @@
   >
     <div class="space-y-3">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[13px] font-semibold opacity-85">总 GPA（五分制）</span>
+        <span class="text-[13px] font-semibold opacity-85">{{ t('dashCard.totalGpa') }}</span>
         <span class="px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11.5px] font-semibold bg-current/10 num-tabular">
-          均分 {{ stats.gpaAvailable ? stats.weightedAvg.toFixed(1) : '—' }}
+          {{ t('dashCard.weightedShort', { val: stats.gpaAvailable ? stats.weightedAvg.toFixed(1) : '—' }) }}
         </span>
       </div>
 
@@ -30,11 +30,11 @@
         v-if="stats.gpaAvailable"
         :progress="Math.min(1, Math.max(0, stats.gpa / 5))"
         tone="primary"
-        label="GPA 进度"
+        :label="t('score.gpaProgressAria')"
       />
 
       <div class="text-[12.5px] opacity-75 num-tabular">
-        {{ stats.gpaAvailable ? `已出分必修 ${stats.gradedCredits} 学分 · 共 ${stats.gradedCourseCount} 门` : '暂无可计算绩点的必修成绩' }}
+        {{ stats.gpaAvailable ? t('dashCard.gradedReqSummary', { credits: stats.gradedCredits, count: stats.gradedCourseCount }) : t('score.noGradedRequired') }}
       </div>
 
       <div class="pt-1" @click.stop>
@@ -58,29 +58,29 @@
     <div class="space-y-3">
       <div class="flex items-center gap-2 text-[13px] font-semibold opacity-85">
         <Icon name="timetable" customClass="w-4 h-4 shrink-0" />
-        <span>学期进度</span>
+        <span>{{ t('dashCard.termProgress') }}</span>
       </div>
 
       <div>
         <div class="text-[28px] leading-tight font-bold tracking-tight num-tabular">
-          {{ isSchoolHoliday ? '假期中' : `第 ${currentWeek} 周` }}
+          {{ isSchoolHoliday ? t('week.holiday') : formatWeek(currentWeek) }}
         </div>
         <div class="text-[12.5px] opacity-75 mt-0.5 num-tabular">
-          {{ isSchoolHoliday ? '本学期共 20 教学周' : `共 20 教学周 · ${Math.min(100, Math.round((currentWeek / 20) * 100))}%` }}
+          {{ isSchoolHoliday ? t('dashCard.termWeeksOnly') : t('dashCard.termWeeksPercent', { pct: Math.min(100, Math.round((currentWeek / 20) * 100)) }) }}
         </div>
       </div>
 
       <UiWavyProgress
         :progress="isSchoolHoliday ? 0 : Math.min(1, currentWeek / 20)"
         tone="secondary"
-        label="学期周次进度"
+        :label="t('dashCard.termProgressAria')"
       />
 
       <!-- 今日剩余课程遥测条（保持 E2E /0 门/ DOM 结构） -->
       <div class="pt-2.5 border-t border-current/12 flex items-center justify-between gap-2">
-        <div class="text-[12.5px] font-medium opacity-80">今日剩余课程</div>
+        <div class="text-[12.5px] font-medium opacity-80">{{ t('dashboard.todayRemaining') }}</div>
         <div class="text-[15px] font-bold num-tabular">
-          {{ todayCourses.length }} <span class="text-[12px] font-normal opacity-75">门待上</span>
+          {{ todayCourses.length }} <span class="text-[12px] font-normal opacity-75">{{ t('dashCard.coursesLeftUnit') }}</span>
         </div>
       </div>
     </div>
@@ -104,33 +104,33 @@
         <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
       </div>
       <div>
-        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">考试日程</div>
-        <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">近期暂无待考科目</div>
+        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('dashCard.examScheduleTitle') }}</div>
+        <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5">{{ t('dashCard.noUpcomingExamsShort') }}</div>
       </div>
     </div>
 
     <div v-else class="space-y-2.5">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[13px] font-semibold opacity-85">近期考试</span>
+        <span class="text-[13px] font-semibold opacity-85">{{ t('dashboard.upcomingExams') }}</span>
         <span
           v-if="nextExamDays <= 3"
           class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]"
         >
-          临近
+          {{ t('dashCard.soonBadge') }}
         </span>
         <span
           v-else
           class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-current/10 num-tabular"
         >
-          共 {{ upcomingExams.length }} 门
+          {{ t('program.coursesCount', { n: upcomingExams.length }) }}
         </span>
       </div>
 
       <div class="flex items-baseline gap-1">
         <span class="text-[36px] leading-none font-bold tracking-tight num-tabular">
-          {{ nextExamDays <= 0 ? '今天' : nextExamDays }}
+          {{ nextExamDays <= 0 ? t('timetable.today') : nextExamDays }}
         </span>
-        <span v-if="nextExamDays > 0" class="text-[13px] font-medium opacity-75">天后</span>
+        <span v-if="nextExamDays > 0" class="text-[13px] font-medium opacity-75">{{ t('exam.daysLeftUnit') }}</span>
       </div>
 
       <div class="pt-1">
@@ -138,7 +138,7 @@
           {{ upcomingExams[0].courseName }}
         </div>
         <div class="text-[12.5px] opacity-75 mt-1 truncate num-tabular">
-          {{ upcomingExams[0].location || upcomingExams[0].time || '考场待定' }}
+          {{ upcomingExams[0].location || upcomingExams[0].time || t('exam.roomTbd') }}
         </div>
       </div>
     </div>
@@ -160,13 +160,13 @@
       </div>
 
       <div>
-        <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)]">培养方案学分</div>
+        <div class="text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)]">{{ t('dashCard.programCreditsTitle') }}</div>
         <div class="flex items-baseline gap-1.5 mt-1">
           <span class="text-[30px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">
             {{ creditsProgress.earnedTotal }}
           </span>
           <span class="text-[13px] text-[var(--app-color-on-surface-muted)] num-tabular">
-            / {{ creditsProgress.requiredTotal || '待同步' }}
+            / {{ creditsProgress.requiredTotal || t('program.pendingSync') }}
           </span>
         </div>
       </div>
@@ -175,10 +175,10 @@
         <UiWavyProgress
           :progress="creditsPercent / 100"
           tone="primary"
-          label="培养方案学分完成度"
+          :label="t('dashCard.programCreditsAria')"
         />
         <div class="text-[12px] text-[var(--app-color-on-surface-muted)] num-tabular">
-          已完成 {{ creditsPercent }}%
+          {{ t('dashCard.completedPct', { pct: creditsPercent }) }}
         </div>
       </template>
     </div>
@@ -196,21 +196,21 @@
     <div class="space-y-3.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">学业口径核对</div>
-          <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5">与成绩分析共用同一去重规则</div>
+          <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('dashCard.auditTitle') }}</div>
+          <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5">{{ t('dashCard.auditSubtitle') }}</div>
         </div>
         <UiBadge
           size="sm"
           :variant="stats.courseCount === 0 ? 'default' : stats.risk.level === 'none' ? 'success' : 'danger'"
           dot
         >
-          {{ stats.courseCount === 0 ? '待同步成绩' : stats.risk.label }}
+          {{ stats.courseCount === 0 ? t('dashCard.pendingSyncScores') : stats.risk.label }}
         </UiBadge>
       </div>
 
       <div class="grid grid-cols-3 gap-2.5 pt-1">
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
-          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">学位绩点</div>
+          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ t('dashboard.degreeGpa') }}</div>
           <div
             class="text-[19px] font-bold num-tabular mt-1"
             :class="!stats.degree.gpaAvailable
@@ -221,7 +221,7 @@
           </div>
         </div>
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
-          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ stats.recommend.policy ? '补考/重修核对' : '必修补考/重修' }}</div>
+          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ stats.recommend.policy ? t('dashCard.retakeCheck') : t('dashCard.reqRetake') }}</div>
           <div
             class="text-[19px] font-bold num-tabular mt-1"
             :class="stats.recommend.policy && !stats.recommend.retakeWithinLimit ? 'text-[var(--app-color-danger)]' : 'text-[var(--md-sys-color-on-surface)]'"
@@ -230,7 +230,7 @@
           </div>
         </div>
         <div class="p-3 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
-          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">挂科学分</div>
+          <div class="text-[11.5px] text-[var(--app-color-on-surface-muted)]">{{ t('dashCard.failedCreditsLabel') }}</div>
           <div
             class="text-[19px] font-bold num-tabular mt-1"
             :class="stats.courseCount === 0
@@ -288,9 +288,9 @@
         <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
       </div>
       <div>
-        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">教务动态</div>
+        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('dashCard.portalTitle') }}</div>
         <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
-          公告、新闻、资料下载与教学成果，免登录可查看
+          {{ t('dashCard.portalDesc') }}
         </div>
       </div>
     </div>
@@ -311,13 +311,13 @@
         <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
       </div>
       <div>
-        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">空教室与自习</div>
+        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('classroom.title') }}</div>
         <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
-          按校区与教学楼实时查找空闲自习室
+          {{ t('dashCard.classroomDesc') }}
         </div>
       </div>
       <span class="inline-flex px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11px] font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-        自习推荐
+        {{ t('dashCard.studyRecommend') }}
       </span>
     </div>
   </UiBentoCard>
@@ -337,13 +337,13 @@
         <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--app-color-on-surface-muted)]" />
       </div>
       <div>
-        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">教学进程</div>
+        <div class="text-[16px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('dashCard.processTitle') }}</div>
         <div class="text-[12.5px] text-[var(--md-sys-color-on-surface-variant)] mt-0.5 leading-relaxed">
-          校历周次、军训实习、考试与放假阶段总览
+          {{ t('dashCard.processDesc') }}
         </div>
       </div>
       <span class="inline-flex px-2.5 py-0.5 rounded-[var(--app-shape-badge)] text-[11px] font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-        校历视图
+        {{ t('dashCard.calendarView') }}
       </span>
     </div>
   </UiBentoCard>
@@ -357,18 +357,18 @@
   >
     <div class="space-y-3">
       <div class="flex items-center justify-between gap-2">
-        <UiBadge variant="accent" size="sm">教务通知</UiBadge>
+        <UiBadge variant="accent" size="sm">{{ t('dashCard.noticesBadge') }}</UiBadge>
         <button
           type="button"
           class="text-[12px] font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
           @click="go('notice')"
         >
-          全部 {{ notices.length > 0 ? `(${notices.length})` : '' }} →
+          {{ t('common.all') }} {{ notices.length > 0 ? `(${notices.length})` : '' }} →
         </button>
       </div>
 
       <div v-if="latestNotices.length === 0" class="text-[13px] text-[var(--app-color-on-surface-muted)] py-2">
-        本周暂无发布的教学运行新公告
+        {{ t('dashCard.noNoticesThisWeek') }}
       </div>
 
       <div v-else class="space-y-1.5">
@@ -398,6 +398,9 @@ import UiBadge from '@/components/ui/UiBadge.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
 import UiWavyProgress from '@/components/ui/UiWavyProgress.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const props = defineProps({
   cardId: {

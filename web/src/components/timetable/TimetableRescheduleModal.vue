@@ -1,7 +1,7 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    :title="existingId ? '编辑临时调课' : '确认临时调课'"
+    :title="existingId ? t('ttMove.titleEdit') : t('ttMove.titleConfirm')"
     max-width="md"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -10,18 +10,18 @@
       <div class="rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container)] p-3.5 border border-[var(--app-color-outline-hairline)] space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)] truncate">{{ sourceMatch.courseName }}</span>
-          <UiBadge size="sm" variant="accent">第 {{ week }} 周调出</UiBadge>
+          <UiBadge size="sm" variant="accent">{{ t('ttMove.fromWeekBadge', { week: formatWeek(week) }) }}</UiBadge>
         </div>
         <div class="text-xs text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap gap-x-3 gap-y-1">
-          <span>原位置：{{ originPositionLabel }}</span>
-          <span>原教室：{{ sourceMatch.originLocation || '待定' }}</span>
+          <span>{{ t('ttMove.originSlotLabel', { pos: originPositionLabel }) }}</span>
+          <span>{{ t('ttMove.originRoomLabel', { room: sourceMatch.originLocation || t('exam.tbd') }) }}</span>
         </div>
       </div>
 
       <!-- 调整后位置（支持跨周） -->
       <div class="grid grid-cols-3 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调整到教学周</label>
+          <label :for="`${uid}-week`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttMove.targetWeek') }}</label>
           <select
             :id="`${uid}-week`"
             v-model.number="form.targetWeek"
@@ -31,13 +31,13 @@
             @change="validatePosition"
           >
             <option v-for="w in maxWeeks" :key="w" :value="w">
-              第 {{ w }} 周{{ w === week ? '（本周）' : '' }}
+              {{ formatWeek(w) }}{{ w === week ? t('ttMove.thisWeekSuffix') : '' }}
             </option>
           </select>
         </div>
 
         <div class="space-y-1">
-          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调整到星期</label>
+          <label :for="`${uid}-day`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttMove.targetDay') }}</label>
           <select
             :id="`${uid}-day`"
             ref="daySelectRef"
@@ -56,7 +56,7 @@
 
         <div class="space-y-1">
           <label :for="`${uid}-period`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-            {{ viewMode === 'base' ? '调整到第几小节' : '调整到第几大节' }}
+            {{ viewMode === 'base' ? t('ttMove.targetPeriodBase') : t('ttMove.targetPeriodCombine') }}
           </label>
           <select
             :id="`${uid}-period`"
@@ -68,7 +68,7 @@
             @change="validatePosition"
           >
             <option v-for="slot in activeSlots" :key="slot.period" :value="slot.period">
-              {{ viewMode === 'base' ? `第 ${slot.period} 节` : `第 ${slot.period} 大节` }} ({{ slot.time }})
+              {{ viewMode === 'base' ? t('timetable.period', { n: slot.period }) : t('timetable.periodBlock', { n: slot.period }) }} ({{ slot.time }})
             </option>
           </select>
         </div>
@@ -86,7 +86,7 @@
       <!-- 自定义教室与教师 -->
       <div class="space-y-1">
         <label :for="`${uid}-location`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-          调整后教室（可单独自定义）
+          {{ t('ttMove.targetRoom') }}
         </label>
         <input
           :id="`${uid}-location`"
@@ -95,33 +95,33 @@
           type="text"
           name="location"
           maxlength="60"
-          placeholder="输入调整后的上课教室，留空显示“待定”"
+          :placeholder="t('ttMove.targetRoomPlaceholder')"
           class="tt-form-input"
         />
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">任课教师</label>
+          <label :for="`${uid}-teacher`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('courseInfo.instructor') }}</label>
           <input
             :id="`${uid}-teacher`"
             v-model="form.teacher"
             type="text"
             name="teacher"
             maxlength="40"
-            placeholder="默认沿用原教师"
+            :placeholder="t('ttMove.teacherPlaceholder')"
             class="tt-form-input"
           />
         </div>
         <div class="space-y-1">
-          <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">调课备注</label>
+          <label :for="`${uid}-note`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttMove.noteLabel') }}</label>
           <input
             :id="`${uid}-note`"
             v-model="form.note"
             type="text"
             name="note"
             maxlength="80"
-            placeholder="选填，如：教师临时调课"
+            :placeholder="t('ttMove.notePlaceholder')"
             class="tt-form-input"
           />
         </div>
@@ -140,16 +140,16 @@
           <template #prefix>
             <Icon name="refresh" customClass="w-3.5 h-3.5" />
           </template>
-          还原原排课
+          {{ t('ttCard.restoreOrigin') }}
         </UiButton>
         <span v-else />
 
         <div class="flex items-center gap-2">
           <UiButton type="button" variant="outline" size="sm" @click="$emit('update:modelValue', false)">
-            取消
+            {{ t('common.cancel') }}
           </UiButton>
           <UiButton type="submit" :form="formId" variant="primary" size="sm">
-            确认调课
+            {{ t('ttMove.confirmBtn') }}
           </UiButton>
         </div>
       </div>
@@ -170,6 +170,9 @@ import {
   isDifferentRescheduleTarget,
   normalizeTimetableReschedule
 } from '@/utils/timetableOverrides.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -234,7 +237,7 @@ watch(
 function validatePosition() {
   if (!props.sourceMatch) return false;
   if (!isDifferentRescheduleTarget(props.sourceMatch, form.targetDay, form.targetPeriod, props.viewMode, props.week, form.targetWeek)) {
-    positionError.value = '调整后的课所在位置必须与原有位置不同，请选择其它周次、星期或节次';
+    positionError.value = t('ttMove.errSamePosition');
     return false;
   }
   positionError.value = '';

@@ -124,7 +124,7 @@ struct IconTile: View {
 #if DEBUG
 struct DemoBanner: View {
     var body: some View {
-        Label("当前为演示数据，不连接真实教务", systemImage: "info.circle.fill")
+        Label(L10n.t("当前为演示数据，不连接真实教务", "Demo data active — not connected to the live Academic Portal"), systemImage: "info.circle.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
@@ -170,11 +170,11 @@ struct SessionBanner: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(AppTheme.amber)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("登录状态已失效").font(.subheadline.weight(.semibold))
-                    Text("重新登录后恢复在线同步，离线缓存仍可查看").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.t("登录状态已失效", "Session Expired")).font(.subheadline.weight(.semibold))
+                    Text(L10n.t("重新登录后恢复在线同步，离线缓存仍可查看", "Sign in again to resume syncing. Offline Cache remains available.")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("重新登录") {
+                Button(L10n.t("重新登录", "Sign In Again")) {
                     app.isLoggedIn = false
                     app.sessionExpired = true
                     app.showSessionBanner = false

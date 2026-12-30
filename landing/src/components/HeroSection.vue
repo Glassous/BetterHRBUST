@@ -3,6 +3,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { gsap } from 'gsap'
 import PlatformIcon from './PlatformIcon.vue'
 import { ANDROID_APK, DESKTOP_ALL, PLATFORM_LOGOS, WINDOWS_SETUP } from '../links.js'
+import { useI18n } from '../composables/useI18n.js'
+
+const { t } = useI18n()
 
 const root = ref(null)
 let ctx
@@ -35,17 +38,17 @@ const visitorPlatform = detectVisitorPlatform()
 const primaryDownload = computed(() => {
   switch (visitorPlatform) {
     case 'windows':
-      return { label: '下载 Windows 安装版', href: WINDOWS_SETUP, logo: '/Windows_logo.svg', external: true }
+      return { label: t('legacy.downloadWindows'), href: WINDOWS_SETUP, logo: '/Windows_logo.svg', external: true }
     case 'android':
-      return { label: '下载 Android 安装包', href: ANDROID_APK, logo: '/Android_logo.svg', external: true }
+      return { label: t('legacy.downloadAndroid'), href: ANDROID_APK, logo: '/Android_logo.svg', external: true }
     case 'mac':
-      return { label: 'Mac 版敬请期待', locked: true }
+      return { label: t('legacy.macSoon'), locked: true }
     case 'linux':
-      return { label: '下载 Linux 整合包', href: DESKTOP_ALL, logo: '/Linux_logo.svg', external: true }
+      return { label: t('legacy.downloadLinux'), href: DESKTOP_ALL, logo: '/Linux_logo.svg', external: true }
     case 'ios':
-      return { label: 'iOS 版敬请期待', locked: true }
+      return { label: t('legacy.iosSoon'), locked: true }
     default:
-      return { label: '选择你的平台', href: '#platforms', logo: '', external: false }
+      return { label: t('legacy.choosePlatform'), href: '#platforms', logo: '', external: false }
   }
 })
 
@@ -110,7 +113,7 @@ onUnmounted(() => {
       ></div>
       <img
         src="/mascot.png"
-        alt="BetterHRBUST 吉祥物"
+        :alt="t('legacy.mascotAlt')"
         width="224"
         height="224"
         fetchpriority="high"
@@ -128,7 +131,7 @@ onUnmounted(() => {
 
     <!-- 一句话简介 -->
     <p class="hero-sub mt-6 max-w-2xl text-lg font-medium text-white/65 sm:text-xl">
-      现代化哈理工教务在线 · 课程表 · 成绩 GPA · 考试日程
+      {{ t('legacy.heroSub') }}
     </p>
 
     <!-- 真实下载 / 入口按钮：按访客系统动态区分（Windows 安装版 / Android APK / Linux 全平台整合包，Mac 与 iOS 锁定敬请期待） -->
@@ -176,7 +179,7 @@ onUnmounted(() => {
             class="h-6 w-6 select-none rounded-full bg-ivory object-contain p-[3px] ring-1 ring-black/10"
           />
         </span>
-        查看全部版本
+        {{ t('legacy.viewAllVersions') }}
       </a>
     </div>
 
@@ -186,11 +189,11 @@ onUnmounted(() => {
     >
       <li class="flex items-center gap-1.5">
         <PlatformIcon name="shield" class="h-4 w-4 text-brand-300" />
-        数据仅存本地
+        {{ t('legacy.badgeLocal') }}
       </li>
       <li class="flex items-center gap-1.5">
         <PlatformIcon name="sparkles" class="h-4 w-4 text-brand-300" />
-        MIT 开源免费
+        {{ t('legacy.badgeMit') }}
       </li>
     </ul>
   </section>

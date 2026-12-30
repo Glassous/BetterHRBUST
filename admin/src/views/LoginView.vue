@@ -5,6 +5,10 @@
     <div class="pointer-events-none absolute -top-40 -left-32 w-96 h-96 rounded-full bg-zinc-900/5 dark:bg-zinc-100/5 blur-3xl" />
     <div class="pointer-events-none absolute -bottom-40 -right-24 w-96 h-96 rounded-full bg-zinc-900/5 dark:bg-zinc-100/5 blur-3xl" />
 
+    <div class="absolute top-4 right-4 z-10">
+      <LanguageSwitch />
+    </div>
+
     <div class="w-full max-w-sm relative">
       <div
         class="p-6 rounded-2xl bg-white dark:bg-[#1c1e24] border border-zinc-200/80 dark:border-zinc-800 shadow-xl"
@@ -15,8 +19,8 @@
           >
             <img :src="logoUrl" alt="BetterHRBUST" class="w-full h-full object-cover rounded-full" />
           </div>
-          <h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">BetterHRBUST 管理端</h2>
-          <p class="text-xs text-zinc-500 mt-1">意见反馈阅读 · 账号由超级管理员分配</p>
+          <h2 class="text-lg font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">{{ t('login.title') }}</h2>
+          <p class="text-xs text-zinc-500 mt-1">{{ t('login.subtitle') }}</p>
         </div>
 
         <div
@@ -29,8 +33,8 @@
 
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">用户名</label>
-            <UiInput v-model="form.username" placeholder="请输入管理员用户名" autocomplete="username">
+            <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">{{ t('login.username') }}</label>
+            <UiInput v-model="form.username" :placeholder="t('login.usernamePlaceholder')" autocomplete="username">
               <template #prefix>
                 <Icon name="profile" customClass="w-4 h-4" />
               </template>
@@ -38,11 +42,11 @@
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">密码</label>
+            <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">{{ t('login.password') }}</label>
             <UiInput
               v-model="form.password"
               :type="showPassword ? 'text' : 'password'"
-              placeholder="请输入密码"
+              :placeholder="t('login.passwordPlaceholder')"
               autocomplete="current-password"
             >
               <template #prefix>
@@ -68,13 +72,13 @@
               :loading="isSubmitting"
               :disabled="!canSubmit"
             >
-              {{ isSubmitting ? '正在验证身份…' : '登录管理端' }}
+              {{ isSubmitting ? t('login.submitting') : t('login.submit') }}
             </UiButton>
           </div>
         </form>
 
         <div class="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-[11px] text-zinc-400 text-center leading-relaxed">
-          管理端只承载意见反馈文本，系统中不存在任何学生身份数据。
+          {{ t('login.privacyNote') }}
         </div>
       </div>
     </div>
@@ -86,10 +90,13 @@ import { computed, reactive, ref } from 'vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
+import LanguageSwitch from '@/components/common/LanguageSwitch.vue';
 import logoUrl from '@/assets/BetterHRBUST.png';
 import { useAuth } from '@/composables/useAuth.js';
+import { useI18n } from '@/composables/useI18n.js';
 
 const { login, isSubmitting, authError } = useAuth();
+const { t } = useI18n();
 
 const showPassword = ref(false);
 const localError = ref('');

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -48,20 +49,26 @@ type Notices struct {
 	}
 }
 
+func (s *Notices) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("教学公告", "Notices")
+	s.keys.PrevWeek = key.NewBinding(key.WithKeys("h", "["), key.WithHelp("h/[", t("上一周", "Prev wk")))
+	s.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", t("下一周", "Next wk")))
+	s.keys.All = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", t("全部", "All")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜索", "Search")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上一条", "Prev")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下一条", "Next")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦正文", "Read body")))
+}
+
 // NewNotices 构造公告页。
 func NewNotices(deps ui.Deps) ui.Screen {
 	screen := &Notices{deps: deps}
 	screen.ScreenID = ui.ScreenNotices
-	screen.ScreenTitle = "教学公告"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(noticesPaneCount))
-	screen.keys.PrevWeek = key.NewBinding(key.WithKeys("h", "["), key.WithHelp("h/[", "上一周"))
-	screen.keys.NextWeek = key.NewBinding(key.WithKeys("l", "]"), key.WithHelp("l/]", "下一周"))
-	screen.keys.All = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "全部"))
-	screen.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索"))
-	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上一条"))
-	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下一条"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦正文"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -86,6 +93,10 @@ func (s *Notices) load() tea.Cmd {
 // Update 处理消息。
 func (s *Notices) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenNotices {
 			return s, nil
@@ -109,15 +120,16 @@ func (s *Notices) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 
 // emptyText 给出空态原因。
 func (s *Notices) emptyText() string {
+	locale := s.deps.Locale()
 	switch {
 	case s.search.text != "":
-		return "没有匹配「" + s.search.text + "」的公告"
+		return i18n.Textf(locale, "没有匹配「%s」的公告", "No notices match \"%s\"", s.search.text)
 	case s.week > 0 && s.data.Empty:
-		return fmt.Sprintf("第 %d 周已缓存，该周没有公告", s.week)
+		return i18n.Textf(locale, "第 %d 周已缓存，该周没有公告", "Week %d is cached with no notices", s.week)
 	case s.week > 0:
-		return fmt.Sprintf("第 %d 周没有缓存公告：可在图形界面刷新", s.week)
+		return i18n.Textf(locale, "第 %d 周没有缓存公告：可在图形界面刷新", "No cached notices for Week %d", s.week)
 	default:
-		return "本地缓存里没有公告：请在图形界面刷新一次"
+		return i18n.Text(locale, "本地缓存里没有公告：请在图形界面刷新一次", "No notices in local cache. Sync once to load.")
 	}
 }
 
@@ -153,7 +165,7 @@ func (s *Notices) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		}
 		return s, nil
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("搜索公告")
+		s.search.Open(i18n.Text(s.deps.Locale(), "搜索公告", "Search notices"))
 		return s, nil
 	case key.Matches(msg, s.keys.Open):
 		s.focus.Set(int(paneNoticeBody))
@@ -222,7 +234,7 @@ func (s *Notices) Keys() []key.Binding {
 // View 渲染公告页。
 func (s *Notices) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取教学公告…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在读取教学公告…", "Loading notices…")); handled {
 		return content
 	}
 
@@ -238,15 +250,17 @@ func (s *Notices) View() string {
 
 // renderList 渲染标题列表。
 func (s *Notices) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(14, width-4)
-	scope := "全部"
+	scope := t("全部", "All")
 	if s.week > 0 {
-		scope = fmt.Sprintf("第 %d 周", s.week)
+		scope = i18n.WeekLabel(locale, s.week)
 	}
 
 	if len(s.data.Notices) == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Notices, Title: "公告", Subtitle: scope,
+			Icon: th.Glyphs.Icons.Notices, Title: t("公告", "Notices"), Subtitle: scope,
 			Body: th.SubtleStyle().Render(s.emptyText()), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -276,14 +290,14 @@ func (s *Notices) renderList(th theme.Theme, width, height int) string {
 			start+1, end, len(s.data.Notices)))
 	}
 
-	footer := "/ " + "搜索标题与正文"
+	footer := t("/ 搜索标题与正文", "/ Search title & body")
 	if s.search.text != "" {
-		footer = "关键字：" + s.search.text
+		footer = t("关键字：", "Filter: ") + s.search.text
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
-		Title:    "公告",
-		Subtitle: fmt.Sprintf("%s · %d 条", scope, s.data.Total),
+		Title:    t("公告", "Notices"),
+		Subtitle: i18n.Textf(locale, "%s · %d 条", "%s · %d items", scope, s.data.Total),
 		Body:     body,
 		Footer:   footer,
 		Focused:  s.focus.Is(int(paneNoticeList)),
@@ -294,10 +308,12 @@ func (s *Notices) renderList(th theme.Theme, width, height int) string {
 
 // renderBody 渲染选中公告的正文。
 func (s *Notices) renderBody(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.data.Notices) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Notices, Title: "公告正文",
-			Body:    th.SubtleStyle().Render("在左侧选择一条公告"),
+			Icon: th.Glyphs.Icons.Notices, Title: t("公告正文", "Notice Body"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择一条公告", "Select a notice on the left")),
 			Focused: s.focus.Is(int(paneNoticeBody)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -306,12 +322,12 @@ func (s *Notices) renderBody(th theme.Theme, width, height int) string {
 
 	body := notice.Content
 	if strings.TrimSpace(body) == "" {
-		body = "（该公告没有正文内容）"
+		body = t("（该公告没有正文内容）", "(No body content)")
 	}
-	footer := "公告来源本身没有发布日期，这里不显示日期"
+	footer := t("公告来源本身没有发布日期，这里不显示日期", "Source does not include publish dates")
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
-		Title:    "公告正文",
+		Title:    t("公告正文", "Notice Body"),
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.data.Notices)),
 		Body:     th.Heading().Render(components.Truncate(notice.Title, inner)) + "\n\n" + th.Body().Render(body),
 		Footer:   footer,

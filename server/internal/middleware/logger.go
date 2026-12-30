@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Glassous/BetterHRBUST/server/internal/i18n"
 )
 
 // PrivacyLogger 记录访问日志，但**严格不记录** IP、User-Agent、
@@ -31,7 +33,7 @@ func Recovery() gin.HandlerFunc {
 				log.Printf("[panic] %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
 				c.AbortWithStatusJSON(500, gin.H{
 					"code":    5000,
-					"message": "服务内部错误",
+					"message": i18n.T(i18n.FromContext(c), "common.internal_error"),
 				})
 			}
 		}()

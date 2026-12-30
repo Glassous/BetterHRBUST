@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.glescompose.layout.LocalBottomContentInset
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.topbar.PageBackdropBox
@@ -54,7 +55,7 @@ fun ProfileScreen(
     val listState = key(owner) { rememberLazyListState() }
     PageBackdropBox(
         modifier = modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "学籍档案", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("学籍档案", "Enrollment Record"), onBack = onBack) }
     ) {
         AppPullToRefreshBox(
             isRefreshing = isSyncing,
@@ -64,7 +65,7 @@ fun ProfileScreen(
         ) {
             val p = profile
             if (p == null && (profileUi.profileLoading || isSyncing)) {
-                LoadingView(message = "正在加载学籍信息...")
+                LoadingView(message = L("正在加载学籍信息...", "Loading enrollment record..."))
             } else if (p == null) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(16.dp)
@@ -73,12 +74,12 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     EmptyView(
-                        title = if (owner == null) "请先登录教务" else "学籍档案待同步",
+                        title = if (owner == null) L("请先登录教务", "Sign in to Academic Portal") else L("学籍档案待同步", "Enrollment record not synced"),
                         description = profileUi.profileError.takeUnless { it.isBlank() || it.startsWith("本地暂无") }
-                            ?: "同步后即可查看学籍信息。",
+                            ?: L("同步后即可查看学籍信息。", "Sync to view your enrollment record."),
                         modifier = Modifier.weight(1f)
                     )
-                    if (owner != null) TextButton(onClick = { refreshAll() }) { Text("同步学籍档案") }
+                    if (owner != null) TextButton(onClick = { refreshAll() }) { Text(L("同步学籍档案", "Sync Record")) }
                 }
             } else {
                 LazyColumn(
@@ -92,7 +93,7 @@ fun ProfileScreen(
                 ) {
                     if (profileUi.profileError.isNotBlank()) {
                         item {
-                            Text("更新失败，当前为本机档案", style = MaterialTheme.typography.bodyMedium,
+                            Text(L("更新失败，当前为本机档案", "Update failed, showing offline cache"), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -121,7 +122,7 @@ fun ProfileScreen(
                                     if (photo != null) {
                                         Image(
                                             bitmap = photo,
-                                            contentDescription = "学生照片",
+                                            contentDescription = L("学生照片", "Student Photo"),
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -140,7 +141,7 @@ fun ProfileScreen(
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = p?.realName?.ifEmpty { "哈理工同学" } ?: "哈理工同学",
+                                            text = p?.realName?.ifEmpty { L("哈理工同学", "HRBUST Student") } ?: L("哈理工同学", "HRBUST Student"),
                                             style = MaterialTheme.typography.headlineMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -162,7 +163,7 @@ fun ProfileScreen(
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "学号: ${p?.studentNumber?.ifEmpty { prefs?.username } ?: prefs?.username ?: "未知"}",
+                                        text = L("学号: ", "Student ID: ") + (p?.studentNumber?.ifEmpty { prefs?.username } ?: prefs?.username ?: L("未知", "Unknown")),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                                     )
@@ -176,7 +177,7 @@ fun ProfileScreen(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(profileUi.photoError, modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = profileUi.retryPhoto) { Text("重试照片") }
+                                TextButton(onClick = profileUi.retryPhoto) { Text(L("重试照片", "Retry Photo")) }
                             }
                         }
                     }
@@ -188,15 +189,15 @@ fun ProfileScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text(text = "学业学籍信息", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                ProfileField("所在院系", p?.college ?: "")
-                                ProfileField("专业名称", p?.major ?: "")
+                                Text(text = L("学业学籍信息", "Enrollment Info"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                ProfileField(L("所在院系", "College"), p?.college ?: "")
+                                ProfileField(L("专业名称", "Major"), p?.major ?: "")
                                 if (!p?.direction.isNullOrBlank()) {
-                                    ProfileField("专业方向", p.direction)
+                                    ProfileField(L("专业方向", "Track"), p.direction)
                                 }
-                                ProfileField("行政班级", p?.className ?: "")
-                                ProfileField("入学年级", p?.grade ?: "")
-                                ProfileField("学生类别", p?.studentType ?: "")
+                                ProfileField(L("行政班级", "Class"), p?.className ?: "")
+                                ProfileField(L("入学年级", "Cohort"), p?.grade ?: "")
+                                ProfileField(L("学生类别", "Student Type"), p?.studentType ?: "")
                             }
                         }
                     }
@@ -209,11 +210,11 @@ fun ProfileScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text(text = "个人联络资料", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                ProfileField("联系电话", p?.phone ?: "未填")
-                                ProfileField("电子邮箱", p?.email ?: "未填")
-                                ProfileField("通讯地址", p?.address ?: "未填")
-                                ProfileField("邮政编码", p?.postalCode ?: "未填")
+                                Text(text = L("个人联络资料", "Contact Info"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                ProfileField(L("联系电话", "Phone"), p?.phone ?: L("未填", "Not set"))
+                                ProfileField(L("电子邮箱", "Email"), p?.email ?: L("未填", "Not set"))
+                                ProfileField(L("通讯地址", "Address"), p?.address ?: L("未填", "Not set"))
+                                ProfileField(L("邮政编码", "Postal Code"), p?.postalCode ?: L("未填", "Not set"))
                             }
                         }
                     }
@@ -222,7 +223,7 @@ fun ProfileScreen(
                     val changes = p?.changes ?: emptyList()
                     if (changes.isNotEmpty()) {
                         item {
-                            Text(text = "学籍异动记录 (${changes.size} 条)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(text = L("学籍异动记录 (${changes.size} 条)", "Status Changes (${changes.size})"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         }
 
                         items(changes) { ch ->
@@ -241,11 +242,11 @@ fun ProfileScreen(
                                     }
                                     if (ch.reason.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        Text(text = "原因: ${ch.reason}", style = MaterialTheme.typography.bodyMedium)
+                                        Text(text = L("原因: ${ch.reason}", "Reason: ${ch.reason}"), style = MaterialTheme.typography.bodyMedium)
                                     }
                                     if (ch.remark.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Text(text = "备注: ${ch.remark}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(text = L("备注: ${ch.remark}", "Note: ${ch.remark}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -264,6 +265,6 @@ private fun ProfileField(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value.ifEmpty { "未登记" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Text(text = value.ifEmpty { L("未登记", "Not recorded") }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
     }
 }

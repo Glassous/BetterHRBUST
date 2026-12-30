@@ -8,7 +8,13 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/core/store"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 )
+
+// Locale returns the resolved active locale ("zh-CN" or "en") for this deps snapshot.
+func (d Deps) Locale() string {
+	return i18n.EffectiveLocale(d.Config.UI.Language)
+}
 
 // ID 是页面标识。
 type ID string
@@ -27,6 +33,7 @@ const (
 	ScreenSync      ID = "sync"
 	ScreenDoctor    ID = "doctor"
 	ScreenSettings  ID = "settings"
+	ScreenLanguage  ID = "language"
 	ScreenClassroom ID = "classroom"
 	ScreenSkillTest ID = "skilltest"
 	ScreenProcess   ID = "process"

@@ -24,7 +24,7 @@
       </div>
       <div class="p-10 rounded-[var(--app-shape-bento)] bg-[var(--app-color-card-surface)] text-center text-[13px] text-[var(--app-color-on-surface-muted)] flex flex-col items-center gap-3">
         <UiLoadingIndicator size="xl" class="text-[var(--md-sys-color-primary)]" />
-        <span>正在连接教务在线网关并验证身份...</span>
+        <span>{{ t('dashboard.connectingGateway') }}</span>
       </div>
     </div>
 
@@ -70,8 +70,8 @@
               class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#0C182B]/[0.46] text-white transition-colors hover:bg-[#0C182B]/[0.62]"
               :aria-expanded="menuOpen ? 'true' : 'false'"
               aria-haspopup="menu"
-              aria-label="更多选项"
-              title="更多选项"
+              :aria-label="t('dashboard.moreOptions')"
+              :title="t('dashboard.moreOptions')"
               @click.stop="toggleMenu"
             >
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -162,19 +162,19 @@
     />
 
     <!-- 未保存改动退出确认 -->
-    <UiModal v-model="showExitDialog" title="退出自定义主页？" max-width="sm">
+    <UiModal v-model="showExitDialog" :title="t('dashboard.exitCustomizeTitle')" max-width="sm">
       <p class="text-[13.5px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-        {{ hasUnsavedChanges ? '当前布局调整尚未保存，是否保存后再退出？' : '确定退出自定义主页模式吗？' }}
+        {{ hasUnsavedChanges ? t('dashboard.exitUnsavedBody') : t('dashboard.exitConfirmBody') }}
       </p>
       <template #footer>
         <UiButton variant="text" size="sm" @click="showExitDialog = false">
-          {{ hasUnsavedChanges ? '取消返回' : '继续编辑' }}
+          {{ hasUnsavedChanges ? t('dashboard.cancelReturn') : t('dashboard.continueEdit') }}
         </UiButton>
         <template v-if="hasUnsavedChanges">
-          <UiButton variant="outlined" size="sm" @click="discardExit">不保存退出</UiButton>
-          <UiButton variant="primary" size="sm" @click="saveCustomize">保存并退出</UiButton>
+          <UiButton variant="outlined" size="sm" @click="discardExit">{{ t('dashboard.discardExit') }}</UiButton>
+          <UiButton variant="primary" size="sm" @click="saveCustomize">{{ t('dashboard.saveAndExit') }}</UiButton>
         </template>
-        <UiButton v-else variant="primary" size="sm" @click="discardExit">退出</UiButton>
+        <UiButton v-else variant="primary" size="sm" @click="discardExit">{{ t('dashboard.exit') }}</UiButton>
       </template>
     </UiModal>
 
@@ -186,26 +186,26 @@
         class="dashboard-menu"
         :style="menuStyle"
         role="menu"
-        aria-label="概览页更多选项"
+        :aria-label="t('dashboard.menuAria')"
         @pointerdown.stop
       >
         <button type="button" class="dashboard-menu-item" role="menuitem" @click="openCoverEditor">
           <span class="dashboard-menu-icon"><Icon name="edit" customClass="w-4 h-4" /></span>
-          <span class="flex-1 text-left">调整封面</span>
+          <span class="flex-1 text-left">{{ t('dashboard.editCover') }}</span>
         </button>
         <div v-if="coverDataUrl" class="dashboard-menu-item dashboard-menu-toggle">
           <span class="dashboard-menu-icon"><Icon name="sparkles" customClass="w-4 h-4" /></span>
-          <span class="flex-1 text-left">莫奈取色</span>
+          <span class="flex-1 text-left">{{ t('settings.dynamicColor') }}</span>
           <UiSwitch
             size="sm"
             :model-value="monetEnabled"
-            aria-label="莫奈取色"
+            :aria-label="t('settings.dynamicColor')"
             @update:model-value="onMenuMonetChange"
           />
         </div>
         <button type="button" class="dashboard-menu-item" role="menuitem" @click="enterCustomizeFromMenu">
           <span class="dashboard-menu-icon"><Icon name="dashboard" customClass="w-4 h-4" /></span>
-          <span class="flex-1 text-left">自定义主页</span>
+          <span class="flex-1 text-left">{{ t('dashboard.customizeHome') }}</span>
         </button>
       </div>
     </Teleport>
@@ -280,6 +280,9 @@ import {
   prepareCoverMedia
 } from '@/utils/dashboardCover.js';
 import { deriveMonetPalette, paletteToCssVars } from '@/utils/coverColor.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeekday, formatWeek } = useI18n();
 
 const emit = defineEmits(['navigate']);
 
@@ -484,32 +487,32 @@ const examCardTone = computed(() => {
 
 const latestNotices = computed(() => (notices.value || []).slice(0, 3));
 
-const compactTools = [
+const compactTools = computed(() => [
   {
-    label: '课程名录',
+    label: t('dashboard.toolCourses'),
     icon: 'course',
     target: 'course',
     tileClass: 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
   },
   {
-    label: '教学评价',
+    label: t('dashboard.toolEvaluation'),
     icon: 'evaluation',
     target: 'evaluation',
     tileClass: 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]'
   },
   {
-    label: '资料查找',
+    label: t('dashboard.toolResources'),
     icon: 'resources',
     target: 'resources',
     tileClass: 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
   },
   {
-    label: '课程库',
+    label: t('dashboard.toolCourseSearch'),
     icon: 'search',
     target: 'course-search',
     tileClass: 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)]'
   }
-];
+]);
 
 const cardContext = computed(() => ({
   stats: stats.value,
@@ -523,30 +526,31 @@ const cardContext = computed(() => ({
   examCardTone: examCardTone.value,
   latestNotices: latestNotices.value,
   notices: notices.value || [],
-  compactTools
+  compactTools: compactTools.value
 }));
 
-const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const headerPreview = computed(() => {
   const date = now.value;
   const hour = date.getHours();
   let base;
-  if (hour < 6) base = '夜深了';
-  else if (hour < 11) base = '早安';
-  else if (hour < 14) base = '中午好';
-  else if (hour < 18) base = '下午好';
-  else base = '晚上好';
+  if (hour < 6) base = t('dashboard.greetingNight');
+  else if (hour < 11) base = t('dashboard.greetingMorning');
+  else if (hour < 14) base = t('dashboard.greetingNoon');
+  else if (hour < 18) base = t('dashboard.greetingAfternoon');
+  else base = t('dashboard.greetingEvening');
   const name = String(userProfile.realName || '').trim();
-  const greeting = name ? `${base}，${name}` : base;
-  const dateText = `${date.getMonth() + 1}月${date.getDate()}日  ${WEEKDAY_NAMES[date.getDay()]}`;
-  const weekText = isSchoolHoliday.value ? '假期中' : `第 ${currentWeek.value} 周`;
+  const greeting = name ? t('dashboard.greetingWithName', { base, name }) : base;
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const dateText = `${mm}-${dd}  ${formatWeekday(date.getDay() || 7)}`;
+  const weekText = isSchoolHoliday.value ? t('week.holiday') : formatWeek(currentWeek.value);
   const festival = activeFestival.value;
   const planValue = upcomingPlan.value;
   const firstCourse = planValue?.courses?.[0];
   let courseTitle;
   if (firstCourse?.courseName) courseTitle = firstCourse.courseName;
-  else if (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) courseTitle = '假期快乐';
-  else courseTitle = '今日课程已全部结束';
+  else if (isSchoolHoliday.value || scheduleAdvance.value.semesterCoursesFinished) courseTitle = t('dashboard.happyHoliday');
+  else courseTitle = t('dashboard.noMoreToday');
   return {
     greeting,
     dateText,
@@ -554,7 +558,7 @@ const headerPreview = computed(() => {
     festivalTitle: festival?.title || '',
     festivalSubtitle: festival?.subtitle || '',
     courseTitle,
-    coursePrefix: planValue?.headerPrefix || '今日课程焦点',
+    coursePrefix: planValue?.headerPrefix || t('dashboard.todayFocus'),
     courseSubtitle: firstCourse?.location || planValue?.pillLabel || ''
   };
 });
@@ -674,7 +678,7 @@ async function closeCoverEditorSave() {
     transparent: editorTransparent.value
   });
   if (!ok) {
-    showToast({ title: '封面保存失败', message: '本地存储空间不足，请尝试更换更小的文件', type: 'error' });
+    showToast({ title: t('dashboard.coverSaveFailed'), message: t('dashboard.coverSaveFailedMsg'), type: 'error' });
     return;
   }
   coverEditorOpen.value = false;
@@ -686,7 +690,7 @@ function cancelCoverEditor() {
   // 取消：丢弃本次编辑草稿，恢复进入前的已有封面状态（不写回任何持久化数据）。
   coverEditorOpen.value = false;
   resetEditorState();
-  showToast({ title: '已取消封面调整', type: 'info' });
+  showToast({ title: t('dashboard.coverCancelled'), type: 'info' });
 }
 
 function restoreDefaultCover() {
@@ -694,7 +698,7 @@ function restoreDefaultCover() {
   clearCover();
   coverEditorOpen.value = false;
   resetEditorState();
-  showToast({ title: '已恢复默认封面', type: 'success' });
+  showToast({ title: t('dashboard.coverRestored'), type: 'success' });
 }
 
 async function handleCoverFile(file) {
@@ -718,7 +722,7 @@ async function handleCoverFile(file) {
       setEditorMediaUrl('', false);
     }
   } catch (error) {
-    showToast({ title: '封面处理失败', message: error?.message || '请尝试更换文件', type: 'error' });
+    showToast({ title: t('dashboard.coverProcessFailed'), message: error?.message || t('dashboard.coverProcessFailedMsg'), type: 'error' });
   } finally {
     coverBusy.value = false;
   }

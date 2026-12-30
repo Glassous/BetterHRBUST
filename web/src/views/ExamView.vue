@@ -5,40 +5,40 @@
       <div class="w-13 h-13 rounded-2xl bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] flex items-center justify-center mx-auto mb-3.5">
         <Icon name="exam" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以查询您的考试日程安排与考场位置</p>
-      <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1">{{ t('common.notLoggedInTitle') }}</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">{{ t('exam.loginPrompt') }}</p>
+      <UiButton variant="primary" size="sm" @click="openLoginModal">{{ t('common.loginNow') }}</UiButton>
     </UiCard>
 
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)] num-tabular">
         <span>
-          {{ examHistoryIncomplete ? '本地记录' : '共获取到' }} <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ exams.length }}</strong> 门考试安排
+          {{ examHistoryIncomplete ? t('exam.localRecordsPrefix') : t('exam.fetchedPrefix') }} <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ exams.length }}</strong> {{ t('exam.countSuffix') }}
         </span>
-        <span class="text-[var(--app-color-on-surface-muted)]">{{ examHistoryIncomplete ? '上次尝试：' : '上次同步：' }}{{ lastSyncText }}</span>
+        <span class="text-[var(--app-color-on-surface-muted)]">{{ examHistoryIncomplete ? t('exam.lastAttempt') : t('exam.lastSyncLabel') }}{{ lastSyncText }}</span>
       </div>
 
       <div v-if="examHistoryIncomplete" role="status"
         class="flex gap-2.5 items-start px-3.5 py-3 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--app-color-warning-container)] text-[var(--md-sys-color-on-surface)] text-[13px] leading-relaxed">
         <Icon name="alert" customClass="w-4 h-4 shrink-0 mt-0.5" />
-        <span>{{ exams.length ? '考试同步未完成，显示本机已保存的记录。' : '尚未获得完整考试安排。' }} 点击同步数据重试。</span>
+        <span>{{ exams.length ? t('exam.incompleteWithCache') : t('exam.incompleteEmpty') }} {{ t('exam.clickSyncRetry') }}</span>
       </div>
 
       <p v-if="overlap" class="flex items-start gap-2 rounded-xl px-4 py-3 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm">
         <Icon name="exam" customClass="w-4 h-4 shrink-0 mt-0.5" />
-        <span>{{ overlap.text }}。请核对两门课的考试安排。</span>
+        <span>{{ t('exam.overlapWarning', { text: overlap.text }) }}</span>
       </p>
 
       <!-- 临近考试倒计时 -->
-      <UiCard title="临近考试倒计时雷达" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-3 sm:p-6'">
+      <UiCard :title="t('exam.radarTitle')" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-3 sm:p-6'">
         <div v-if="loading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
           <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-          正在加载考试日程...
+          {{ t('exam.loading') }}
         </div>
 
         <div v-else-if="upcomingExams.length === 0" class="flex items-center gap-2.5 text-[13px] text-[var(--app-color-on-surface-muted)]">
           <Icon :name="examHistoryIncomplete ? 'alert' : 'check-circle'" customClass="w-4 h-4 shrink-0" />
-          <span>{{ examHistoryIncomplete ? '暂时无法确认是否有近期考试安排。' : '当前暂无近期考试安排，请关注教务在线通知。' }}</span>
+          <span>{{ examHistoryIncomplete ? t('exam.cannotConfirmUpcoming') : t('exam.noUpcoming') }}</span>
         </div>
 
         <TransitionGroup v-else name="exam-radar" tag="div" class="exam-radar-grid">
@@ -56,11 +56,11 @@
             <div class="exam-radar-countdown">
               <UiOrganicShape name="cookie" custom-class="exam-radar-countdown-shape" />
               <div class="exam-radar-countdown-content">
-                <span v-if="ex.timeUnknown" class="exam-radar-countdown-word">待定</span>
-                <span v-else-if="ex.countdownDays <= 0" class="exam-radar-countdown-word">今天</span>
+                <span v-if="ex.timeUnknown" class="exam-radar-countdown-word">{{ t('exam.tbd') }}</span>
+                <span v-else-if="ex.countdownDays <= 0" class="exam-radar-countdown-word">{{ t('timetable.today') }}</span>
                 <template v-else>
                   <span class="exam-radar-countdown-number num-tabular">{{ ex.countdownDays }}</span>
-                  <span class="exam-radar-countdown-unit">天后</span>
+                  <span class="exam-radar-countdown-unit">{{ t('exam.daysLeftUnit') }}</span>
                 </template>
               </div>
             </div>
@@ -68,20 +68,20 @@
             <div class="exam-radar-details">
               <div class="exam-radar-detail">
                 <Icon name="clock" custom-class="w-4 h-4 shrink-0 exam-radar-detail-icon" />
-                <span class="num-tabular">{{ ex.time || '时间待定' }}<span v-if="ex.phase === 'date-only'" class="exam-radar-meta"> · 时刻待定</span></span>
+                <span class="num-tabular">{{ ex.time || t('exam.timeTbd') }}<span v-if="ex.phase === 'date-only'" class="exam-radar-meta"> · {{ t('exam.clockTbd') }}</span></span>
               </div>
               <div class="exam-radar-detail">
                 <Icon name="map-pin" custom-class="w-4 h-4 shrink-0 exam-radar-detail-icon" />
-                <span class="font-medium">{{ ex.location || '考场待定' }}</span>
+                <span class="font-medium">{{ ex.location || t('exam.roomTbd') }}</span>
               </div>
             </div>
             <div class="exam-radar-footer">
               <span v-if="ex.property || ex.courseId" class="exam-radar-meta num-tabular">
-                {{ [ex.property, ex.courseId].filter(Boolean).join(' · ') }}
+                {{ [translateCourseType(ex.property), ex.courseId].filter(Boolean).join(' · ') }}
               </span>
               <UiButton size="sm" variant="secondary" custom-class="exam-radar-action" @click="exportExamIcs(ex)">
                 <template #prefix><Icon name="calendar" custom-class="exam-radar-action-icon w-4 h-4" /></template>
-                加到日历
+                {{ t('exam.addToCalendar') }}
               </UiButton>
             </div>
           </article>
@@ -89,29 +89,29 @@
       </UiCard>
 
       <!-- 全部考试日程列表 -->
-      <UiCard title="全部考试日程列表" bodyClass="p-0">
+      <UiCard :title="t('exam.allListTitle')" bodyClass="p-0">
         <template #header-action>
           <UiTabs
             :items="[
-              { label: '全部', value: 'all' },
-              { label: '待考试', value: 'upcoming' },
-              { label: '已结束', value: 'finished' }
+              { label: t('common.all'), value: 'all' },
+              { label: t('exam.upcoming'), value: 'upcoming' },
+              { label: t('exam.finished'), value: 'finished' }
             ]"
             v-model="examFilter"
           />
         </template>
 
-        <div tabindex="0" role="region" aria-label="考试日程表" class="overflow-x-auto">
+        <div tabindex="0" role="region" :aria-label="t('exam.tableAria')" class="overflow-x-auto">
           <table class="w-full min-w-[720px] text-left border-collapse text-[13px]">
-            <caption class="sr-only">全部考试日程列表</caption>
+            <caption class="sr-only">{{ t('exam.allListTitle') }}</caption>
             <thead>
               <tr class="border-b border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)]/75 text-[var(--md-sys-color-on-surface-variant)] font-semibold">
-                <th scope="col" class="p-4 pl-6">课程代码</th>
-                <th scope="col" class="p-4">课程名称</th>
-                <th scope="col" class="p-4">考试时间</th>
-                <th scope="col" class="p-4">考场地点</th>
-                <th scope="col" class="p-4">性质</th>
-                <th scope="col" class="p-4 pr-6 text-right">状态</th>
+                <th scope="col" class="p-4 pl-6">{{ t('courseSearch.colCode') }}</th>
+                <th scope="col" class="p-4">{{ t('courseSearch.colName') }}</th>
+                <th scope="col" class="p-4">{{ t('exam.time') }}</th>
+                <th scope="col" class="p-4">{{ t('exam.room') }}</th>
+                <th scope="col" class="p-4">{{ t('score.courseType') }}</th>
+                <th scope="col" class="p-4 pr-6 text-right">{{ t('common.status') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--app-color-outline-hairline)]">
@@ -124,16 +124,16 @@
                 <td class="p-4 text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">{{ e.courseName }}</td>
                 <td class="p-4 text-[var(--md-sys-color-on-surface-variant)] num-tabular">{{ e.time }}</td>
                 <td class="p-4 font-medium text-[var(--md-sys-color-on-surface)]">{{ e.location }}</td>
-                <td class="p-4"><UiBadge size="sm" variant="default">{{ e.property }}</UiBadge></td>
+                <td class="p-4"><UiBadge size="sm" variant="default">{{ translateCourseType(e.property) }}</UiBadge></td>
                 <td class="p-4 pr-6 text-right">
                   <UiBadge size="sm" :variant="e.timeUnknown ? 'default' : e.isUpcoming ? 'warning' : 'outline'">
-                    {{ e.timeUnknown ? '时间未知' : e.isUpcoming ? '待开考' : '已结束' }}
+                    {{ e.timeUnknown ? t('exam.timeUnknown') : e.isUpcoming ? t('exam.upcoming') : t('exam.finished') }}
                   </UiBadge>
                 </td>
               </tr>
               <tr v-if="filteredExams.length === 0">
                 <td colspan="6" class="p-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-                  {{ examHistoryIncomplete && !exams.length ? '尚未获得完整考试记录' : '暂无匹配的考试记录' }}
+                  {{ examHistoryIncomplete && !exams.length ? t('exam.incompleteEmpty') : t('exam.noMatching') }}
                 </td>
               </tr>
             </tbody>
@@ -160,6 +160,9 @@ import { useToast } from '@/composables/useToast.js';
 import { parseExamDateTime } from '@/utils/examTime.js';
 import { buildExamIcsEvent } from '@/utils/examIcs.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, translateCourseType } = useI18n();
 
 const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
 const { exams: cachedExams, syncing, syncMeta, lastSyncText, examHistoryIncomplete } = useAcademicData();
@@ -226,15 +229,15 @@ const filteredExams = computed(() => {
 async function exportExamIcs(ex) {
   const event = buildExamIcsEvent(ex);
   if (!event) {
-    showToast({ title: '无法导出', message: '该考试的时间无法解析，请核对教务原文', type: 'warning' });
+    showToast({ title: t('exam.exportFailed'), message: t('exam.exportFailedMsg'), type: 'warning' });
     return;
   }
   const ics = buildIcsCalendar([event], { prodId: '-//BetterHRBUST//Exam//CN' });
-  const result = await downloadIcs(`考试_${ex.courseName}.ics`, ics);
+  const result = await downloadIcs(`${t('exam.icsPrefix')}_${ex.courseName}.ics`, ics);
   if (result === 'saved') {
-    showToast({ title: '日历已导出', message: `${ex.courseName} (${ex.location})`, type: 'success' });
+    showToast({ title: t('exam.icsExported'), message: `${ex.courseName} (${ex.location})`, type: 'success' });
   } else if (result === 'fallback') {
-    showToast({ title: '日历已开始下载', message: `${ex.courseName} (${ex.location})，存入浏览器默认下载目录`, type: 'success' });
+    showToast({ title: t('exam.icsDownloaded'), message: t('exam.icsDownloadedMsg', { name: ex.courseName, location: ex.location }), type: 'success' });
   }
 }
 </script>

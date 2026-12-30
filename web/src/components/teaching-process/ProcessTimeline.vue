@@ -43,7 +43,7 @@
       class="mt-2 flex items-center justify-between text-[11px] text-[var(--app-color-on-surface-muted)] num-tabular"
     >
       <span>{{ firstLabel }}</span>
-      <span v-if="currentWeek" class="hidden font-medium text-[var(--md-sys-color-primary)] sm:inline">当前第 {{ currentWeek }} / {{ totalWeeks }} 周</span>
+      <span v-if="currentWeek" class="hidden font-medium text-[var(--md-sys-color-primary)] sm:inline">{{ t('processStage.currentWeekOfTotal', { current: currentWeek, total: totalWeeks }) }}</span>
       <span>{{ lastLabel }}</span>
     </div>
   </div>
@@ -53,6 +53,9 @@
 import { computed } from 'vue';
 import { formatWeekRange } from '@/utils/teachingProcess.js';
 import { stageClass, stageStyle } from '@/utils/teachingProcessSymbols.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const props = defineProps({
   segments: { type: Array, default: () => [] },
@@ -68,9 +71,9 @@ const props = defineProps({
 const totalWeeks = computed(() => props.weekCount || 1);
 const barClass = computed(() => (props.compact ? 'h-2.5' : 'h-5'));
 
-const firstLabel = computed(() => (props.firstDate ? `第 1 周 ${props.firstDate}` : '第 1 周'));
+const firstLabel = computed(() => (props.firstDate ? `${formatWeek(1)} ${props.firstDate}` : formatWeek(1)));
 const lastLabel = computed(() =>
-  props.lastDate ? `第 ${totalWeeks.value} 周 ${props.lastDate}` : `第 ${totalWeeks.value} 周`
+  props.lastDate ? `${formatWeek(totalWeeks.value)} ${props.lastDate}` : formatWeek(totalWeeks.value)
 );
 
 /** 至少占两周才写名字：一周以内的阶段放不下中文，只留色块，明细在下面列表里 */

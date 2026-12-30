@@ -13,6 +13,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/about"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/config"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -28,10 +29,12 @@ const (
 	settingSecret
 	settingInfo
 	settingConfirm
+	settingLang
 )
 
 // settingRow 是设置项。
 type settingRow struct {
+	id    string
 	label string
 	kind  settingKind
 	// value 返回当前显示值。
@@ -83,7 +86,7 @@ type Settings struct {
 func NewSettings(deps ui.Deps) ui.Screen {
 	screen := &Settings{deps: deps}
 	screen.ScreenID = ui.ScreenSettings
-	screen.ScreenTitle = "设置"
+	screen.ScreenTitle = i18n.Text(deps.Locale(), "设置", "Settings")
 	screen.rows = screen.buildRows()
 	return screen
 }
@@ -93,20 +96,14 @@ func (s *Settings) Init() tea.Cmd { return nil }
 
 // buildRows 定义全部设置项。
 func (s *Settings) buildRows() []settingRow {
+	loc := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(loc, zh, en) }
+	onOffLoc := func(v bool) string { return i18n.OnOff(loc, v) }
 	return []settingRow{
 		{
-			label: "主题", kind: settingCycle,
+			id: "theme", label: t("主题", "Theme"), kind: settingCycle,
 			value: func(c config.Config) string {
-				switch c.UI.Theme {
-				case config.ThemeDark:
-					return "深色"
-				case config.ThemeLight:
-					return "浅色"
-				case config.ThemeANSI16:
-					return "16 色兼容"
-				default:
-					return "跟随终端"
-				}
+				return i18n.ThemeLabel(loc, c.UI.Theme)
 			},
 			apply: func(c config.Config) config.Config {
 				c.UI.Theme = nextInCycle([]string{
@@ -114,83 +111,91 @@ func (s *Settings) buildRows() []settingRow {
 				}, c.UI.Theme)
 				return c
 			},
-			hint: "也可以随时按 ctrl+t 切换",
+			hint: t("也可以随时按 ctrl+t 切换", "Press ctrl+t anytime to cycle themes"),
 		},
 		{
-			label: "ASCII 边框", kind: settingToggle,
-			value: func(c config.Config) string { return onOff(c.UI.ASCII) },
+			id: "language", label: t("语言", "Language"), kind: settingLang,
+			value: func(c config.Config) string {
+				return i18n.PrefLabel(c.UI.Language, loc)
+			},
+			apply: func(c config.Config) config.Config { return c },
+			hint:  t("按 Enter 打开语言设置页（跟随系统 / 简体中文 / English），与桌面端共享 config.json", "Press Enter to open Language settings (System Default / 简体中文 / English), shared with Desktop config.json"),
+		},
+		{
+			id: "ascii", label: t("ASCII 边框", "ASCII Borders"), kind: settingToggle,
+			value: func(c config.Config) string { return onOffLoc(c.UI.ASCII) },
 			apply: func(c config.Config) config.Config { c.UI.ASCII = !c.UI.ASCII; return c },
-			hint:  "终端字体缺字或出现乱码时打开",
+			hint:  t("终端字体缺字或出现乱码时打开", "Enable when terminal fonts lack box-drawing glyphs"),
 		},
 		{
-			label: "左侧导航", kind: settingToggle,
-			value: func(c config.Config) string { return onOff(c.UI.Sidebar) },
+			id: "sidebar", label: t("左侧导航", "Sidebar"), kind: settingToggle,
+			value: func(c config.Config) string { return onOffLoc(c.UI.Sidebar) },
 			apply: func(c config.Config) config.Config { c.UI.Sidebar = !c.UI.Sidebar; return c },
-			hint:  "宽度不足 88 列时自动隐藏",
+			hint:  t("宽度不足 88 列时自动隐藏", "Auto-hides when width < 88 columns"),
 		},
 		{
-			label: "教务地址", kind: settingText,
+			id: "academic_base", label: t("教务地址", "Portal URL"), kind: settingText,
 			value: func(c config.Config) string {
 				if strings.TrimSpace(c.Academic.BaseURLOverride) != "" {
-					return c.EffectiveAcademicBase() + "（--base-url 临时覆盖）"
+					return c.EffectiveAcademicBase() + t("（--base-url 临时覆盖）", " (--base-url override)")
 				}
 				if strings.TrimSpace(c.Academic.BaseURL) == "" {
-					return "官方默认 " + campus.OfficialBaseURL
+					return t("官方默认 ", "Official default ") + campus.OfficialBaseURL
 				}
 				return c.EffectiveAcademicBase()
 			},
 			apply: func(c config.Config) config.Config { return c },
-			hint: "可填其他 URP 教务部署地址（如 https://jwzx.example.edu.cn），留空即官方默认；" +
-				"切换后如已登录请重新登录一次",
+			hint: t("可填其他 URP 教务部署地址（如 https://jwzx.example.edu.cn），留空即官方默认；切换后如已登录请重新登录一次",
+				"Custom URP Academic Portal URL (blank = official default). Re-login after changing."),
 		},
 		{
-			label: "恢复默认教务地址", kind: settingConfirm,
+			id: "reset_academic_base", label: t("恢复默认教务地址", "Reset Portal URL"), kind: settingConfirm,
 			value: func(c config.Config) string {
 				if strings.TrimSpace(c.Academic.BaseURL) == "" && strings.TrimSpace(c.Academic.BaseURLOverride) == "" {
-					return "已是官方默认"
+					return t("已是官方默认", "Default")
 				}
-				return "恢复"
+				return t("恢复", "Reset")
 			},
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "删除自定义地址，回到 " + campus.OfficialBaseURL,
+			hint:  t("删除自定义地址，回到 ", "Remove custom URL and revert to ") + campus.OfficialBaseURL,
 		},
 		{
-			label: "AI 对话", kind: settingConfirm,
-			value: func(c config.Config) string { return onOff(c.LLM.Enabled) },
+			id: "llm_enabled", label: t("AI 对话", "AI Chat"), kind: settingConfirm,
+			value: func(c config.Config) string { return onOffLoc(c.LLM.Enabled) },
 			apply: func(c config.Config) config.Config { c.LLM.Enabled = !c.LLM.Enabled; return c },
-			hint:  "打开后会询问是否允许数据出网",
+			hint:  t("打开后会询问是否允许数据出网", "Prompts for outbound data consent when enabled"),
 		},
 		{
-			label: "允许数据出网", kind: settingToggle,
-			value: func(c config.Config) string { return onOff(c.LLM.Consent) },
+			id: "llm_consent", label: t("允许数据出网", "Allow Outbound"), kind: settingToggle,
+			value: func(c config.Config) string { return onOffLoc(c.LLM.Consent) },
 			apply: func(c config.Config) config.Config { c.LLM.Consent = !c.LLM.Consent; return c },
-			hint:  "关闭后立即停止发送任何内容",
+			hint:  t("关闭后立即停止发送任何内容", "Stops sending any data immediately when off"),
 		},
 		{
-			label: "接口地址", kind: settingText,
-			value: func(c config.Config) string { return orDefault(c.LLM.BaseURL, "未配置") },
+			id: "llm_base_url", label: t("接口地址", "Base URL"), kind: settingText,
+			value: func(c config.Config) string { return orDefault(c.LLM.BaseURL, t("未配置", "Not set")) },
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "OpenAI 兼容服务的 /v1 根，例如 https://api.deepseek.com/v1",
+			hint:  t("OpenAI 兼容服务的 /v1 根，例如 https://api.deepseek.com/v1", "OpenAI-compatible /v1 root, e.g. https://api.deepseek.com/v1"),
 		},
 		{
-			label: "模型", kind: settingText,
-			value: func(c config.Config) string { return orDefault(c.LLM.Model, "未配置") },
+			id: "llm_model", label: t("模型", "Model"), kind: settingText,
+			value: func(c config.Config) string { return orDefault(c.LLM.Model, t("未配置", "Not set")) },
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "例如 deepseek-flash、gpt-4o-mini、qwen2.5:7b",
+			hint:  t("例如 deepseek-flash、gpt-4o-mini、qwen2.5:7b", "e.g. deepseek-flash, gpt-4o-mini, qwen2.5:7b"),
 		},
 		{
-			label: "API Key", kind: settingSecret,
+			id: "llm_api_key", label: "API Key", kind: settingSecret,
 			value: func(c config.Config) string {
 				if strings.TrimSpace(c.LLM.APIKey) != "" {
-					return "已设置（已隐藏）"
+					return t("已设置（已隐藏）", "Set (hidden)")
 				}
-				return "未设置（将读取环境变量 " + orDefault(c.LLM.APIKeyEnv, "BETTERHRBUST_LLM_KEY") + "）"
+				return t("未设置（将读取环境变量 ", "Not set (reads env ") + orDefault(c.LLM.APIKeyEnv, "BETTERHRBUST_LLM_KEY") + t("）", ")")
 			},
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "保存在本机配置文件（权限 0600），不会写入图形界面的缓存",
+			hint:  t("保存在本机配置文件（权限 0600），不会写入图形界面的缓存", "Stored locally in config.json (0600)"),
 		},
 		{
-			label: "温度", kind: settingCycle,
+			id: "llm_temp", label: t("温度", "Temperature"), kind: settingCycle,
 			value: func(c config.Config) string { return strconv.FormatFloat(c.LLM.Temperature, 'f', 1, 64) },
 			apply: func(c config.Config) config.Config {
 				next := nextInCycle([]string{"0.1", "0.3", "0.7", "1.0"},
@@ -199,10 +204,10 @@ func (s *Settings) buildRows() []settingRow {
 				c.LLM.Temperature = value
 				return c
 			},
-			hint: "越低越稳定，查数据建议 0.1–0.3",
+			hint: t("越低越稳定，查数据建议 0.1–0.3", "Lower is more deterministic (0.1–0.3 recommended)"),
 		},
 		{
-			label: "工具轮次上限", kind: settingCycle,
+			id: "llm_rounds", label: t("工具轮次上限", "Max Tool Rounds"), kind: settingCycle,
 			value: func(c config.Config) string { return strconv.Itoa(c.LLM.MaxToolRounds) },
 			apply: func(c config.Config) config.Config {
 				next := nextInCycle([]string{"4", "8", "12", "16"}, strconv.Itoa(c.LLM.MaxToolRounds))
@@ -210,11 +215,11 @@ func (s *Settings) buildRows() []settingRow {
 				c.LLM.MaxToolRounds = value
 				return c
 			},
-			hint: "模型最多连续调用多少轮工具",
+			hint: t("模型最多连续调用多少轮工具", "Maximum consecutive tool-calling rounds"),
 		},
 		{
-			label: "请求超时", kind: settingCycle,
-			value: func(c config.Config) string { return strconv.Itoa(c.LLM.TimeoutSecond) + " 秒" },
+			id: "llm_timeout", label: t("请求超时", "Timeout"), kind: settingCycle,
+			value: func(c config.Config) string { return strconv.Itoa(c.LLM.TimeoutSecond) + t(" 秒", "s") },
 			apply: func(c config.Config) config.Config {
 				next := nextInCycle([]string{"60", "120", "300"},
 					strconv.Itoa(c.LLM.TimeoutSecond))
@@ -222,47 +227,46 @@ func (s *Settings) buildRows() []settingRow {
 				c.LLM.TimeoutSecond = value
 				return c
 			},
-			hint: "单次请求的整体上限",
+			hint: t("单次请求的整体上限", "Overall timeout per request"),
 		},
 		{
-			label: "发送学籍", kind: settingToggle,
-			value: func(c config.Config) string { return onOff(c.LLM.SendProfile) },
+			id: "llm_profile", label: t("发送学籍", "Send Profile"), kind: settingToggle,
+			value: func(c config.Config) string { return onOffLoc(c.LLM.SendProfile) },
 			apply: func(c config.Config) config.Config { c.LLM.SendProfile = !c.LLM.SendProfile; return c },
-			hint:  "关闭时模型看不到学籍；即使打开，证件号与手机号也已打码",
+			hint:  t("关闭时模型看不到学籍；即使打开，证件号与手机号也已打码", "When off, hides enrollment record; IDs and phones are always redacted"),
 		},
 		{
-			label: "自动填充验证码", kind: settingToggle,
-			value: func(c config.Config) string { return onOff(c.LLM.AutoFillCaptcha) },
+			id: "llm_autofill_captcha", label: t("自动填充验证码", "Auto-fill Captcha"), kind: settingToggle,
+			value: func(c config.Config) string { return onOffLoc(c.LLM.AutoFillCaptcha) },
 			apply: func(c config.Config) config.Config { c.LLM.AutoFillCaptcha = !c.LLM.AutoFillCaptcha; return c },
-			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；仅在进入登录与同步页时自动填充（最多 5 次）",
+			hint:  t("仅支持图片上传的 API 可用（DeepSeek 支持）；仅在进入登录与同步页时自动填充（最多 5 次）", "Requires vision-capable API; runs on Sign In / Sync screen (max 5 tries)"),
 		},
 		{
-			label: "静默登录", kind: settingConfirm,
-			value: func(c config.Config) string { return onOff(c.LLM.SilentLogin) },
+			id: "llm_silent_login", label: t("静默登录", "Silent Login"), kind: settingConfirm,
+			value: func(c config.Config) string { return onOffLoc(c.LLM.SilentLogin) },
 			apply: func(c config.Config) config.Config { c.LLM.SilentLogin = !c.LLM.SilentLogin; return c },
-			hint:  "仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示",
+			hint:  t("仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示", "Requires vision-capable API; silently re-signs in when session expires"),
 		},
 		{
-			label: "接入方式", kind: settingCycle,
+			id: "connection_mode", label: t("接入方式", "Connection Mode"), kind: settingCycle,
 			value: func(c config.Config) string {
 				suffix := ""
 				if strings.TrimSpace(c.Academic.BaseURLOverride) != "" {
-					suffix = "（--base-url 临时覆盖）"
+					suffix = t("（--base-url 临时覆盖）", " (--base-url override)")
 				}
 				switch c.AcademicConnectionMode() {
 				case config.ConnectionModeATrust:
 					if s.deps.Sync != nil && s.deps.Sync.ATrustStatus().Connected {
-						return "校外 aTrust（已连接）" + suffix
+						return t("校外 aTrust（已连接）", "Off-Campus aTrust (Connected)") + suffix
 					}
-					return "校外 aTrust（未连接，按 9 登录）" + suffix
+					return t("校外 aTrust（未连接，按 9 登录）", "Off-Campus aTrust (Disconnected, press 9)") + suffix
 				case config.ConnectionModeCustom:
-					return "自定义地址" + suffix
+					return t("自定义地址", "Custom URL") + suffix
 				default:
-					return "校园网直连" + suffix
+					return t("校园网直连", "Campus Direct") + suffix
 				}
 			},
 			apply: func(c config.Config) config.Config {
-				// 存在 --base-url 临时覆盖时不静默清除它，仅修改持久配置。
 				if config.AcademicConnectionMode(c.Academic.BaseURL) == config.ConnectionModeCustom {
 					s.savedCustomBase = strings.TrimSpace(c.Academic.BaseURL)
 				}
@@ -282,27 +286,34 @@ func (s *Settings) buildRows() []settingRow {
 				}
 				return c
 			},
-			hint: "在「校园网直连 / 校外 aTrust / 自定义地址」之间切换（不破坏 --base-url 临时覆盖）；在登录页（按 9）按 f2 可连接或断开 aTrust",
+			hint: t("在「校园网直连 / 校外 aTrust / 自定义地址」之间切换（不破坏 --base-url 临时覆盖）；在登录页（按 9）按 f2 可连接或断开 aTrust",
+				"Cycle Campus Direct / Off-Campus aTrust / Custom URL; press f2 on Sign In screen (9) to connect/disconnect aTrust"),
 		},
 		{
-			label: "许可声明", kind: settingInfo,
+			id: "license", label: t("许可声明", "License"), kind: settingInfo,
 			value: func(config.Config) string { return about.ProjectLicense + " · " + about.ProjectCopyright },
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "按 Enter 查看 BetterHRBUST 完整 MIT License 协议原文与项目声明（" + about.RepoURL + "）",
+			hint:  t("按 Enter 查看 BetterHRBUST 完整 MIT License 协议原文与项目声明（", "Press Enter to view the MIT License (") + about.RepoURL + t("）", ")"),
 		},
 		{
-			label: "开源清单", kind: settingInfo,
+			id: "notices", label: t("开源清单", "Open Source"), kind: settingInfo,
 			value: func(config.Config) string {
-				return fmt.Sprintf("共 %d 项第三方开源依赖", len(about.TUIDependencies()))
+				return i18n.Textf(loc, "共 %d 项第三方开源依赖", "%d third-party dependencies", len(about.TUIDependencies()))
 			},
 			apply: func(c config.Config) config.Config { return c },
-			hint:  "按 Enter 浏览 TUI 客户端使用的第三方开源软件及其许可证信息",
+			hint:  t("按 Enter 浏览 TUI 客户端使用的第三方开源软件及其许可证信息", "Press Enter to browse third-party licenses and contributors"),
 		},
 	}
 }
 
 // Update 处理消息。
 func (s *Settings) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
+	if changed, ok := msg.(ui.ConfigChangedMsg); ok {
+		s.deps.Config = changed.Config
+		s.ScreenTitle = i18n.Text(s.deps.Locale(), "设置", "Settings")
+		s.rows = s.buildRows()
+		return s, nil
+	}
 	if loaded, ok := msg.(contributorsLoadedMsg); ok {
 		s.applyContributorsLoaded(loaded)
 		return s, nil
@@ -365,22 +376,25 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 	current := s.deps.Config
 
 	switch row.kind {
+	case settingLang:
+		return s, func() tea.Msg {
+			return ui.NavigateMsg{To: ui.ScreenLanguage, Push: true}
+		}
 	case settingInfo:
-		switch row.label {
-		case "许可声明":
+		switch row.id {
+		case "license":
 			s.openLicenseViewer()
-		case "开源清单":
+		case "notices":
 			s.openNoticesViewer()
 			return s, s.startContributorsLoad(false)
 		}
 		return s, nil
 	case settingText:
 		s.edit.Open(row.label)
-		switch row.label {
-		case "模型":
+		switch row.id {
+		case "llm_model":
 			s.edit.text = current.LLM.Model
-		case "教务地址":
-			// 预填当前自定义值（官方默认时留空，直接回车即恢复默认）
+		case "academic_base":
 			s.edit.text = strings.TrimSpace(current.Academic.BaseURL)
 		default:
 			s.edit.text = current.LLM.BaseURL
@@ -391,21 +405,21 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 		s.edit.text = ""
 		return s, nil
 	case settingConfirm:
-		if row.label == "恢复默认教务地址" {
+		if row.id == "reset_academic_base" {
 			return s, s.confirmResetAcademicBase(current)
 		}
-		if row.label == "静默登录" {
+		if row.id == "llm_silent_login" {
 			return s, s.confirmToggleSilentLogin(current)
 		}
-		// 打开 AI 需要显式确认数据会离开本机。
+		loc := s.deps.Locale()
 		if current.LLM.Enabled {
 			updated := current
 			updated.LLM.Enabled = false
-			return s, s.save(updated, "已关闭 AI 对话")
+			return s, s.save(updated, i18n.Text(loc, "已关闭 AI 对话", "AI Chat disabled"))
 		}
-		text := "打开 AI 对话后，你的提问与查询结果（学籍已打码）会发送到\n" +
-			"你配置的服务商：" + current.ProviderHost() + "\n\n" +
-			"确定要打开吗？（之后可随时在设置里关闭）"
+		text := i18n.Text(loc,
+			"打开 AI 对话后，你的提问与查询结果（学籍已打码）会发送到\n你配置的服务商："+current.ProviderHost()+"\n\n确定要打开吗？（之后可随时在设置里关闭）",
+			"Enabling AI Chat sends your prompts and tool results (IDs redacted) to:\n"+current.ProviderHost()+"\n\nContinue? (You can disable anytime in Settings)")
 		return s, func() tea.Msg {
 			return ui.ConfirmMsg{
 				Text: text,
@@ -413,13 +427,13 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 					updated := current
 					updated.LLM.Enabled = true
 					updated.LLM.Consent = true
-					return ui.ApplyConfigMsg{Config: updated, Toast: "AI 对话已开启"}
+					return ui.ApplyConfigMsg{Config: updated, Toast: i18n.Text(loc, "AI 对话已开启", "AI Chat enabled")}
 				},
 			}
 		}
 	default:
 		updated := row.apply(current)
-		return s, s.save(updated, "已更新："+row.label)
+		return s, s.save(updated, i18n.Text(s.deps.Locale(), "已更新：", "Updated: ")+row.label)
 	}
 }
 
@@ -467,14 +481,15 @@ func (s *Settings) confirmResetAcademicBase(current config.Config) tea.Cmd {
 // commitText 把文本编辑结果写入配置。
 func (s *Settings) commitText(label, value string) tea.Cmd {
 	updated := s.deps.Config
+	loc := s.deps.Locale()
 	switch label {
-	case "接口地址":
+	case "接口地址", "Base URL":
 		updated.LLM.BaseURL = value
-	case "模型":
+	case "模型", "Model":
 		updated.LLM.Model = value
 	case "API Key":
 		updated.LLM.APIKey = value
-	case "教务地址":
+	case "教务地址", "Portal URL":
 		normalized, err := campus.NormalizeBase(value)
 		if err != nil {
 			// 非法地址不落盘：留一条提示，用户可以直接重试试
@@ -488,7 +503,7 @@ func (s *Settings) commitText(label, value string) tea.Cmd {
 	default:
 		return nil
 	}
-	return s.save(updated, "已更新："+label)
+	return s.save(updated, i18n.Text(loc, "已更新：", "Updated: ")+label)
 }
 
 // save 把配置变更交给外壳持久化。
@@ -544,6 +559,7 @@ func (s *Settings) View() string {
 
 // renderRows 渲染设置项列表。
 func (s *Settings) renderRows(th theme.Theme, width, height int) string {
+	loc := s.deps.Locale()
 	cfg := s.deps.Config
 	inner := maxInt(16, width-4)
 
@@ -555,7 +571,7 @@ func (s *Settings) renderRows(th theme.Theme, width, height int) string {
 	for index := start; index < end; index++ {
 		row := s.rows[index]
 		selected := index == s.win.Cursor
-		labelWidth := minInt(14, maxInt(8, inner/3))
+		labelWidth := minInt(16, maxInt(10, inner/3))
 		marker := "  "
 		style := th.Body()
 		if selected {
@@ -574,14 +590,14 @@ func (s *Settings) renderRows(th theme.Theme, width, height int) string {
 			th.Title().Render(th.Glyphs.Cursor)
 	}
 
-	footer := "enter 修改 · ↑/↓ 选择"
+	footer := i18n.Text(loc, "enter 修改 · ↑/↓ 选择", "enter Edit · ↑/↓ Select")
 	if s.edit.Active() {
-		footer = "enter 保存 · esc 取消"
+		footer = i18n.Text(loc, "enter 保存 · esc 取消", "enter Save · esc Cancel")
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Settings,
-		Title:    "设置",
-		Subtitle: "修改后立即写盘",
+		Title:    i18n.Text(loc, "设置", "Settings"),
+		Subtitle: i18n.Text(loc, "修改后立即写盘", "Changes save immediately"),
 		Body:     body,
 		Footer:   footer,
 		Width:    width,
@@ -591,6 +607,7 @@ func (s *Settings) renderRows(th theme.Theme, width, height int) string {
 
 // renderHelp 渲染右侧说明与状态。
 func (s *Settings) renderHelp(th theme.Theme, width, height int) string {
+	loc := s.deps.Locale()
 	cfg := s.deps.Config
 	inner := maxInt(10, width-4)
 
@@ -599,7 +616,9 @@ func (s *Settings) renderHelp(th theme.Theme, width, height int) string {
 		hint = s.rows[s.win.Cursor].hint
 	}
 
-	helpBody := th.SubtleStyle().Render("把光标移到左侧某项后，这里显示它的说明。")
+	helpBody := th.SubtleStyle().Render(i18n.Text(loc,
+		"把光标移到左侧某项后，这里显示它的说明。",
+		"Move the cursor to an item on the left to see its description."))
 	if hint != "" {
 		helpBody = th.Body().Render(hint)
 	}
@@ -608,7 +627,7 @@ func (s *Settings) renderHelp(th theme.Theme, width, height int) string {
 	statusHeight := height - helpHeight - 1
 	if statusHeight < 6 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Info, Title: "说明",
+			Icon: th.Glyphs.Icons.Info, Title: i18n.Text(loc, "说明", "Info"),
 			Body: helpBody, Width: width, Height: height,
 		}.Render(th)
 	}
@@ -617,30 +636,30 @@ func (s *Settings) renderHelp(th theme.Theme, width, height int) string {
 	statusLines := []string{}
 	if ready {
 		statusLines = append(statusLines, th.LevelColorStyle("ok").Render(
-			th.Glyphs.Check+" AI 对话可用"))
+			th.Glyphs.Check+i18n.Text(loc, " AI 对话可用", " AI Chat ready")))
 	} else {
 		statusLines = append(statusLines, th.LevelColorStyle("warn").Render(
 			"! "+reason))
 	}
 	statusLines = append(statusLines,
 		"",
-		th.SubtleStyle().Render(components.PadRight("配置", 8))+
-			th.MutedStyle().Render(components.Truncate(orDefault(cfg.Path, "未确定"), inner-9)),
-		th.SubtleStyle().Render(components.PadRight("服务商", 8))+
+		th.SubtleStyle().Render(components.PadRight(i18n.Text(loc, "配置", "Config"), 8))+
+			th.MutedStyle().Render(components.Truncate(orDefault(cfg.Path, i18n.Text(loc, "未确定", "Unknown")), inner-9)),
+		th.SubtleStyle().Render(components.PadRight(i18n.Text(loc, "服务商", "Host"), 8))+
 			th.MutedStyle().Render(components.Truncate(cfg.ProviderHost(), inner-9)),
-		th.SubtleStyle().Render(components.PadRight("教务", 8))+
+		th.SubtleStyle().Render(components.PadRight(i18n.Text(loc, "教务", "Portal"), 8))+
 			th.MutedStyle().Render(components.Truncate(cfg.EffectiveAcademicBase(), inner-9)),
-		th.SubtleStyle().Render(components.PadRight("版本", 8))+
+		th.SubtleStyle().Render(components.PadRight(i18n.Text(loc, "版本", "Version"), 8))+
 			th.MutedStyle().Render(s.deps.Version),
 	)
 
 	return components.StackV(width, []components.Part{
 		{Width: helpHeight, Content: components.Card{
-			Icon: th.Glyphs.Icons.Info, Title: "说明",
+			Icon: th.Glyphs.Icons.Info, Title: i18n.Text(loc, "说明", "Info"),
 			Body: helpBody, Width: width, Height: helpHeight,
 		}.Render(th)},
 		{Width: statusHeight, Content: components.Card{
-			Icon: th.Glyphs.Icons.AI, Title: "AI 状态",
+			Icon: th.Glyphs.Icons.AI, Title: i18n.Text(loc, "AI 状态", "AI Status"),
 			Level: levelOfReadiness(boolCode(ready)),
 			Body:  strings.Join(statusLines, "\n"),
 			Width: width, Height: statusHeight,

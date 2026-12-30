@@ -20,14 +20,16 @@ struct AIAssistantView: View {
     @State private var messageImages: [UUID: UIImage] = [:]
     @State private var showVoiceHint = false
 
-    private let suggestions: [(title: String, subtitle: String, icon: String, tint: Color, prompt: String, action: String)] = [
-        ("学业进度", "查 GPA、学位绩点和已修学分", "graduationcap.fill", AppTheme.brand, "帮我查一下现在的必修课 GPA、学位绩点和学分完成进度", "prompt"),
-        ("今明课表", "几点上课？在哪间教室？", "calendar", .teal, "今天和明天都有什么课？几点在哪个教室？", "prompt"),
-        ("近期考试", "查考试时间和考场", "list.clipboard.fill", .orange, "帮我查一下最近有哪些考试安排、时间和考场", "prompt"),
-        ("一句话加课", "本周四下午 1:30 加一节算法课", "calendar.badge.plus", .purple, "帮我在本周周四下午1点半的时候加一节算法课", "prompt"),
-        ("识别截图", "从通知中提取调课、补课信息", "photo", .blue, "", "image"),
-        ("语音提问", "使用键盘听写或文字输入", "mic.fill", .pink, "", "voice")
-    ]
+    private var suggestions: [(title: String, subtitle: String, icon: String, tint: Color, prompt: String, action: String)] {
+        [
+            (L10n.t("学业进度", "Academic Progress"), L10n.t("查 GPA、学位绩点和已修学分", "Check GPA, Degree GPA & earned credits"), "graduationcap.fill", AppTheme.brand, L10n.t("帮我查一下现在的必修课 GPA、学位绩点和学分完成进度", "Check my current required GPA, Degree GPA, and credit progress."), "prompt"),
+            (L10n.t("今明课表", "Today & Tomorrow"), L10n.t("几点上课？在哪间教室？", "Times and rooms for upcoming classes"), "calendar", .teal, L10n.t("今天和明天都有什么课？几点在哪个教室？", "What classes do I have today and tomorrow, and in which rooms?"), "prompt"),
+            (L10n.t("近期考试", "Upcoming Exams"), L10n.t("查考试时间和考场", "Check exam dates and locations"), "list.clipboard.fill", .orange, L10n.t("帮我查一下最近有哪些考试安排、时间和考场", "Show my upcoming exam schedule, times, and locations."), "prompt"),
+            (L10n.t("一句话加课", "Quick Add Class"), L10n.t("本周四下午 1:30 加一节算法课", "Add an Algorithms class Thu 13:30"), "calendar.badge.plus", .purple, L10n.t("帮我在本周周四下午1点半的时候加一节算法课", "Add an Algorithms class this Thursday at 13:30."), "prompt"),
+            (L10n.t("识别截图", "Scan Screenshot"), L10n.t("从通知中提取调课、补课信息", "Extract schedule changes from a notice"), "photo", .blue, "", "image"),
+            (L10n.t("语音提问", "Voice Input"), L10n.t("使用键盘听写或文字输入", "Use keyboard dictation or typing"), "mic.fill", .pink, "", "voice")
+        ]
+    }
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular
@@ -60,7 +62,7 @@ struct AIAssistantView: View {
             .toolbar {
                 if showsCloseButton {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { dismiss() }
+                        Button(L10n.t("关闭", "Close")) { dismiss() }
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -70,7 +72,7 @@ struct AIAssistantView: View {
                         } label: {
                             Image(systemName: "square.and.pencil")
                         }
-                        .accessibilityLabel("新建对话")
+                        .accessibilityLabel(L10n.t("新建对话", "New Chat"))
                     }
                     Button {
                         if canShowInlineHistory {
@@ -83,19 +85,19 @@ struct AIAssistantView: View {
                     } label: {
                         Image(systemName: canShowInlineHistory ? "sidebar.left" : "clock.arrow.circlepath")
                     }
-                    .accessibilityLabel(canShowInlineHistory ? "切换历史会话栏" : "历史记录")
+                    .accessibilityLabel(canShowInlineHistory ? L10n.t("切换历史会话栏", "Toggle History Sidebar") : L10n.t("历史记录", "Chat History"))
                     Button {
                         showSettings = true
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                     }
-                    .accessibilityLabel("AI 模型设置")
+                    .accessibilityLabel(L10n.t("AI 模型设置", "AI Model Settings"))
                 }
             }
         }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("AI 教务助手")
+        .navigationTitle(L10n.t("AI 教务助手", "AI Assistant"))
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, item in
@@ -119,10 +121,10 @@ struct AIAssistantView: View {
                 showHistory = false
             })
         }
-        .alert("语音输入提示", isPresented: $showVoiceHint) {
-            Button("知道了", role: .cancel) {}
+        .alert(L10n.t("语音输入提示", "Voice Input Tip"), isPresented: $showVoiceHint) {
+            Button(L10n.t("知道了", "Got It"), role: .cancel) {}
         } message: {
-            Text("可直接点击下方输入框右侧系统键盘的麦克风按钮进行语音听写。")
+            Text(L10n.t("可直接点击下方输入框右侧系统键盘的麦克风按钮进行语音听写。", "Tap the microphone key on the system keyboard to dictate your question."))
         }
     }
 
@@ -159,13 +161,13 @@ struct AIAssistantView: View {
     private var inlineHistoryPane: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("历史对话")
+                Text(L10n.t("历史对话", "Chat History"))
                     .font(.headline)
                 Spacer()
                 Button {
                     startNewChat()
                 } label: {
-                    Label("新对话", systemImage: "plus")
+                    Label(L10n.t("新对话", "New Chat"), systemImage: "plus")
                         .font(.caption.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
@@ -179,9 +181,9 @@ struct AIAssistantView: View {
 
             if app.aiSessions.isEmpty {
                 ContentUnavailableView(
-                    "暂无历史记录",
+                    L10n.t("暂无历史记录", "No History Yet"),
                     systemImage: "bubble.left.and.bubble.right",
-                    description: Text("已成功回复的对话会自动保存在本机")
+                    description: Text(L10n.t("已成功回复的对话会自动保存在本机", "Completed chats are saved automatically on this device"))
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -201,7 +203,7 @@ struct AIAssistantView: View {
                                             .lineLimit(1)
                                         Spacer()
                                         if isCurrent {
-                                            StatusPill(text: "当前", color: AppTheme.brand)
+                                            StatusPill(text: L10n.t("当前", "Active"), color: AppTheme.brand)
                                         }
                                     }
                                     Text(session.preview)
@@ -227,7 +229,7 @@ struct AIAssistantView: View {
                                     }
                                     app.persistAISessions()
                                 } label: {
-                                    Label("删除对话", systemImage: "trash")
+                                    Label(L10n.t("删除对话", "Delete Chat"), systemImage: "trash")
                                 }
                             }
                         }
@@ -254,12 +256,12 @@ struct AIAssistantView: View {
                 Text("BetterHRBUST AI")
                     .font(.title2.bold())
                 #if DEBUG
-                Text(app.isDemoMode ? "演示模式下提供本地智能回复；配置 DeepSeek Key 后支持在线对话。" : "基于本地教务缓存回答课表、成绩、考试与学习规划问题。")
+                Text(app.isDemoMode ? L10n.t("演示模式下提供本地智能回复；配置 DeepSeek Key 后支持在线对话。", "Local demo replies active. Add a DeepSeek API Key to chat online.") : L10n.t("基于本地教务缓存回答课表、成绩、考试与学习规划问题。", "Ask about your schedule, grades, exams, and study plans using your Offline Cache."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 #else
-                Text("基于本地教务缓存回答课表、成绩、考试与学习规划问题。")
+                Text(L10n.t("基于本地教务缓存回答课表、成绩、考试与学习规划问题。", "Ask about your schedule, grades, exams, and study plans using your Offline Cache."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -277,10 +279,10 @@ struct AIAssistantView: View {
                         HStack(spacing: 12) {
                             IconTile(systemImage: "key.fill", tint: AppTheme.brand, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("配置 DeepSeek API Key")
+                                Text(L10n.t("配置 DeepSeek API Key", "Configure DeepSeek API Key"))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text("密钥仅保存在本机 Keychain")
+                                Text(L10n.t("密钥仅保存在本机 Keychain", "Stored securely in your local Keychain"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -352,7 +354,7 @@ struct AIAssistantView: View {
                             .frame(maxHeight: 180)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     } else if msg.hadImage {
-                        Label("已附带一张图片", systemImage: "photo")
+                        Label(L10n.t("已附带一张图片", "Image attached"), systemImage: "photo")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -370,7 +372,7 @@ struct AIAssistantView: View {
                     Label(msg.text, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
                         .foregroundStyle(.red)
-                    Button("去设置") { showSettings = true }
+                    Button(L10n.t("去设置", "Settings")) { showSettings = true }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
@@ -402,7 +404,7 @@ struct AIAssistantView: View {
                 if msg.text.isEmpty && isResponding {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("正在思考并整理回复…")
+                        Text(L10n.t("正在思考并整理回复…", "Thinking…"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -433,9 +435,9 @@ struct AIAssistantView: View {
                         .frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("已选图片（将随消息发送）")
+                        Text(L10n.t("已选图片（将随消息发送）", "Image attached"))
                             .font(.caption.weight(.semibold))
-                        Text("可补充说明，或直接点击发送")
+                        Text(L10n.t("可补充说明，或直接点击发送", "Add a note or tap Send"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -462,9 +464,9 @@ struct AIAssistantView: View {
                         .background(Color(.tertiarySystemFill), in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("选择图片")
+                .accessibilityLabel(L10n.t("选择图片", "Attach Image"))
 
-                TextField("问 GPA、查课、调课，或发截图…", text: $input, axis: .vertical)
+                TextField(L10n.t("问 GPA、查课、调课，或发截图…", "Ask about GPA, classes, exams, or attach an image…"), text: $input, axis: .vertical)
                     .lineLimit(1...5)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -482,7 +484,7 @@ struct AIAssistantView: View {
                             .background(Color.red, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("停止生成")
+                    .accessibilityLabel(L10n.t("停止生成", "Stop"))
                 } else {
                     Button {
                         send(text: input)
@@ -495,7 +497,7 @@ struct AIAssistantView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .accessibilityLabel("发送")
+                    .accessibilityLabel(L10n.t("发送", "Send"))
                 }
             }
             .padding(.horizontal, 12)
@@ -523,7 +525,7 @@ struct AIAssistantView: View {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let image = pendingImage
         guard !trimmed.isEmpty || image != nil else { return }
-        let userText = trimmed.isEmpty ? "请帮我识别这张图片的内容" : trimmed
+        let userText = trimmed.isEmpty ? L10n.t("请帮我识别这张图片的内容", "Please identify the content in this image") : trimmed
         input = ""
         pendingImage = nil
 
@@ -542,13 +544,13 @@ struct AIAssistantView: View {
     private func respond(to text: String, hasImage: Bool) async {
         if app.isDemoMode || !app.aiKeyConfigured {
             let reply = buildLocalReply(for: text, hasImage: hasImage)
-            let trace = AIToolTrace(label: "查询本地教务数据", summary: "已完成", isRunning: false, isError: false)
+            let trace = AIToolTrace(label: L10n.t("查询本地教务数据", "Querying Offline Cache"), summary: L10n.t("已完成", "Done"), isRunning: false, isError: false)
             app.aiMessages.append(AIMessage(role: "assistant", text: reply, toolTraces: [trace]))
             return
         }
 
         let placeholderId = UUID()
-        let runningTrace = AIToolTrace(label: "整理本地教务上下文", summary: "", isRunning: true, isError: false)
+        let runningTrace = AIToolTrace(label: L10n.t("整理本地教务上下文", "Preparing academic context"), summary: "", isRunning: true, isError: false)
         app.aiMessages.append(AIMessage(id: placeholderId, role: "assistant", text: "", toolTraces: [runningTrace]))
 
         let context = buildContextSummary()
@@ -556,46 +558,68 @@ struct AIAssistantView: View {
             let reply = try await requestOpenAICompatible(userText: text, context: context)
             if let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) {
                 app.aiMessages[idx].text = reply
-                app.aiMessages[idx].toolTraces = [AIToolTrace(label: "整理本地教务上下文", summary: "已完成", isRunning: false, isError: false)]
+                app.aiMessages[idx].toolTraces = [AIToolTrace(label: L10n.t("整理本地教务上下文", "Preparing academic context"), summary: L10n.t("已完成", "Done"), isRunning: false, isError: false)]
             }
         } catch {
             if Task.isCancelled { return }
             if let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) {
                 app.aiMessages.remove(at: idx)
             }
-            app.aiMessages.append(AIMessage(role: "assistant", text: "请求失败：\(error.localizedDescription)", isError: true))
+            app.aiMessages.append(AIMessage(role: "assistant", text: L10n.isEnglish ? "Request failed: \(error.localizedDescription)" : "请求失败：\(error.localizedDescription)", isError: true))
         }
     }
 
     private func buildLocalReply(for text: String, hasImage: Bool) -> String {
         if hasImage {
-            return "已收到图片。如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。"
+            return L10n.t(
+                "已收到图片。如需真实识别通知截图，请在右上角「设置」中填写 DeepSeek API Key（支持视觉模型），或在课表页直接添加/调整课程。",
+                "Image received. To analyze screenshots, add a DeepSeek API Key (vision model) in Settings, or add/reschedule classes manually."
+            )
         }
-        if text.contains("成绩") || text.contains("GPA") || text.contains("绩点") || text.contains("学分") {
+        let lower = text.lowercased()
+        if text.contains("成绩") || text.contains("GPA") || lower.contains("gpa") || text.contains("绩点") || text.contains("学分") || lower.contains("grade") || lower.contains("credit") {
             let s = app.stats
+            if L10n.isEnglish {
+                return String(format: "**Academic Overview (Offline Cache)**\n\n- Required GPA: **%.2f / 5.0**\n- Weighted Average: **%.1f**\n- Credits: **%@ / %@**\n- Degree GPA: **%.2f** (%@)\n- Failed Courses: **%d**", s.gpa, s.weightedAvg, formatCleanNumber(app.credits.earnedTotal), formatCleanNumber(app.credits.requiredTotal), s.degree.gpa, s.degree.qualified ? "Met" : "Not Met", s.failedCount)
+            }
             return String(format: "**学业概览（本地缓存）**\n\n- 必修课 GPA：**%.2f / 5.0**\n- 加权均分：**%.1f**\n- 已获学分：**%@ / %@**\n- 学位绩点：**%.2f**（%@）\n- 挂科门数：**%d 门**", s.gpa, s.weightedAvg, formatCleanNumber(app.credits.earnedTotal), formatCleanNumber(app.credits.requiredTotal), s.degree.gpa, s.degree.qualified ? "达标" : "未达标", s.failedCount)
         }
-        if text.contains("考试") || text.contains("考场") {
+        if text.contains("考试") || text.contains("考场") || lower.contains("exam") {
             let upcoming = app.upcomingExams
-            if upcoming.isEmpty { return "目前没有待考安排，可以在「学业 → 考试日程 → 全部考试」查看历史考试。" }
-            let lines = upcoming.prefix(5).map { "- **\($0.courseName)**：\($0.time) · \($0.location)（\($0.countdownDays) 天后）" }
-            return "**近期考试安排（共 \(upcoming.count) 门）**\n\n" + lines.joined(separator: "\n")
+            if upcoming.isEmpty {
+                return L10n.t("目前没有待考安排，可以在「学业 → 考试日程 → 全部考试」查看历史考试。", "No upcoming exams. Check Academics → Exams → All Exams for completed records.")
+            }
+            let lines = upcoming.prefix(5).map {
+                L10n.isEnglish
+                    ? "- **\($0.courseName)**: \($0.time) · \($0.location) (in \($0.countdownDays)d)"
+                    : "- **\($0.courseName)**：\($0.time) · \($0.location)（\($0.countdownDays) 天后）"
+            }
+            return (L10n.isEnglish ? "**Upcoming Exams (\(upcoming.count))**\n\n" : "**近期考试安排（共 \(upcoming.count) 门）**\n\n") + lines.joined(separator: "\n")
         }
-        if text.contains("课") || text.contains("今天") || text.contains("明天") {
+        if text.contains("课") || text.contains("今天") || text.contains("明天") || lower.contains("class") || lower.contains("schedule") || lower.contains("today") || lower.contains("tomorrow") {
             let today = TimetableLogic.todayDayOfWeek()
             let tomorrow = today == 7 ? 1 : today + 1
             let todayCells = app.effectiveCells(week: app.currentWeek).filter { $0.day == today && !$0.isMovedOut && !$0.isCancelled }.sorted { $0.sectionIndex < $1.sectionIndex }
             let tomorrowCells = app.effectiveCells(week: app.currentWeek).filter { $0.day == tomorrow && !$0.isMovedOut && !$0.isCancelled }.sorted { $0.sectionIndex < $1.sectionIndex }
-            let todayText = todayCells.isEmpty ? "今日无课" : todayCells.map { "- 第\($0.sectionIndex)大节 **\($0.courseName)**（\($0.location)）" }.joined(separator: "\n")
-            let tomorrowText = tomorrowCells.isEmpty ? "明日无课" : tomorrowCells.map { "- 第\($0.sectionIndex)大节 **\($0.courseName)**（\($0.location)）" }.joined(separator: "\n")
-            return "**第 \(app.currentWeek) 周课表摘要**\n\n**今天**\n\(todayText)\n\n**明天**\n\(tomorrowText)"
+            let todayText = todayCells.isEmpty
+                ? L10n.t("今日无课", "No classes today")
+                : todayCells.map { "- \(L10n.blockLabel($0.sectionIndex)) **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
+            let tomorrowText = tomorrowCells.isEmpty
+                ? L10n.t("明日无课", "No classes tomorrow")
+                : tomorrowCells.map { "- \(L10n.blockLabel($0.sectionIndex)) **\($0.courseName)** (\($0.location))" }.joined(separator: "\n")
+            return L10n.isEnglish
+                ? "**\(L10n.weekLabel(app.currentWeek)) Schedule**\n\n**Today**\n\(todayText)\n\n**Tomorrow**\n\(tomorrowText)"
+                : "**第 \(app.currentWeek) 周课表摘要**\n\n**今天**\n\(todayText)\n\n**明天**\n\(tomorrowText)"
         }
         #if DEBUG
         if app.isDemoMode {
-            return "已收到你的问题。当前为演示模式，不会调用外部 AI 服务；在右上角「设置」填入 DeepSeek API Key 后，即可启用真实在线对话。"
+            return L10n.t(
+                "已收到你的问题。当前为演示模式，不会调用外部 AI 服务；在右上角「设置」填入 DeepSeek API Key 后，即可启用真实在线对话。",
+                "Received your question. Demo mode does not call external AI APIs; add a DeepSeek API Key in Settings to enable live chat."
+            )
         }
         #endif
-        return "尚未配置 API Key，请点击右上角「设置」填写 DeepSeek API Key。"
+        return L10n.t("尚未配置 API Key，请点击右上角「设置」填写 DeepSeek API Key。", "No API Key configured. Open Settings in the top-right corner to add a DeepSeek API Key.")
     }
 
     private func buildContextSummary() -> String {
@@ -619,7 +643,7 @@ struct AIAssistantView: View {
 
     private func requestOpenAICompatible(userText: String, context: String) async throws -> String {
         guard let url = URL(string: app.aiSettings.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AcademicError.message("接口地址无效")
+            throw AcademicError.message(L10n.t("接口地址无效", "Invalid API endpoint URL"))
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -627,7 +651,9 @@ struct AIAssistantView: View {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(app.aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
 
-        let systemPrompt = "你是 BetterHRBUST 教务助手，请用简洁清晰的中文回答学生问题。以下为学生本机缓存的教务摘要（不要编造未提供的数据）：\n\(context)"
+        let systemPrompt = L10n.isEnglish
+            ? "You are the BetterHRBUST academic assistant. Give concise, accurate answers based on the student's local cached data (never fabricate missing values). \(L10n.aiDefaultLanguageInstruction)\n\(context)"
+            : "你是 BetterHRBUST 教务助手，请用简洁清晰的语言回答学生问题。\(L10n.aiDefaultLanguageInstruction) 以下为学生本机缓存的教务摘要（不要编造未提供的数据）：\n\(context)"
         var payloadMessages: [[String: String]] = [["role": "system", "content": systemPrompt]]
         for msg in app.aiMessages.suffix(10) where !msg.isError && !msg.text.isEmpty {
             payloadMessages.append(["role": msg.role == "user" ? "user" : "assistant", "content": msg.text])
@@ -644,16 +670,16 @@ struct AIAssistantView: View {
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw AcademicError.message("网络响应异常") }
+        guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("网络响应异常", "Invalid network response")) }
         guard (200...299).contains(http.statusCode) else {
             let errText = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
-            throw AcademicError.message("接口错误（\(http.statusCode)）：\(errText.prefix(120))")
+            throw AcademicError.message(L10n.isEnglish ? "API error (\(http.statusCode)): \(errText.prefix(120))" : "接口错误（\(http.statusCode)）：\(errText.prefix(120))")
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
               let content = message["content"] as? String else {
-            throw AcademicError.message("接口未返回有效回复")
+            throw AcademicError.message(L10n.t("接口未返回有效回复", "No valid response returned"))
         }
         return content
     }
@@ -661,7 +687,7 @@ struct AIAssistantView: View {
     private func saveCurrentSession() {
         let valid = app.aiMessages.filter { !$0.isError && !$0.text.isEmpty }
         guard !valid.isEmpty else { return }
-        let title = String((valid.first(where: { $0.role == "user" })?.text ?? "新对话").prefix(18))
+        let title = String((valid.first(where: { $0.role == "user" })?.text ?? L10n.t("新对话", "New Chat")).prefix(18))
         let sessionId = app.activeAISessionId ?? UUID().uuidString
         app.activeAISessionId = sessionId
         let updated = AIChatSession(id: sessionId, title: title, updatedAt: Date(), messages: valid)
@@ -692,12 +718,12 @@ struct AIHistorySheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text("仅保存已成功回复的对话，按当前账号隔离保存在本机。")
+                    Text(L10n.t("仅保存已成功回复的对话，按当前账号隔离保存在本机。", "Only completed chats are saved locally per account."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if app.aiSessions.isEmpty {
-                    ContentUnavailableView("暂无历史对话记录", systemImage: "bubble.left.and.bubble.right")
+                    ContentUnavailableView(L10n.t("暂无历史对话记录", "No History Yet"), systemImage: "bubble.left.and.bubble.right")
                 } else {
                     Section {
                         ForEach(app.aiSessions) { session in
@@ -712,14 +738,14 @@ struct AIHistorySheet: View {
                                             .lineLimit(1)
                                         Spacer()
                                         if session.id == app.activeAISessionId {
-                                            StatusPill(text: "当前", color: AppTheme.brand)
+                                            StatusPill(text: L10n.t("当前", "Active"), color: AppTheme.brand)
                                         }
                                     }
                                     Text(session.preview)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
-                                    Text("\(session.turnCount) 轮对话 · \(Self.formatter.string(from: session.updatedAt))")
+                                    Text(L10n.isEnglish ? "\(session.turnCount) turns · \(Self.formatter.string(from: session.updatedAt))" : "\(session.turnCount) 轮对话 · \(Self.formatter.string(from: session.updatedAt))")
                                         .font(.caption2)
                                         .foregroundStyle(.tertiary)
                                 }
@@ -729,25 +755,25 @@ struct AIHistorySheet: View {
                                 Button(role: .destructive) {
                                     deleting = session
                                 } label: {
-                                    Label("删除", systemImage: "trash")
+                                    Label(L10n.t("删除", "Delete"), systemImage: "trash")
                                 }
                             }
                         }
                     }
                 }
             }
-            .navigationTitle("历史对话")
+            .navigationTitle(L10n.t("历史对话", "Chat History"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L10n.t("关闭", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("新对话", action: onNewChat)
+                    Button(L10n.t("新对话", "New Chat"), action: onNewChat)
                 }
             }
-            .alert("删除这条对话？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                Button("删除", role: .destructive) {
+            .alert(L10n.t("删除这条对话？", "Delete this chat?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button(L10n.t("删除", "Delete"), role: .destructive) {
                     if let target = deleting {
                         app.aiSessions.removeAll { $0.id == target.id }
                         if app.activeAISessionId == target.id {
@@ -758,9 +784,9 @@ struct AIHistorySheet: View {
                     }
                     deleting = nil
                 }
-                Button("取消", role: .cancel) { deleting = nil }
+                Button(L10n.t("取消", "Cancel"), role: .cancel) { deleting = nil }
             } message: {
-                Text("删除后无法恢复。")
+                Text(L10n.t("删除后无法恢复。", "This cannot be undone."))
             }
         }
         .adaptiveSheetSizing(.form)
@@ -788,21 +814,21 @@ struct AISettingsSheet: View {
                     HStack(spacing: 12) {
                         IconTile(systemImage: "sparkles", tint: AppTheme.brand, size: 42)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("AI 模型设置")
+                            Text(L10n.t("AI 模型设置", "AI Model Settings"))
                                 .font(.headline)
-                            Text(app.aiKeyConfigured ? "已安全保存 API Key（Keychain）" : "未配置密钥 · 填写后开启在线对话")
+                            Text(app.aiKeyConfigured ? L10n.t("已安全保存 API Key（Keychain）", "API Key saved securely in Keychain") : L10n.t("未配置密钥 · 填写后开启在线对话", "No API Key · Add one to chat online"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
 
-                Section("API 密钥") {
-                    SecureField(app.aiKeyConfigured ? "留空保持现有密钥不变" : "DeepSeek API Key（sk-...）", text: $apiKey)
+                Section(L10n.t("API 密钥", "API Key")) {
+                    SecureField(app.aiKeyConfigured ? L10n.t("留空保持现有密钥不变", "Leave blank to keep existing key") : "DeepSeek API Key (sk-...)", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     if app.aiKeyConfigured {
-                        Button("清除已保存密钥", role: .destructive) {
+                        Button(L10n.t("清除已保存密钥", "Remove Saved Key"), role: .destructive) {
                             app.aiApiKey = ""
                             apiKey = ""
                             app.saveAISettings()
@@ -810,21 +836,21 @@ struct AISettingsSheet: View {
                     }
                 }
 
-                Section("隐私与辅助") {
-                    Toggle("允许查询脱敏学籍", isOn: $allowProfileAccess)
-                    Text("仅开放学院、专业与班级（用于核对通知班级），证件号/手机号/邮箱始终不会发送。")
+                Section(L10n.t("隐私与辅助", "Privacy & Helpers")) {
+                    Toggle(L10n.t("允许查询脱敏学籍", "Allow Masked Enrollment Access"), isOn: $allowProfileAccess)
+                    Text(L10n.t("仅开放学院、专业与班级（用于核对通知班级），证件号/手机号/邮箱始终不会发送。", "Shares only college, major, and class. ID, phone, and email are never sent."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Toggle("登录页尝试 AI 自动识别验证码", isOn: $autoFillCaptcha)
+                    Toggle(L10n.t("登录页尝试 AI 自动识别验证码", "Try AI captcha recognition on sign-in"), isOn: $autoFillCaptcha)
                 }
 
                 Section {
-                    DisclosureGroup("自定义兼容接口地址", isExpanded: $showCustomUrl) {
+                    DisclosureGroup(L10n.t("自定义兼容接口地址", "Custom OpenAI-Compatible Endpoint"), isExpanded: $showCustomUrl) {
                         TextField("https://api.deepseek.com/chat/completions", text: $baseUrl)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        TextField("模型名称", text: $model)
+                        TextField(L10n.t("模型名称", "Model Name"), text: $model)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
@@ -835,7 +861,7 @@ struct AISettingsSheet: View {
                         Task { await testConnection() }
                     } label: {
                         HStack {
-                            Text(testing ? "正在测试连接…" : "测试连接")
+                            Text(testing ? L10n.t("正在测试连接…", "Testing connection…") : L10n.t("测试连接", "Test Connection"))
                             Spacer()
                             if testing { ProgressView().controlSize(.small) }
                         }
@@ -848,14 +874,14 @@ struct AISettingsSheet: View {
                     }
                 }
             }
-            .navigationTitle("AI 模型设置")
+            .navigationTitle(L10n.t("AI 模型设置", "AI Model Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(L10n.t("取消", "Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(L10n.t("保存", "Save")) {
                         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmedKey.isEmpty {
                             app.aiApiKey = trimmedKey
@@ -884,12 +910,12 @@ struct AISettingsSheet: View {
         let keyToUse = apiKey.trimmingCharacters(in: .whitespacesAndNewlines).ifEmpty(app.aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !keyToUse.isEmpty else {
             testSucceeded = false
-            testStatus = "请先填写 API Key"
+            testStatus = L10n.t("请先填写 API Key", "Please enter an API Key first")
             return
         }
         guard let url = URL(string: baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             testSucceeded = false
-            testStatus = "接口地址无效"
+            testStatus = L10n.t("接口地址无效", "Invalid API endpoint URL")
             return
         }
         testing = true
@@ -913,14 +939,14 @@ struct AISettingsSheet: View {
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let choices = json["choices"] as? [[String: Any]], !choices.isEmpty {
                 testSucceeded = true
-                testStatus = "连接成功"
+                testStatus = L10n.t("连接成功", "Connection successful")
             } else {
                 testSucceeded = false
-                testStatus = "连接失败（HTTP \(code)），请检查地址与密钥"
+                testStatus = L10n.isEnglish ? "Connection failed (HTTP \(code)). Check URL and API Key." : "连接失败（HTTP \(code)），请检查地址与密钥"
             }
         } catch {
             testSucceeded = false
-            testStatus = "连接失败：\(error.localizedDescription)"
+            testStatus = L10n.isEnglish ? "Connection failed: \(error.localizedDescription)" : "连接失败：\(error.localizedDescription)"
         }
     }
 }

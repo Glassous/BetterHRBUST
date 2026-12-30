@@ -9,16 +9,16 @@
               <Icon name="inbox" customClass="w-5 h-5" />
             </div>
             <div class="min-w-0">
-              <h1 class="text-base font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">意见反馈</h1>
+              <h1 class="text-base font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">{{ t('feedback.title') }}</h1>
               <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                共 {{ total }} 条 · 未读 {{ unread }} 条
+                {{ t('feedback.summary', { total, unread }) }}
               </p>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
             <div class="w-full sm:w-64">
-              <UiInput v-model="keyword" placeholder="搜索反馈正文、姓名或联系方式" clearable @enter="reload">
+              <UiInput v-model="keyword" :placeholder="t('feedback.searchPlaceholder')" clearable @enter="reload">
                 <template #prefix>
                   <Icon name="search" customClass="w-4 h-4" />
                 </template>
@@ -29,7 +29,7 @@
               <template #prefix>
                 <Icon name="refresh" customClass="w-4 h-4" :class="loading ? 'animate-spin' : ''" />
               </template>
-              刷新
+              {{ t('common.refresh') }}
             </UiButton>
           </div>
         </div>
@@ -39,11 +39,11 @@
 
       <div v-if="total > pageSize" class="flex items-center justify-between pt-1">
         <UiButton variant="ghost" size="sm" :disabled="page <= 1 || loading" @click="goPage(page - 1)">
-          上一页
+          {{ t('feedback.prevPage') }}
         </UiButton>
-        <span class="text-[11px] text-zinc-400">第 {{ page }} / {{ totalPages }} 页</span>
+        <span class="text-[11px] text-zinc-400">{{ t('feedback.pageIndicator', { page, totalPages }) }}</span>
         <UiButton variant="ghost" size="sm" :disabled="page >= totalPages || loading" @click="goPage(page + 1)">
-          下一页
+          {{ t('feedback.nextPage') }}
         </UiButton>
       </div>
     </template>
@@ -56,14 +56,14 @@
             <template #prefix>
               <Icon name="chevron-left" customClass="w-4 h-4" />
             </template>
-            返回列表
+            {{ t('feedback.backToList') }}
           </UiButton>
 
           <div class="hidden sm:block w-px h-4 bg-zinc-200 dark:bg-zinc-700" />
 
-          <h1 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">反馈详情</h1>
+          <h1 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">{{ t('feedback.detailTitle') }}</h1>
           <UiBadge :variant="selected.isRead ? 'default' : 'danger'" size="sm" :dot="!selected.isRead">
-            {{ selected.isRead ? '已读' : '未读' }}
+            {{ selected.isRead ? t('feedback.statusRead') : t('feedback.statusUnread') }}
           </UiBadge>
 
           <div class="ml-auto flex items-center gap-2">
@@ -77,7 +77,7 @@
               <template #prefix>
                 <Icon name="check" customClass="w-3.5 h-3.5" />
               </template>
-              标记已读
+              {{ t('feedback.markRead') }}
             </UiButton>
             <UiButton
               v-else
@@ -86,7 +86,7 @@
               :loading="actionLoading"
               @click="toggleRead(false)"
             >
-              标记未读
+              {{ t('feedback.markUnread') }}
             </UiButton>
             <UiButton
               v-if="isSuperAdmin"
@@ -97,7 +97,7 @@
               <template #prefix>
                 <Icon name="trash" customClass="w-3.5 h-3.5" />
               </template>
-              删除
+              {{ t('common.delete') }}
             </UiButton>
           </div>
         </div>
@@ -112,35 +112,35 @@
 
           <div class="mt-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800/80">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 p-3.5">
-              <span class="text-[11px] text-zinc-400">提交时间</span>
+              <span class="text-[11px] text-zinc-400">{{ t('feedback.submittedAt') }}</span>
               <span class="sm:col-span-2 text-xs text-zinc-700 dark:text-zinc-300">{{ formatDateTime(selected.createdAt) }}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 p-3.5">
-              <span class="text-[11px] text-zinc-400">发布方式</span>
+              <span class="text-[11px] text-zinc-400">{{ t('feedback.submitMode') }}</span>
               <span class="sm:col-span-2 text-xs text-zinc-700 dark:text-zinc-300">
-                {{ selected.anonymous ? '匿名提交' : `实名提交（${selected.signature || '未填写姓名'}）` }}
+                {{ selected.anonymous ? t('feedback.submitAnonymous') : t('feedback.submitNamed', { name: selected.signature || t('feedback.noName') }) }}
               </span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 p-3.5">
-              <span class="text-[11px] text-zinc-400">联系方式</span>
+              <span class="text-[11px] text-zinc-400">{{ t('feedback.contact') }}</span>
               <span class="sm:col-span-2 text-xs text-zinc-700 dark:text-zinc-300 break-all">
-                {{ selected.contact || '未填写' }}
+                {{ selected.contact || t('feedback.contactEmpty') }}
               </span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 p-3.5">
-              <span class="text-[11px] text-zinc-400">阅读时间</span>
+              <span class="text-[11px] text-zinc-400">{{ t('feedback.readAt') }}</span>
               <span class="sm:col-span-2 text-xs text-zinc-700 dark:text-zinc-300">{{ formatDateTime(selected.readAt) }}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 p-3.5">
-              <span class="text-[11px] text-zinc-400">回复次数</span>
+              <span class="text-[11px] text-zinc-400">{{ t('feedback.replyCount') }}</span>
               <span class="sm:col-span-2 text-xs text-zinc-700 dark:text-zinc-300">
-                {{ selected.replies?.length ? `已回复 ${selected.replies.length} 次` : '尚未回复' }}
+                {{ selected.replies?.length ? t('feedback.repliedTimes', { count: selected.replies.length }) : t('feedback.notReplied') }}
               </span>
             </div>
           </div>
 
           <p class="mt-5 text-[11px] text-zinc-400 leading-relaxed">
-            反馈内容为用户自愿提交的文本，系统中不含学号、成绩、课表等任何学生身份数据。
+            {{ t('feedback.privacyNote') }}
           </p>
         </UiCard>
 
@@ -165,13 +165,13 @@
     </template>
 
     <!-- 删除确认 -->
-    <UiModal v-model="showDeleteModal" title="删除这条反馈？" max-width="sm">
+    <UiModal v-model="showDeleteModal" :title="t('feedback.deleteTitle')" max-width="sm">
       <p class="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-        删除后该反馈将从数据库中永久移除，无法恢复。请确认这是敏感信息或无效内容后再执行。
+        {{ t('feedback.deleteDesc') }}
       </p>
       <template #footer>
-        <UiButton variant="ghost" size="sm" @click="showDeleteModal = false">取消</UiButton>
-        <UiButton variant="danger" size="sm" :loading="actionLoading" @click="confirmDelete">确认删除</UiButton>
+        <UiButton variant="ghost" size="sm" @click="showDeleteModal = false">{{ t('common.cancel') }}</UiButton>
+        <UiButton variant="danger" size="sm" :loading="actionLoading" @click="confirmDelete">{{ t('feedback.deleteConfirm') }}</UiButton>
       </template>
     </UiModal>
   </div>
@@ -194,9 +194,11 @@ import { useAuth } from '@/composables/useAuth.js';
 import { useToast } from '@/composables/useToast.js';
 import { setUnreadCount } from '@/composables/useFeedbackStats.js';
 import { formatDateTime } from '@/utils/format.js';
+import { useI18n } from '@/composables/useI18n.js';
 
 const { isSuperAdmin } = useAuth();
 const { showToast } = useToast();
+const { t } = useI18n();
 
 const items = ref([]);
 const total = ref(0);
@@ -219,9 +221,9 @@ let searchTimer;
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 const stateTabs = computed(() => [
-  { label: '全部', value: 'all' },
-  { label: '未读', value: 'unread', badge: unread.value > 0 ? unread.value : undefined },
-  { label: '已读', value: 'read' }
+  { label: t('feedback.tabAll'), value: 'all' },
+  { label: t('feedback.tabUnread'), value: 'unread', badge: unread.value > 0 ? unread.value : undefined },
+  { label: t('feedback.tabRead'), value: 'read' }
 ]);
 
 async function load() {
@@ -243,7 +245,7 @@ async function load() {
       if (fresh) selected.value = { ...selected.value, ...fresh };
     }
   } catch (error) {
-    showToast({ title: '加载失败', message: error?.message || '请稍后重试', type: 'danger' });
+    showToast({ title: t('feedback.loadFailed'), message: error?.message || t('feedback.retryLater'), type: 'danger' });
   } finally {
     loading.value = false;
   }
@@ -313,9 +315,9 @@ async function toggleRead(isRead) {
     const target = items.value.find(item => item.id === data.item.id);
     if (target) target.isRead = data.item.isRead;
     await load();
-    showToast({ title: isRead ? '已标记为已读' : '已标记为未读', type: 'success' });
+    showToast({ title: isRead ? t('feedback.markedRead') : t('feedback.markedUnread'), type: 'success' });
   } catch (error) {
-    showToast({ title: '操作失败', message: error?.message, type: 'danger' });
+    showToast({ title: t('feedback.actionFailed'), message: error?.message, type: 'danger' });
   } finally {
     actionLoading.value = false;
   }
@@ -330,9 +332,9 @@ async function confirmDelete() {
     // 删除后回到列表网格
     selected.value = null;
     await load();
-    showToast({ title: '反馈已删除', type: 'success' });
+    showToast({ title: t('feedback.deleted'), type: 'success' });
   } catch (error) {
-    showToast({ title: '删除失败', message: error?.message, type: 'danger' });
+    showToast({ title: t('feedback.deleteFailed'), message: error?.message, type: 'danger' });
   } finally {
     actionLoading.value = false;
   }

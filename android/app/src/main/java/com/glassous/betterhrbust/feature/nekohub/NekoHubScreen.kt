@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.feature.nekohub
 
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.feature.onboarding.GuideHint
 import com.glassous.betterhrbust.feature.onboarding.GuidePage
 import com.glassous.betterhrbust.feature.onboarding.guideHighlight
@@ -185,6 +188,7 @@ fun NekoHubScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val english = isEnglish()
     val app = remember { BetterHrbustApp.instance }
     val oauthManager = remember { app.oauthManager }
     val authRepo = remember { app.authRepository }
@@ -208,8 +212,8 @@ fun NekoHubScreen(
     var initialLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     GuideHint(GuidePage.NEKOHUB, if (loadError == null) {
-        "可浏览学习资料，按需在站内登录并验证学生身份。点左上角关闭。"
-    } else "社区暂时无法打开，可重试或直接继续导览。")
+        L("可浏览学习资料，按需在站内登录并验证学生身份。点左上角关闭。", "Browse shared study materials and verify your student identity if needed. Tap close at top left.")
+    } else L("社区暂时无法打开，可重试或直接继续导览。", "Unable to open NekoHub right now. Retry or continue the guide."))
     var canGoBack by remember { mutableStateOf(false) }
     // 网页回报的外壳返回按钮可见性；默认显示，旧版网页未回报时保持现状。
     var shellBackVisible by remember { mutableStateOf(true) }
@@ -279,7 +283,7 @@ fun NekoHubScreen(
                 is OAuthManager.CheckOutcome.Unauthenticated ->
                     NekoHubOAuthCardState.Unauthenticated(outcome.request, outcome.detail)
                 is OAuthManager.CheckOutcome.UntrustedOrigin ->
-                    NekoHubOAuthCardState.Error("已拦截不受信任的回调来源：${outcome.host}")
+                    NekoHubOAuthCardState.Error(AppLocale.tr(context, "已拦截不受信任的回调来源：${outcome.host}", "Blocked untrusted callback origin: ${outcome.host}"))
             }
         }
     }
@@ -290,7 +294,7 @@ fun NekoHubScreen(
             startVerification(req)
         }.onFailure { err ->
             oauthCardState = NekoHubOAuthCardState.Error(
-                "无法解析身份认证请求：${err.message ?: "参数无效"}"
+                AppLocale.tr(context, "无法解析身份认证请求：${err.message ?: "参数无效"}", "Failed to parse auth request: ${err.message ?: "Invalid parameters"}")
             )
         }
     }
@@ -412,13 +416,13 @@ fun NekoHubScreen(
                                 }
 
                                 return runCatching {
-                                    val title = fileChooserParams?.title?.takeIf { it.isNotBlank() } ?: "选择上传文件"
+                                    val title = fileChooserParams?.title?.takeIf { it.isNotBlank() } ?: AppLocale.tr(context, "选择上传文件", "Choose file to upload")
                                     fileChooserLauncher.launch(Intent.createChooser(baseIntent, title))
                                     true
                                 }.getOrElse {
                                     pendingFilePathCallback?.onReceiveValue(null)
                                     pendingFilePathCallback = null
-                                    Toast.makeText(context, "无法打开文件选择器", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, AppLocale.tr(context, "无法打开文件选择器", "Cannot open file picker"), Toast.LENGTH_SHORT).show()
                                     false
                                 }
                             }
@@ -446,7 +450,7 @@ fun NekoHubScreen(
                                 if (request?.isForMainFrame == true) {
                                     initialLoading = false
                                     loadError = error?.description?.toString()?.takeIf { it.isNotBlank() }
-                                        ?: "网络连接异常，请稍后重试"
+                                        ?: AppLocale.tr(context, "网络连接异常，请稍后重试", "Network error. Please retry.")
                                 }
                             }
 
@@ -537,7 +541,7 @@ fun NekoHubScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
-                                text = "无法打开 NekoHub",
+                                text = L("无法打开 NekoHub", "Cannot open NekoHub"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -555,7 +559,7 @@ fun NekoHubScreen(
                                     webViewRef?.loadUrl(entryUrl)
                                 }
                             ) {
-                                Text("重新加载")
+                                Text(L("重新加载", "Reload"))
                             }
                         }
                     }
@@ -593,7 +597,7 @@ fun NekoHubScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "关闭 NekoHub",
+                                contentDescription = L("关闭 NekoHub", "Close NekoHub"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -662,24 +666,24 @@ fun NekoHubScreen(
                                             oauthCardState = NekoHubOAuthCardState.Consent(
                                                 request = req,
                                                 identity = identity,
-                                                signError = err.message ?: "构造回调地址失败"
+                                                signError = err.message ?: AppLocale.tr(context, "构造回调地址失败", "Failed to build callback URL")
                                             )
                                             return@onSuccess
                                         }
                                         oauthCardState = NekoHubOAuthCardState.Hidden
                                         webViewRef?.loadUrl(callbackUrl)
-                                        Toast.makeText(context, "已完成学生身份验证", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppLocale.tr(context, "已完成学生身份验证", "Student identity verified"), Toast.LENGTH_SHORT).show()
                                     } else {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         clipboard?.setPrimaryClip(ClipData.newPlainText("sso_token", token))
                                         oauthCardState = NekoHubOAuthCardState.Hidden
-                                        Toast.makeText(context, "已生成授权凭证并复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, AppLocale.tr(context, "已生成授权凭证并复制到剪贴板", "Auth token copied to clipboard"), Toast.LENGTH_SHORT).show()
                                     }
                                 }.onFailure { err ->
                                     oauthCardState = NekoHubOAuthCardState.Consent(
                                         request = req,
                                         identity = identity,
-                                        signError = err.message ?: "签发认证凭证失败"
+                                        signError = err.message ?: AppLocale.tr(context, "签发认证凭证失败", "Failed to sign auth token")
                                     )
                                 }
                             }
@@ -732,13 +736,13 @@ private fun NekoHubLoadingOverlay(progress: Int) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "正在进入 NekoHub",
+                    text = L("正在进入 NekoHub", "Opening NekoHub"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "正在连接哈理工校园社区…",
+                    text = L("正在连接哈理工校园社区…", "Connecting to HRBUST campus community…"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -788,13 +792,13 @@ private fun NekoHubOAuthCard(
                     ) {
                         LoadingIndicator(modifier = Modifier.size(28.dp))
                         Text(
-                            text = "正在核验学生身份",
+                            text = L("正在核验学生身份", "Verifying Student Identity"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     Text(
-                        text = "正在向教务系统实时校验登录状态与学籍信息，绝不读取本地离线缓存…",
+                        text = L("正在向教务系统实时校验登录状态与学籍信息，绝不读取本地离线缓存…", "Verifying live session and enrollment with Academic Portal (never uses offline cache)…"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -803,7 +807,7 @@ private fun NekoHubOAuthCard(
                         horizontalArrangement = Arrangement.End
                     ) {
                         OutlinedButton(onClick = onDismiss) {
-                            Text("取消")
+                            Text(L("取消", "Cancel"))
                         }
                     }
                 }
@@ -828,13 +832,13 @@ private fun NekoHubOAuthCard(
                             }
                         }
                         Text(
-                            text = "请先登录教务系统",
+                            text = L("请先登录教务系统", "Sign in Required"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     Text(
-                        text = "收到学生身份认证请求，但当前未登录教务系统或会话已过期。",
+                        text = L("收到学生身份认证请求，但当前未登录教务系统或会话已过期。", "An identity verification was requested, but you are not signed in or your session expired."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -848,13 +852,13 @@ private fun NekoHubOAuthCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "安全说明",
+                                text = L("安全说明", "Security Note"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "为确保学生身份真实性，身份认证仅支持在线实时核验，不读取本地离线缓存。请先完成一次有效登录后再继续授权。",
+                                text = L("为确保学生身份真实性，身份认证仅支持在线实时核验，不读取本地离线缓存。请先完成一次有效登录后再继续授权。", "For authenticity, verification requires a live sign-in and never reads offline cache."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -862,7 +866,7 @@ private fun NekoHubOAuthCard(
                     }
                     if (state.detail.isNotBlank()) {
                         Text(
-                            text = "检测详情：${state.detail}",
+                            text = L("检测详情：${state.detail}", "Details: ${state.detail}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -872,17 +876,17 @@ private fun NekoHubOAuthCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
                     ) {
                         OutlinedButton(onClick = onDismiss) {
-                            Text("取消")
+                            Text(L("取消", "Cancel"))
                         }
                         Button(onClick = { onGoLogin(state.request) }) {
-                            Text("前往登录")
+                            Text(L("前往登录", "Sign In"))
                         }
                     }
                 }
 
                 is NekoHubOAuthCardState.Consent -> {
                     val targetHost = OAuthProtocol.redirectHost(state.request.redirectUri)
-                        .ifEmpty { "当前页面" }
+                        .ifEmpty { L("当前页面", "Current page") }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -902,7 +906,7 @@ private fun NekoHubOAuthCard(
                             }
                         }
                         Text(
-                            text = "授权提供哈理工学生身份",
+                            text = L("授权提供哈理工学生身份", "Authorize Student Identity"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -917,8 +921,8 @@ private fun NekoHubOAuthCard(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OAuthMetaRow("请求应用", state.request.clientId)
-                            OAuthMetaRow("回调来源", targetHost)
+                            OAuthMetaRow(L("请求应用", "App"), state.request.clientId)
+                            OAuthMetaRow(L("回调来源", "Callback"), targetHost)
                         }
                     }
 
@@ -932,20 +936,20 @@ private fun NekoHubOAuthCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "将实时提供以下非敏感学籍信息：",
+                                text = L("将实时提供以下非敏感学籍信息：", "Will share the following non-sensitive info:"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             state.request.scopes.forEach { scope ->
                                 val (label, rawVal) = OAuthProtocol.scopePreview(scope, state.identity)
-                                OAuthMetaRow(label, rawVal.ifBlank { "（未获取到）" })
+                                OAuthMetaRow(label, rawVal.ifBlank { L("（未获取到）", "(Unavailable)") })
                             }
                         }
                     }
 
                     Text(
-                        text = "隐私保护：不会提供真实姓名、身份证号、手机号、邮箱、教务密码或会话 Cookie。",
+                        text = L("隐私保护：不会提供真实姓名、身份证号、手机号、邮箱、教务密码或会话 Cookie。", "Privacy: never shares your real name, ID number, phone, email, password, or cookies."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -963,10 +967,10 @@ private fun NekoHubOAuthCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
                     ) {
                         OutlinedButton(onClick = onDismiss) {
-                            Text("拒绝")
+                            Text(L("拒绝", "Decline"))
                         }
                         Button(onClick = { onApprove(state.request, state.identity) }) {
-                            Text("同意授权")
+                            Text(L("同意授权", "Authorize"))
                         }
                     }
                 }
@@ -983,7 +987,7 @@ private fun NekoHubOAuthCard(
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "无法完成身份验证",
+                            text = L("无法完成身份验证", "Verification Failed"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -998,7 +1002,7 @@ private fun NekoHubOAuthCard(
                         horizontalArrangement = Arrangement.End
                     ) {
                         Button(onClick = onDismiss) {
-                            Text("关闭")
+                            Text(L("关闭", "Close"))
                         }
                     }
                 }

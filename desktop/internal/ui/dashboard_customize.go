@@ -16,33 +16,33 @@ import (
 	"github.com/Glassous/BetterHRBUST/desktop/internal/theme"
 )
 
-func dashboardCardTitle(id string) string {
+func dashboardCardTitle(s *app.State, id string) string {
 	switch id {
 	case app.DashboardCardGPA:
-		return "总 GPA（五分制）"
+		return s.T("desktop.dashCust.card.gpa")
 	case app.DashboardCardSemester:
-		return "学期进度"
+		return s.T("desktop.dashCust.card.semester")
 	case app.DashboardCardExam:
-		return "近期考试倒计时"
+		return s.T("desktop.dashCust.card.exam")
 	case app.DashboardCardPlan:
-		return "培养方案学分"
+		return s.T("desktop.dashCust.card.plan")
 	case app.DashboardCardAudit:
-		return "学业口径核对"
+		return s.T("desktop.dashCust.card.audit")
 	case app.DashboardCardNotices:
-		return "最新教务通知"
+		return s.T("desktop.dashCust.card.notices")
 	default:
 		return id
 	}
 }
 
-func dashboardLibraryTitle(key string) string {
+func dashboardLibraryTitle(s *app.State, key string) string {
 	switch key {
 	case app.DashboardHeaderGreeting:
-		return "顶部概览文字"
+		return s.T("desktop.dashCust.hdr.greeting")
 	case app.DashboardHeaderCourses:
-		return "课程表预告"
+		return s.T("desktop.dashCust.hdr.courses")
 	default:
-		return dashboardCardTitle(key)
+		return dashboardCardTitle(s, key)
 	}
 }
 
@@ -76,7 +76,7 @@ func buildDashboardCustomizableCard(c *ui.Context, s *app.State, th *md3e.Theme,
 	d := &s.Dashboard
 	cs := th.Colors
 	customizing := d.Customizing && !d.CoverEditorOpen
-	title := dashboardCardTitle(cardID)
+	title := dashboardCardTitle(s, cardID)
 
 	var dragHandle ui.Handle
 	wrapper := ui.Box(c.Key("dash-card-wrap-" + cardID)).FillWidth().MinWidth(0)
@@ -117,7 +117,7 @@ func buildDashboardCustomizableCard(c *ui.Context, s *app.State, th *md3e.Theme,
 			renderDashboardCard(c, s, th, cardID, summary, planData, noticesData, !customizing)
 		})
 		if customizing {
-			remove := md3e.IconButton(c.Key("dash-remove-"+cardID), "移除卡片："+title, symbols.Close.Draw, md3e.IconButtonOptions{
+			remove := md3e.IconButton(c.Key("dash-remove-"+cardID), s.T("desktop.dashCust.removeCard", "title", title), symbols.Close.Draw, md3e.IconButtonOptions{
 				Variant: md3e.IconButtonFilled,
 				Size:    tokens.SizeXS,
 			}).Absolute().Top(8).Right(8).ZIndex(30)
@@ -239,7 +239,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	d := &s.Dashboard
 	cs := th.Colors
 	if !s.Snapshot.LoggedIn() {
-		loginBtn := md3e.Button(c.Key("dash-login-btn"), "登录教务", md3e.ButtonOptions{
+		loginBtn := md3e.Button(c.Key("dash-login-btn"), s.T("desktop.dashCust.loginBtn"), md3e.ButtonOptions{
 			Variant:     md3e.ButtonFilled,
 			Size:        tokens.SizeS,
 			LeadingIcon: symbols.VpnKey.Draw,
@@ -251,9 +251,9 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	}
 
 	hasCover := dashboardHasCover(s)
-	coverLabel := "设置封面"
+	coverLabel := s.T("desktop.dashCust.setCover")
 	if d.Layout.CoverFile != "" {
-		coverLabel = "调整封面"
+		coverLabel = s.T("desktop.dashCust.adjustCover")
 	}
 
 	items := make([]actionMenuItem, 0, 4)
@@ -272,7 +272,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	if hasCover {
 		items = append(items, actionMenuItem{
 			Key:      "dash-menu-monet",
-			Label:    "莫奈取色",
+			Label:    s.T("desktop.dashCust.monet"),
 			IsToggle: true,
 			Checked:  &d.Layout.CoverMonet,
 			OnToggle: func(v bool) {
@@ -283,7 +283,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 	items = append(items,
 		actionMenuItem{
 			Key:   "dash-menu-landscape",
-			Label: "风景主题",
+			Label: s.T("desktop.dashCust.landscape"),
 			OnClick: func() {
 				s.CloseDashboardMenu()
 				d.LandscapeOpen = true
@@ -291,7 +291,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 		},
 		actionMenuItem{
 			Key:   "dash-menu-customize",
-			Label: "自定义主页",
+			Label: s.T("desktop.dashCust.customize"),
 			OnClick: func() {
 				s.EnterDashboardCustomize()
 			},
@@ -310,7 +310,7 @@ func buildDashboardNormalActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 			button := ui.ButtonBase(c.Key("dash-more-button")).
 				Fill().
 				FocusRing(false).
-				Label("更多选项")
+				Label(s.T("desktop.dashCust.moreOptions"))
 			if button.Clicked() {
 				s.ToggleDashboardMenu()
 			}
@@ -340,24 +340,24 @@ func buildDashboardEditActions(c *ui.Context, s *app.State, th *md3e.Theme) {
 		AlignItems(ui.End).
 		ZIndex(50).
 		Children(func() {
-			if md3e.Button(c.Key("dash-save-customize"), "保存", md3e.ButtonOptions{
+			if md3e.Button(c.Key("dash-save-customize"), s.T("desktop.common.save"), md3e.ButtonOptions{
 				Variant:     md3e.ButtonFilled,
 				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Check.Draw,
 			}).Clicked() {
 				s.SaveDashboardCustomize()
 			}
-			if md3e.Button(c.Key("dash-edit-landscape"), "风景主题", md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS}).Clicked() {
+			if md3e.Button(c.Key("dash-edit-landscape"), s.T("desktop.dashCust.landscape"), md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS}).Clicked() {
 				s.Dashboard.LandscapeOpen = true
 			}
-			if md3e.Button(c.Key("dash-reset-customize"), "重置预设", md3e.ButtonOptions{
+			if md3e.Button(c.Key("dash-reset-customize"), s.T("desktop.dashCust.resetPreset"), md3e.ButtonOptions{
 				Variant:     md3e.ButtonTonal,
 				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Undo.Draw,
 			}).Clicked() {
 				s.ResetDashboardDraft()
 			}
-			if md3e.Button(c.Key("dash-cancel-customize"), "取消", md3e.ButtonOptions{
+			if md3e.Button(c.Key("dash-cancel-customize"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 				Variant:     md3e.ButtonOutlined,
 				Size:        tokens.SizeS,
 				LeadingIcon: symbols.Close.Draw,
@@ -372,18 +372,18 @@ func buildDashboardExitConfirmDialog(c *ui.Context, s *app.State) {
 		return
 	}
 	theme.AlertDialog(c.Key("dash-exit-confirm-dialog"), &s.Dashboard.ExitConfirmOpen, md3e.AlertDialogOptions{
-		Headline:       "退出自定义主页？",
-		SupportingText: "当前布局调整尚未保存，是否保存后再退出？",
+		Headline:       s.T("desktop.dashCust.exitTitle"),
+		SupportingText: s.T("desktop.dashCust.exitBody"),
 		DismissOnScrim: true,
 		Width:          420,
 		Dismiss: &md3e.DialogAction{
-			Label: "不保存退出",
+			Label: s.T("desktop.dashCust.discardExit"),
 			OnClick: func() {
 				s.CancelDashboardCustomize()
 			},
 		},
 		Confirm: &md3e.DialogAction{
-			Label: "保存并退出",
+			Label: s.T("desktop.dashCust.saveExit"),
 			OnClick: func() {
 				s.SaveDashboardCustomize()
 			},
@@ -411,7 +411,7 @@ func buildDashboardResizeHandle(c *ui.Context, s *app.State, cs tokens.ColorSche
 		Height(40).
 		Justify(ui.Center).
 		AlignItems(ui.Center).
-		Label("拖动调整顶部图片高度").
+		Label(s.T("desktop.dashCust.resizeAlt")).
 		Role(ui.RoleButton)
 	handle.Children(func() {
 		pill := ui.Row(c.Key("dash-resize-pill")).
@@ -426,9 +426,9 @@ func buildDashboardResizeHandle(c *ui.Context, s *app.State, cs tokens.ColorSche
 			ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 				symbols.DragHandle.Draw(p, r, ink)
 			})
-			text := "长按拖动调整顶部高度"
+			text := s.T("desktop.dashCust.resizeHold")
 			if directDrag {
-				text = "拖动调整顶部高度"
+				text = s.T("desktop.dashCust.resizeDrag")
 			}
 			md3e.LabelText(c, text, md3e.TextOptions{
 				Role:  tokens.LabelSmall,
@@ -518,11 +518,11 @@ func buildDashboardHeaderPreview(c *ui.Context, s *app.State, th *md3e.Theme, ke
 	cs := th.Colors
 	bg := cs.PrimaryContainer
 	fg := cs.OnPrimaryContainer
-	desc := "今日问候、日期与学期周次"
+	desc := s.T("desktop.dashCust.prevGreetDesc")
 	if key == app.DashboardHeaderCourses {
 		bg = cs.SecondaryContainer
 		fg = cs.OnSecondaryContainer
-		desc = "今日 / 明日课程焦点与快捷入口"
+		desc = s.T("desktop.dashCust.prevCourseDesc")
 	}
 	ui.Column(c.Key("dash-lib-preview-" + key)).
 		FillWidth().
@@ -532,7 +532,7 @@ func buildDashboardHeaderPreview(c *ui.Context, s *app.State, th *md3e.Theme, ke
 		Padding(16).
 		Gap(6).
 		Children(func() {
-			md3e.TitleText(c, dashboardLibraryTitle(key), md3e.TextOptions{
+			md3e.TitleText(c, dashboardLibraryTitle(s, key), md3e.TextOptions{
 				Role:       tokens.TitleMedium,
 				Emphasized: true,
 				Color:      fg,
@@ -541,7 +541,7 @@ func buildDashboardHeaderPreview(c *ui.Context, s *app.State, th *md3e.Theme, ke
 				Role:  tokens.BodySmall,
 				Color: fg.Alpha(0.82),
 			})
-			md3e.LabelText(c, "点击追加恢复 · 长按拖入目标位置", md3e.TextOptions{
+			md3e.LabelText(c, s.T("desktop.dashCust.prevHint"), md3e.TextOptions{
 				Role:  tokens.LabelSmall,
 				Color: fg.Alpha(0.7),
 			})
@@ -551,13 +551,13 @@ func buildDashboardHeaderPreview(c *ui.Context, s *app.State, th *md3e.Theme, ke
 
 func buildDashboardLibraryItem(c *ui.Context, s *app.State, th *md3e.Theme, key string, summary query.SummaryData, planData query.PlanData, noticesData query.NoticesData) {
 	d := &s.Dashboard
-	title := dashboardLibraryTitle(key)
+	title := dashboardLibraryTitle(s, key)
 	item := ui.Box(c.Key("dash-library-item-" + key)).
 		FillWidth().
 		MinWidth(0).
 		Radius(24).
 		Clip().
-		Label("组件 " + title)
+		Label(s.T("desktop.dashCust.widgetAlt", "title", title))
 	item.Children(func() {
 		content := ui.Box(c.Key("dash-library-content-" + key)).FillWidth().MinWidth(0)
 		content.Children(func() {
@@ -675,12 +675,12 @@ func buildDashboardLibrarySheet(c *ui.Context, s *app.State, th *md3e.Theme, sum
 				Radius(26).
 				AlignItems(ui.Center).
 				Gap(8).
-				Label("组件库")
+				Label(s.T("desktop.dashCust.library"))
 			header.Children(func() {
 				ui.Box(c).Width(40).Height(4).Radius(2).Background(cs.OnSurfaceVariant.Alpha(0.45))
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						md3e.TitleText(c, "组件库", md3e.TextOptions{
+						md3e.TitleText(c, s.T("desktop.dashCust.library"), md3e.TextOptions{
 							Role:       tokens.TitleMedium,
 							Emphasized: true,
 							Color:      cs.OnSurface,
@@ -694,7 +694,7 @@ func buildDashboardLibrarySheet(c *ui.Context, s *app.State, th *md3e.Theme, sum
 						}
 					})
 					if expanded {
-						md3e.LabelText(c, "点击追加 · 长按拖入", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.dashCust.libHint"), md3e.TextOptions{
 							Role:  tokens.LabelSmall,
 							Color: cs.OnSurfaceVariant,
 						})
@@ -737,7 +737,7 @@ func buildDashboardLibraryDragGhost(c *ui.Context, s *app.State, th *md3e.Theme)
 		return
 	}
 	cs := th.Colors
-	title := dashboardLibraryTitle(d.LibraryDragKey)
+	title := dashboardLibraryTitle(s, d.LibraryDragKey)
 	left := clampF32(d.PointerX-110, 8, 99999)
 	top := clampF32(d.PointerY-24, 8, 99999)
 	chip := ui.Row(c.Key("dash-library-drag-ghost")).
@@ -752,7 +752,7 @@ func buildDashboardLibraryDragGhost(c *ui.Context, s *app.State, th *md3e.Theme)
 		Gap(6).
 		AlignItems(ui.Center)
 	chip.Children(func() {
-		md3e.LabelText(c, "拖入概览页："+title, md3e.TextOptions{
+		md3e.LabelText(c, s.T("desktop.dashCust.dragGhost", "title", title), md3e.TextOptions{
 			Role:       tokens.LabelMedium,
 			Emphasized: true,
 			Color:      cs.OnPrimaryContainer,
@@ -963,25 +963,25 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 				Gap(rowItemGap).
 				AlignItems(ui.Center).
 				Children(func() {
-					cancel := buildCoverEditorAction(c, th, "dash-cover-cancel", "取消", actionSize, false).
+					cancel := buildCoverEditorAction(c, th, "dash-cover-cancel", s.T("desktop.common.cancel"), actionSize, false).
 						Grow(1).Basis(0)
 					cancel.Children(func() {
-						md3e.TextWith(c, "取消", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+						md3e.TextWith(c, s.T("desktop.common.cancel"), md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 					})
 					if cancel.Clicked() {
 						s.CancelDashboardCoverEditor()
 					}
 
-					reselect := buildCoverEditorAction(c, th, "dash-cover-reselect", "重选图片", actionSize, false).
+					reselect := buildCoverEditorAction(c, th, "dash-cover-reselect", s.T("desktop.dashCust.reselectImg"), actionSize, false).
 						Grow(1).Basis(0)
 					reselect.Children(func() {
-						md3e.TextWith(c, "重选图片", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+						md3e.TextWith(c, s.T("desktop.dashCust.reselectImg"), md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 					})
 					if reselect.Clicked() {
 						s.PickDashboardCover()
 					}
 
-					confirm := buildCoverEditorAction(c, th, "dash-cover-confirm", "确定", actionSize, true).
+					confirm := buildCoverEditorAction(c, th, "dash-cover-confirm", s.T("desktop.common.confirm"), actionSize, true).
 						Width(actionSize)
 					iconSize := actionSize * 0.5
 					confirm.Children(func() {
@@ -1014,7 +1014,7 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 				}
 				playback.Children(func() {
 					ui.Box(c).Padding(0, 6, 0, 12).Children(func() {
-						md3e.LabelText(c, "播放方式", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.dashCust.playback"), md3e.TextOptions{
 							Role:  tokens.LabelMedium,
 							Color: cs.OnSurfaceVariant,
 						})
@@ -1023,8 +1023,8 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 					for _, item := range []struct {
 						key, label, value string
 					}{
-						{"dash-cover-playback-once", "播完停止", app.DashboardCoverPlaybackOnce},
-						{"dash-cover-playback-loop", "循环播放", app.DashboardCoverPlaybackLoop},
+						{"dash-cover-playback-once", s.T("desktop.dashCust.playOnce"), app.DashboardCoverPlaybackOnce},
+						{"dash-cover-playback-loop", s.T("desktop.dashCust.playLoop"), app.DashboardCoverPlaybackLoop},
 					} {
 						selected := app.NormalizeDashboardCoverPlayback(d.CoverDraftPlayback) == item.value
 						opt := ui.ButtonBase(c.Key(item.key)).
@@ -1061,12 +1061,12 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 				AlignItems(ui.Center).
 				Children(func() {
 					prevMonet := d.CoverDraftMonet
-					monet := buildCoverEditorAction(c, th, "dash-cover-monet-row", "莫奈取色", actionSize, false).
+					monet := buildCoverEditorAction(c, th, "dash-cover-monet-row", s.T("desktop.dashCust.monet"), actionSize, false).
 						Grow(1.25).Basis(0).Padding(0, 18, 0, 14)
 					monet.Children(func() {
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 							ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-								md3e.TextWith(c, "莫奈取色", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+								md3e.TextWith(c, s.T("desktop.dashCust.monet"), md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 							})
 							theme.LiquidGlassSwitch(c.Key("dash-cover-monet"), &d.CoverDraftMonet)
 						})
@@ -1078,10 +1078,10 @@ func buildDashboardCoverEditorOverlay(c *ui.Context, s *app.State, th *md3e.Them
 						s.ApplyDashboardCoverMonet(d.CoverDraftMonet)
 					}
 
-					restore := buildCoverEditorAction(c, th, "dash-cover-restore-default", "移除封面", actionSize, false).
+					restore := buildCoverEditorAction(c, th, "dash-cover-restore-default", s.T("desktop.dashCust.removeCover"), actionSize, false).
 						Grow(0.95).Basis(0)
 					restore.Children(func() {
-						md3e.TextWith(c, "移除封面", md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
+						md3e.TextWith(c, s.T("desktop.dashCust.removeCover"), md3e.TextOptions{Role: tokens.TitleMedium, Color: cs.OnSurface})
 					})
 					if restore.Clicked() {
 						s.RestoreDefaultDashboardCover()

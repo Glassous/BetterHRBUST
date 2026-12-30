@@ -1,10 +1,12 @@
 <script setup>
 import { computed } from 'vue'
+import LanguageSwitch from './LanguageSwitch.vue'
 import {
   GITHUB_REPO,
   RELEASES
 } from '../links.js'
 import { releaseAsset, releasePageUrl } from '../release-service.js'
+import { useI18n } from '../composables/useI18n.js'
 
 const props = defineProps({
   dark: { type: Boolean, default: false },
@@ -13,92 +15,50 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['toggle-theme'])
+const { t } = useI18n()
 
 const logo = `${import.meta.env.BASE_URL}BetterHRBUST.png`
 const asset = (name) => `${import.meta.env.BASE_URL}${name}`
 
 const ipaAsset = computed(() => releaseAsset(props.release, /-ios-unsigned\.ipa$/i))
-const displayVersion = computed(() => props.release?.tag_name || '未核对')
+const displayVersion = computed(() => props.release?.tag_name || t('iosDocs.unverified'))
 const releaseHref = computed(() => releasePageUrl(props.release))
 const ipaDownloadUrl = computed(() => ipaAsset.value?.browser_download_url || releaseHref.value)
 const ipaStatus = computed(() => {
-  if (!props.release) return props.releaseSource === 'loading' ? '正在核对 IPA 附件…' : '未能获取版本信息，请在发布页核对 IPA 附件'
-  const stale = props.release.stale ? ' · 镜像缓存，可能不是最新版本' : ''
-  if (!ipaAsset.value) return `${displayVersion.value} 暂未列出 IPA 附件${stale}`
-  return `${displayVersion.value} · ${props.releaseSource === 'mirror' && ipaAsset.value.mirrored ? '国内加速通道' : 'GitHub Release'}${stale}`
+  if (!props.release) {
+    return props.releaseSource === 'loading' ? t('iosDocs.statusLoading') : t('iosDocs.statusUnavailable')
+  }
+  const stale = props.release.stale ? t('iosDocs.statusStaleSuffix') : ''
+  if (!ipaAsset.value) {
+    return t('iosDocs.statusNoIpa', { version: displayVersion.value, stale })
+  }
+  const channel =
+    props.releaseSource === 'mirror' && ipaAsset.value.mirrored
+      ? t('iosDocs.statusMirror')
+      : t('iosDocs.statusGithub')
+  return `${displayVersion.value} · ${channel}${stale}`
 })
 
-const steps = [
-  {
-    num: '01',
-    title: '准备安装环境',
-    desc: '准备一台运行 iOS 26.0 及以上的 iPhone 或 iPad（支持 iPhone、iPhone Duo 折叠屏与 iPad），一个你自己的免费 Apple ID，以及一台 Windows 或 macOS 电脑（仅首次配对 SideStore 时需要）。'
-  },
-  {
-    num: '02',
-    title: '下载未签名 .ipa 安装包',
-    desc: '点击页面上方「下载未签名 IPA」按钮，将 BetterHRBUST 的未签名 Release 安装包保存到手机「文件」应用。无需付费开发者账号，安装包本身不包含任何模拟数据或演示入口。'
-  },
-  {
-    num: '03',
-    title: '安装并配对 SideStore',
-    desc: '按 SideStore 官方文档在电脑端安装 AltServer / iloader，并将 SideStore 安装到 iPhone/iPad。使用你的免费 Apple ID 完成首次登录与设备配对（生成 pairing file），确保电脑端与手机完成绑定。'
-  },
-  {
-    num: '04',
-    title: '启用本地 VPN 并导入 .ipa',
-    desc: '在手机上开启 SideStore 所需的本地 VPN（如 LocalDevVPN / WireGuard 配置），打开 SideStore → My Apps → 点击左上角「+」号，选择刚下载的 BetterHRBUST 未签名 .ipa，等待设备端自动签名并安装完成。'
-  },
-  {
-    num: '05',
-    title: '登录教务并开始使用',
-    desc: '在主屏幕打开 BetterHRBUST。校内可直接使用「校园网直连」登录；校外请在登录页切换到「校外 aTrust」通道完成统一身份认证。'
-  }
-]
-
-const faqs = [
-  {
-    q: '为什么不直接上架 App Store？',
-    a: '目前暂未具备上架 App Store 的条件，因此通过 GitHub Actions 在 macOS 环境编译未签名 Release .ipa，供同学使用 SideStore 自签安装。所有构建流程均公开透明，可在 GitHub 仓库查看。'
-  },
-  {
-    q: '需要提供我的 Apple ID 给开发者吗？',
-    a: '完全不需要。你的 Apple ID 仅在你自己的设备上由 SideStore 用于本地重签名与续签，开发者不会接触任何账号、密码或证书信息。'
-  },
-  {
-    q: '免费 Apple ID 有哪些限制？',
-    a: '免费账号签名的应用每 7 天需要续签一次（在 SideStore 中开启本地 VPN 后点击 Refresh 即可，无需再连电脑）；同时每个免费账号最多激活 3 个侧载 App（SideStore 自身通常占 1 个，剩余 2 个槽位）。'
-  },
-  {
-    q: '以后更新新版本会丢失课表和登录状态吗？',
-    a: '不会。只要使用同一个 Apple ID 在 SideStore 中直接导入新版 .ipa 覆盖安装，本地缓存与 Keychain 数据都会保留。如果卸载重装或更换 Apple ID，则需要重新登录同步。'
-  },
-  {
-    q: '安装时提示链接 404 或暂无文件怎么办？',
-    a: '本页仅在版本接口列出未签名 .ipa 附件时提供直链。若暂未能核对附件，请稍后再访问本页或前往 GitHub Releases 查看进度。'
-  },
-  {
-    q: '隐私与安全性如何保障？',
-    a: 'Release 打包阶段已在编译器层面物理剔除全部模拟数据与调试入口，并在 CI 中进行二进制扫描校验。你的学籍数据、密码与自选 AI API Key 仅保存在本机 Keychain 与本地缓存中。'
-  }
-]
+const steps = computed(() => t('iosDocs.steps'))
+const faqs = computed(() => t('iosDocs.faqs'))
 </script>
 
 <template>
-  <a class="skip-link" href="#docs-main">跳转到内容</a>
+  <a class="skip-link" href="#docs-main">{{ t('common.skipToContent') }}</a>
 
   <header class="site-header">
     <a class="brand" href="#/">
-      <img :src="logo" alt="BetterHRBUST 图标" width="28" height="28" />
+      <img :src="logo" :alt="t('common.brandIconAlt')" width="28" height="28" />
       BetterHRBUST
     </a>
-    <nav aria-label="文档导航">
-      <a href="#/">← 返回主页</a>
-      <a href="#downloads" class="hide-mobile">全部下载</a>
-      <a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a>
+    <nav :aria-label="t('nav.docsLabel')">
+      <a href="#/">{{ t('nav.backHome') }}</a>
+      <a href="#downloads" class="hide-mobile">{{ t('nav.allDownloads') }}</a>
+      <a :href="GITHUB_REPO" target="_blank" rel="noopener">{{ t('common.github') }} ↗</a>
+      <LanguageSwitch :variant="dark ? 'dark' : 'release'" />
       <button
         class="theme-toggle"
-        :aria-label="dark ? '切换浅色主题' : '切换深色主题'"
+        :aria-label="dark ? t('common.switchToLight') : t('common.switchToDark')"
         @click="emit('toggle-theme')"
       >
         {{ dark ? '☾' : '☼' }}
@@ -109,17 +69,16 @@ const faqs = [
   <main id="docs-main" class="docs-page section-container">
     <section class="docs-hero">
       <div class="docs-hero-copy">
-        <span class="eyebrow">iOS 安装文档 · SideStore 自签指南</span>
-        <h1>在 iPhone 与 iPad 上<br />安装 BetterHRBUST。</h1>
+        <span class="eyebrow">{{ t('iosDocs.eyebrow') }}</span>
+        <h1>{{ t('iosDocs.titleLine1') }}<br />{{ t('iosDocs.titleLine2') }}</h1>
         <p class="docs-lead">
-          BetterHRBUST iOS 端基于原生 SwiftUI 构建，支持 iPhone、iPhone Duo 折叠屏与 iPad。因暂未上架 App Store，
-          发布时提供<strong>未签名 Release .ipa</strong>，通过 SideStore 在本机自签安装。
+          {{ t('iosDocs.leadBefore') }}<strong>{{ t('iosDocs.leadStrong') }}</strong>{{ t('iosDocs.leadAfter') }}
         </p>
 
         <div class="docs-meta-pills">
-          <span>目标版本：{{ displayVersion }}</span>
-          <span>系统要求：iOS 26.0+</span>
-          <span>签名方式：SideStore / AltStore</span>
+          <span>{{ t('iosDocs.targetVersion', { version: displayVersion }) }}</span>
+          <span>{{ t('iosDocs.sysReq') }}</span>
+          <span>{{ t('iosDocs.signMethod') }}</span>
         </div>
       </div>
 
@@ -133,7 +92,7 @@ const faqs = [
             height="36"
           />
           <div>
-            <h2>未签名 IPA 下载</h2>
+            <h2>{{ t('iosDocs.cardTitle') }}</h2>
             <small>
               {{ ipaStatus }}
             </small>
@@ -141,8 +100,7 @@ const faqs = [
         </div>
 
         <p class="docs-card-note">
-          此文件为未签名 <code>.ipa</code>，直接点击无法在 Safari 内安装，
-          请保存后按下方步骤导入 SideStore 完成签名。
+          {{ t('iosDocs.cardNoteBefore') }}<code>.ipa</code>{{ t('iosDocs.cardNoteAfter') }}
         </p>
 
         <div class="docs-card-actions">
@@ -152,7 +110,7 @@ const faqs = [
             target="_blank"
             rel="noopener"
           >
-            {{ ipaAsset ? `下载未签名 IPA (${displayVersion})` : '查看发布页（IPA）' }} ↗
+            {{ ipaAsset ? t('iosDocs.downloadIpa', { version: displayVersion }) : t('iosDocs.viewReleaseIpa') }} ↗
           </a>
           <a
             class="button quiet"
@@ -160,24 +118,24 @@ const faqs = [
             target="_blank"
             rel="noopener"
           >
-            查看 {{ release ? displayVersion : '最新' }} Release 页面 ↗
+            {{ t('iosDocs.viewReleasePage', { version: release ? displayVersion : t('iosDocs.latest') }) }}
           </a>
         </div>
 
         <div class="docs-card-links">
           <a href="https://sidestore.io/" target="_blank" rel="noopener noreferrer">
-            SideStore 官网 ↗
+            {{ t('iosDocs.sidestoreSite') }}
           </a>
           <a :href="RELEASES" target="_blank" rel="noopener noreferrer">
-            历史版本 ↗
+            {{ t('iosDocs.historyVersions') }}
           </a>
         </div>
       </aside>
     </section>
 
     <section class="docs-section" aria-labelledby="docs-steps-title">
-      <span class="eyebrow">安装步骤</span>
-      <h2 id="docs-steps-title">五步完成自签安装。</h2>
+      <span class="eyebrow">{{ t('iosDocs.stepsEyebrow') }}</span>
+      <h2 id="docs-steps-title">{{ t('iosDocs.stepsTitle') }}</h2>
       <ol class="docs-steps">
         <li v-for="step in steps" :key="step.num">
           <span class="docs-step-num">{{ step.num }}</span>
@@ -190,8 +148,8 @@ const faqs = [
     </section>
 
     <section class="docs-section" aria-labelledby="docs-faq-title">
-      <span class="eyebrow">常见问题</span>
-      <h2 id="docs-faq-title">自签与续签注意事项。</h2>
+      <span class="eyebrow">{{ t('iosDocs.faqEyebrow') }}</span>
+      <h2 id="docs-faq-title">{{ t('iosDocs.faqTitle') }}</h2>
       <div class="faq-grid">
         <details v-for="item in faqs" :key="item.q" class="faq-item">
           <summary>{{ item.q }}</summary>
@@ -201,9 +159,9 @@ const faqs = [
     </section>
 
     <section class="docs-bottom-nav">
-      <a class="button quiet" href="#/">← 返回主页查看全端功能</a>
+      <a class="button quiet" href="#/">{{ t('iosDocs.bottomBackHome') }}</a>
       <a class="button secondary" :href="`${GITHUB_REPO}/issues`" target="_blank" rel="noopener">
-        遇到问题？提交反馈 ↗
+        {{ t('iosDocs.bottomFeedback') }}
       </a>
     </section>
   </main>
@@ -211,13 +169,14 @@ const faqs = [
   <footer class="site-footer">
     <div class="footer-main">
       <span>BetterHRBUST</span>
-      <a href="#/">返回主页</a>
-      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT License ↗</a>
-      <a :href="GITHUB_REPO" target="_blank" rel="noopener">GitHub ↗</a>
+      <a href="#/">{{ t('nav.backHome') }}</a>
+      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">{{ t('common.mitLicense') }} ↗</a>
+      <a :href="GITHUB_REPO" target="_blank" rel="noopener">{{ t('common.github') }} ↗</a>
+      <LanguageSwitch :variant="dark ? 'dark' : 'release'" drop-up />
     </div>
     <div class="footer-beian">
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-        粤ICP备2026170015号
+        {{ t('common.beianIcp') }}
       </a>
       <a
         href="https://beian.mps.gov.cn/#/query/webSearch"
@@ -225,8 +184,8 @@ const faqs = [
         rel="noopener noreferrer"
         class="beian-gongan"
       >
-        <img :src="asset('beian-gongan.png')" alt="公安联网备案图标" width="16" height="16" />
-        <span>粤公网安备 44011802001668号</span>
+        <img :src="asset('beian-gongan.png')" :alt="t('common.beianGonganAlt')" width="16" height="16" />
+        <span>{{ t('common.beianGongan') }}</span>
       </a>
     </div>
   </footer>

@@ -109,7 +109,7 @@ struct MainShellView: View {
                     SecondaryHostView(page: rootPage)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("关闭") { app.secondaryStack.removeAll() }
+                                Button(L10n.t("关闭", "Close")) { app.secondaryStack.removeAll() }
                             }
                         }
                         .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -128,7 +128,7 @@ struct MainShellView: View {
                 )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("关闭") { app.webTarget = nil }
+                        Button(L10n.t("关闭", "Close")) { app.webTarget = nil }
                     }
                 }
             }
@@ -169,8 +169,8 @@ struct MainShellView: View {
             Divider()
                 .padding(.vertical, 2)
 
-            sidebarSection(title: "教务查询", pages: SecondaryPage.sidebarAcademicPages)
-            sidebarSection(title: "校园与服务", pages: SecondaryPage.sidebarCampusPages)
+            sidebarSection(title: L10n.t("教务查询", "Academic Queries"), pages: SecondaryPage.sidebarAcademicPages)
+            sidebarSection(title: L10n.t("校园与服务", "Campus & Services"), pages: SecondaryPage.sidebarCampusPages)
         }
         .padding(.top, 4)
         .padding(.bottom, 12)
@@ -314,9 +314,9 @@ struct SecondaryHostView: View {
         case .portalFiles:
             PortalFilesView()
         case .portalAllNotices:
-            PortalAllArticlesView(title: "全部公告", columnId: PortalCatalog.notices.id, items: app.portalNotices)
+            PortalAllArticlesView(title: L10n.t("全部公告", "All Notices"), columnId: PortalCatalog.notices.id, items: app.portalNotices)
         case .portalAllNews:
-            PortalAllArticlesView(title: "全部教学新闻", columnId: PortalCatalog.news.id, items: app.portalNews)
+            PortalAllArticlesView(title: L10n.t("全部教学新闻", "All Academic News"), columnId: PortalCatalog.news.id, items: app.portalNews)
         case .courseLibrary:
             CourseLibraryView()
         case .nativeEntries:
@@ -329,10 +329,12 @@ struct SecondaryHostView: View {
             LicensesView()
         case .campusServices:
             CampusServicesView()
+        case .language:
+            LanguageSettingsView()
         case .webContainer:
             WebContainerView(
                 url: app.webTarget?.url ?? AcademicHttpClient.officialBase + "index_new.jsp",
-                title: app.webTarget?.title ?? "教务原站",
+                title: app.webTarget?.title ?? L10n.t("教务原站", "Academic Portal"),
                 restrictCampusHosts: false
             )
         }

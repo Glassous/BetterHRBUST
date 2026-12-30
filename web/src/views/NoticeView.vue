@@ -3,14 +3,14 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
       <!-- 教学运行公告列表 -->
       <div class="lg:col-span-2">
-        <UiCard title="教学运行公告" bodyClass="p-0">
+        <UiCard :title="t('notice.cardTitle')" bodyClass="p-0">
           <template #header-action>
             <div class="flex items-center gap-2.5">
-              <span class="text-[13px] text-[var(--app-color-on-surface-muted)] hidden sm:inline">周次筛选：</span>
+              <span class="text-[13px] text-[var(--app-color-on-surface-muted)] hidden sm:inline">{{ t('notice.weekFilterLabel') }}</span>
               <UiSelect
                 v-model="selectedWeek"
                 :items="weekItems"
-                aria-label="周次筛选"
+                :aria-label="t('notice.weekFilterAria')"
                 size="sm"
                 custom-class="min-w-[9rem]"
                 @change="fetchNotices"
@@ -18,19 +18,19 @@
             </div>
           </template>
 
-          <p v-if="cacheDate" class="px-5 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">显示 {{ cacheDate }} 的缓存 · 重新连接教务可更新</p>
+          <p v-if="cacheDate" class="px-5 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">{{ t('notice.cacheBanner', { date: cacheDate }) }}</p>
           <div v-if="loading" class="py-12 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
             <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-            正在拉取教务运行公告与校历...
+            {{ t('notice.loading') }}
           </div>
 
           <div v-else-if="loadFailed" class="py-10 px-6 text-center text-[13px] text-[var(--app-color-on-surface-muted)] space-y-3">
-            <p>本周公告加载失败，请检查网络后重试</p>
-            <UiButton variant="outline" size="sm" @click="fetchNotices">重新加载</UiButton>
+            <p>{{ t('notice.loadFailed') }}</p>
+            <UiButton variant="outline" size="sm" @click="fetchNotices">{{ t('common.reload') }}</UiButton>
           </div>
 
           <div v-else-if="notices.length === 0" class="py-12 px-6 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-            本周教务在线暂无最新运行公告通知
+            {{ t('notice.empty') }}
           </div>
 
           <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
@@ -43,7 +43,7 @@
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2.5 mb-1.5">
-                  <UiBadge size="sm" variant="default">教务运行</UiBadge>
+                  <UiBadge size="sm" variant="default">{{ t('notice.badge') }}</UiBadge>
                   <span v-if="n.date" class="text-[13px] text-[var(--app-color-on-surface-muted)] font-mono num-tabular">{{ n.date }}</span>
                 </div>
                 <h4 class="text-[15px] font-medium text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors line-clamp-2 leading-relaxed">
@@ -51,7 +51,7 @@
                 </h4>
               </div>
               <span class="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--md-sys-color-primary)] shrink-0 pt-0.5">
-                <span>详情</span>
+                <span>{{ t('common.details') }}</span>
                 <Icon name="chevron-right" customClass="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </span>
             </button>
@@ -61,7 +61,7 @@
 
       <!-- 校历关键周次节点 -->
       <div>
-        <UiCard title="校历关键周次节点 (全校日历)">
+        <UiCard :title="t('notice.calendarTitle')">
           <div class="space-y-4 text-[13px]">
             <a
               :href="calendarSource"
@@ -69,7 +69,7 @@
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1.5 text-[var(--md-sys-color-primary)] hover:underline font-medium"
             >
-              <span>查看教务处官方校历</span>
+              <span>{{ t('notice.officialCalendar') }}</span>
               <Icon name="external-link" customClass="w-3.5 h-3.5" />
             </a>
 
@@ -97,12 +97,12 @@
     <!-- 公告正文弹窗 -->
     <UiModal
       v-model="showModal"
-      :title="activeNotice ? activeNotice.title : '通知详情'"
+      :title="activeNotice ? activeNotice.title : t('notice.detailTitle')"
     >
       <div v-if="activeNotice" class="space-y-4.5 text-[14px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
         <div class="px-4 py-3 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--app-color-outline-hairline)] flex flex-wrap justify-between gap-2 text-[13px] text-[var(--app-color-on-surface-muted)]">
-          <span>来源：教务在线教学运行发布</span>
-          <span v-if="activeNotice.date" class="num-tabular font-mono">日期：{{ activeNotice.date }}</span>
+          <span>{{ t('notice.source') }}</span>
+          <span v-if="activeNotice.date" class="num-tabular font-mono">{{ t('notice.datePrefix', { date: activeNotice.date }) }}</span>
         </div>
         <div class="whitespace-pre-wrap leading-relaxed text-[var(--md-sys-color-on-surface)]">
           {{ activeNotice.content || activeNotice.title }}
@@ -124,6 +124,9 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeek } = useI18n();
 
 const { currentWeek, semesterTeachingWeeks } = useSession();
 const { noticeContextToken, loadNoticeWeekResult } = useAcademicData();
@@ -139,8 +142,8 @@ const activeNotice = ref(null);
 const notices = computed(() => weekNotices.value);
 
 const weekItems = computed(() => [
-  { label: `当前周 (第 ${currentWeek.value} 周)`, value: 0 },
-  ...Array.from({ length: semesterTeachingWeeks.value }, (_, i) => ({ label: `第 ${i + 1} 周`, value: i + 1 }))
+  { label: t('notice.currentWeekOption', { week: formatWeek(currentWeek.value) }), value: 0 },
+  ...Array.from({ length: semesterTeachingWeeks.value }, (_, i) => ({ label: formatWeek(i + 1), value: i + 1 }))
 ]);
 
 let fetchSeq = 0;
@@ -183,8 +186,8 @@ const milestones = computed(() => {
   if (!semester) return [];
   const today = new Date().toLocaleDateString('en-CA');
   return [
-    { title: '学期开始上课', time: semester.startDate, desc: `${semester.label} · 教务处公布的学期起点`, isPassed: today >= semester.startDate },
-    { title: '教学结束（含考试）', time: semester.teachingEndDate, desc: `共 ${semester.teachingWeeks} 个教学周，个人考试时间以排考为准`, isPassed: today > semester.teachingEndDate }
+    { title: t('notice.termStartTitle'), time: semester.startDate, desc: t('notice.termStartDesc', { label: semester.label }), isPassed: today >= semester.startDate },
+    { title: t('notice.termEndTitle'), time: semester.teachingEndDate, desc: t('notice.termEndDesc', { weeks: semester.teachingWeeks }), isPassed: today > semester.teachingEndDate }
   ];
 });
 </script>

@@ -1,41 +1,43 @@
 <template>
   <details v-if="changes.length" class="changes">
     <summary>
-      <span class="summary-title">教务课表变更 <span class="count">{{ changes.length }} 项</span></span>
-      <span class="summary-end"><span :class="['status', { unread: !read }]">{{ read ? '已读' : '未读' }}</span><Icon name="chevron-down" customClass="w-4 h-4" /></span>
+      <span class="summary-title">{{ t('ttChanges.summaryTitle') }} <span class="count">{{ t('ttChanges.count', { n: changes.length }) }}</span></span>
+      <span class="summary-end"><span :class="['status', { unread: !read }]">{{ read ? t('ttChanges.read') : t('ttChanges.unread') }}</span><Icon name="chevron-down" customClass="w-4 h-4" /></span>
     </summary>
-    <p>本学期已排大节课 · 对照教务变更和个人调整</p>
+    <p>{{ t('ttChanges.intro') }}</p>
     <ul>
       <li v-for="(item, i) in changes" :key="i">
         <div class="row-heading"><strong>{{ (item.after || item.before).courseName }}</strong><span class="kind">{{ item.label }}</span></div>
         <div v-if="identity(item.after || item.before)" class="identity">{{ identity(item.after || item.before) }}</div>
         <dl>
           <div v-if="item.before">
-            <dt>原安排</dt><dd>{{ describe(item.before) }}</dd>
+            <dt>{{ t('ttChanges.before') }}</dt><dd>{{ describe(item.before) }}</dd>
           </div>
           <div v-if="item.after">
-            <dt>新安排</dt><dd>{{ describe(item.after) }}</dd>
+            <dt>{{ t('ttChanges.after') }}</dt><dd>{{ describe(item.after) }}</dd>
           </div>
         </dl>
-        <div v-for="(note, n) in item.notes" :key="n" class="local">本地安排：{{ note }}</div>
+        <div v-for="(note, n) in item.notes" :key="n" class="local">{{ t('ttChanges.localNotePrefix') }}{{ note }}</div>
       </li>
     </ul>
-    <button type="button" @click="$emit('set-read', !read, revision)">{{ read ? '撤销已读' : '标为已读' }}</button>
+    <button type="button" @click="$emit('set-read', !read, revision)">{{ read ? t('ttChanges.markUnread') : t('ttChanges.markRead') }}</button>
     <p v-if="readError" role="status">{{ readError }}</p>
   </details>
 </template>
 
 <script setup>
 import Icon from '@/components/icons/Icon.vue';
-import { TIMETABLE_DAY_NAMES } from '@/utils/timetableOverrides.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeekday } = useI18n();
 defineProps({ changes: { type: Array, required: true }, read: Boolean, revision: String, readError: String });
 defineEmits(['set-read']);
 function describe(row) {
-  return [TIMETABLE_DAY_NAMES[row.day - 1] + '第' + row.sectionIndex + '大节', row.weeks,
-    row.location || '教室待定'].filter(Boolean).join(' · ');
+  return [`${formatWeekday(row.day)} ${t('timetable.periodBlock', { n: row.sectionIndex })}`, row.weeks,
+    row.location || t('exam.roomTbd')].filter(Boolean).join(' · ');
 }
 function identity(row) {
-  return [row.teacher,row.courseSeq ? '课序 ' + row.courseSeq : ''].filter(Boolean).join(' · ');
+  return [row.teacher,row.courseSeq ? t('elective.seqPrefix', { seq: row.courseSeq }) : ''].filter(Boolean).join(' · ');
 }
 </script>
 

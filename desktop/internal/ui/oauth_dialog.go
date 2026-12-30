@@ -25,12 +25,12 @@ func buildOAuthUnauthDialog(c *ui.Context, s *app.State) {
 
 	theme.AlertDialog(c.Key("oauth-unauth-dialog"), &s.OAuth.UnauthDialogOpen, md3e.AlertDialogOptions{
 		Icon:           symbols.Lock.Draw,
-		Headline:       "请先登录教务系统",
+		Headline:       s.T("desktop.oauth.unauthTitle"),
 		DismissOnScrim: false,
 		Width:          460,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
-				md3e.TextWith(c, "收到外部应用的学生身份认证请求，但当前未登录教务系统或会话已过期。", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.oauth.unauthBody"), md3e.TextOptions{
 					Role:  tokens.BodyMedium,
 					Color: cs.OnSurface,
 				})
@@ -41,18 +41,18 @@ func buildOAuthUnauthDialog(c *ui.Context, s *app.State) {
 					Padding(12).
 					Gap(4).
 					Children(func() {
-						md3e.TextWith(c, "安全说明", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.oauth.securityTitle"), md3e.TextOptions{
 							Role:       tokens.LabelLarge,
 							Emphasized: true,
 							Color:      cs.Primary,
 						})
-						md3e.TextWith(c, "为确保学生身份真实性，身份认证工具仅支持在线实时核验，绝不读取本地离线缓存。请先完成一次有效登录后再继续授权。", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.oauth.securityBody"), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.OnSurfaceVariant,
 						})
 					})
 				if s.OAuth.VerifyError != "" {
-					md3e.TextWith(c, "检测详情："+s.OAuth.VerifyError, md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.oauth.detailPrefix", "err", s.OAuth.VerifyError), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.Error,
 					})
@@ -60,13 +60,13 @@ func buildOAuthUnauthDialog(c *ui.Context, s *app.State) {
 			})
 		},
 		Dismiss: &md3e.DialogAction{
-			Label: "取消",
+			Label: s.T("desktop.common.cancel"),
 			OnClick: func() {
 				s.DismissOAuth()
 			},
 		},
 		Confirm: &md3e.DialogAction{
-			Label: "前往登录",
+			Label: s.T("desktop.common.goLogin"),
 			OnClick: func() {
 				s.GoToLoginForOAuth()
 			},
@@ -84,12 +84,12 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 
 	targetHost := oauth.RedirectHost(req.RedirectURI)
 	if targetHost == "" {
-		targetHost = "手动复制凭证"
+		targetHost = s.T("desktop.oauth.manualCopy")
 	}
 
 	theme.AlertDialog(c.Key("oauth-consent-dialog"), &s.OAuth.ConsentDialogOpen, md3e.AlertDialogOptions{
 		Icon:           symbols.Verified.Draw,
-		Headline:       "授权提供哈理工学生身份",
+		Headline:       s.T("desktop.oauth.consentTitle"),
 		DismissOnScrim: false,
 		Width:          520,
 		Content: func() ui.Element {
@@ -101,8 +101,8 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 					Padding(14).
 					Gap(6).
 					Children(func() {
-						buildOAuthMetaRow(c, "请求应用", req.ClientID, cs)
-						buildOAuthMetaRow(c, "回调来源", targetHost, cs)
+						buildOAuthMetaRow(c, s.T("desktop.oauth.clientApp"), req.ClientID, cs)
+						buildOAuthMetaRow(c, s.T("desktop.oauth.callbackOrigin"), targetHost, cs)
 					})
 
 				ui.Column(c).
@@ -112,21 +112,21 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 					Padding(14).
 					Gap(6).
 					Children(func() {
-						md3e.TextWith(c, "将实时提供以下非敏感学籍信息：", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.oauth.scopeHeader"), md3e.TextOptions{
 							Role:       tokens.LabelLarge,
 							Emphasized: true,
 							Color:      cs.OnSurface,
 						})
 						for _, scope := range req.Scopes {
-							label, val := oauthScopePreview(scope, id)
+							label, val := oauthScopePreview(s, scope, id)
 							if val == "" {
-								val = "（未获取到）"
+								val = s.T("desktop.oauth.notObtained")
 							}
 							buildOAuthMetaRow(c, label, val, cs)
 						}
 					})
 
-				md3e.TextWith(c, "隐私保护：不会提供真实姓名、身份证号、手机号、邮箱、教务密码或会话 Cookie。", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.oauth.privacyNote"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -140,13 +140,13 @@ func buildOAuthConsentDialog(c *ui.Context, s *app.State) {
 			})
 		},
 		Dismiss: &md3e.DialogAction{
-			Label: "拒绝",
+			Label: s.T("desktop.common.deny"),
 			OnClick: func() {
 				s.DismissOAuth()
 			},
 		},
 		Confirm: &md3e.DialogAction{
-			Label: "同意授权并跳转",
+			Label: s.T("desktop.oauth.approveRedirect"),
 			OnClick: func() {
 				s.ApproveOAuth()
 			},
@@ -168,28 +168,28 @@ func buildOAuthMetaRow(c *ui.Context, label, value string, cs tokens.ColorScheme
 	})
 }
 
-func oauthScopePreview(scope string, id *campus.StudentIdentity) (string, string) {
+func oauthScopePreview(s *app.State, scope string, id *campus.StudentIdentity) (string, string) {
 	if id == nil {
 		return scope, ""
 	}
 	switch scope {
 	case oauth.ScopeStudentID:
-		return "学号", id.StudentNumber
+		return s.T("desktop.oauth.scope.studentId"), id.StudentNumber
 	case oauth.ScopeCollege:
-		return "学院", id.College
+		return s.T("desktop.oauth.scope.college"), id.College
 	case oauth.ScopeMajor:
-		return "专业", id.Major
+		return s.T("desktop.oauth.scope.major"), id.Major
 	case oauth.ScopeGrade:
-		return "年级", id.Grade
+		return s.T("desktop.oauth.scope.grade"), id.Grade
 	case oauth.ScopeClassName:
-		return "班级", id.ClassName
+		return s.T("desktop.oauth.scope.className"), id.ClassName
 	case oauth.ScopeStudentType:
-		return "学生类别", id.StudentType
+		return s.T("desktop.oauth.scope.studentType"), id.StudentType
 	case oauth.ScopeStatus:
 		if !id.StatusKnown {
-			return "学籍状态", ""
+			return s.T("desktop.oauth.scope.status"), ""
 		}
-		return "学籍状态", id.Status
+		return s.T("desktop.oauth.scope.status"), id.Status
 	default:
 		return scope, ""
 	}

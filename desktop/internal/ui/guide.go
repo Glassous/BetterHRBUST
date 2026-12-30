@@ -104,26 +104,27 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 	cs := th.Colors
 	w, _ := c.Size()
 	waiting := s.NavID != step.Nav
-	title, hint := step.Title, step.Hint
+	title, hint := app.LocalizedGuideStep(s.Locale(), step)
 	if waiting {
-		title = "打开「" + app.NavTitle(step.Nav) + "」"
-		hint = "点亮起的导航项，或用下方按钮直接打开。"
+		navTitle := s.NavTitle(step.Nav)
+		title = s.T("desktop.guide.openTitle", "page", navTitle)
+		hint = s.T("desktop.guide.openHint")
 		if md3e.WindowSizeClassOf(c) == md3e.WindowCompact {
-			hint = "用下方按钮打开这个页面，也可以稍后再看。"
+			hint = s.T("desktop.guide.openHintCompact")
 		}
 	} else if step.ID == "assistant" {
 		shortcut := "Ctrl + J"
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘ J"
 		}
-		hint += "  用 " + shortcut + " 开关助手。"
+		hint += s.T("desktop.guide.assistantShortcut", "shortcut", shortcut)
 	} else if step.ID == "sync" {
 		if !s.Snapshot.LoggedIn() {
-			hint = "登录教务后可手动刷新课表、成绩和考试；概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页。"
+			hint = s.T("desktop.guide.syncHintOffline")
 		} else if md3e.WindowSizeClassOf(c) != md3e.WindowCompact {
-			hint = "点顶栏的「同步」按钮，随时刷新本地课表、成绩和考试；概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页。"
+			hint = s.T("desktop.guide.syncHintOnline")
 		} else {
-			hint = "概览右上角的三点菜单可调整封面、开启莫奈取色或自定义主页；登录后顶栏的「同步」按钮可刷新本地数据。"
+			hint = s.T("desktop.guide.syncHintCompact")
 		}
 	}
 	panel := ui.Column(c.Key("guide-panel")).FillWidth().Shrink(0).Background(cs.SurfaceContainerLow).Padding(16, 24, 18, 24).Gap(12)
@@ -166,32 +167,33 @@ func guidePanel(c *ui.Context, s *app.State, th *md3e.Theme, reduced bool) {
 				actions.FillWidth()
 			}
 			actions.Children(func() {
+				buildLanguageSelector(c, s, "guide-language-select", languageSelectorOptions{Compact: true, MinWidth: 184})
 				btn := func(key, label string, options md3e.ButtonOptions) bool {
 					options.Size = tokens.SizeS
 					return md3e.Button(c.Key("guide-"+key), label, options).Clicked()
 				}
-				if btn("exit", "退出导览", md3e.ButtonOptions{Variant: md3e.ButtonText}) {
+				if btn("exit", s.T("desktop.guide.exit"), md3e.ButtonOptions{Variant: md3e.ButtonText}) {
 					s.EndGuide()
 					return
 				}
-				if g.Index > 0 && btn("prev", "上一步", md3e.ButtonOptions{Variant: md3e.ButtonOutlined}) {
+				if g.Index > 0 && btn("prev", s.T("desktop.guide.prev"), md3e.ButtonOptions{Variant: md3e.ButtonOutlined}) {
 					s.MoveGuide(-1)
 					return
 				}
 				if waiting {
-					if btn("skip", "稍后再看", md3e.ButtonOptions{Variant: md3e.ButtonText}) {
+					if btn("skip", s.T("desktop.guide.skipLater"), md3e.ButtonOptions{Variant: md3e.ButtonText}) {
 						s.MoveGuide(1)
 						return
 					}
-					if btn("open", "打开"+app.NavTitle(step.Nav), md3e.ButtonOptions{Variant: md3e.ButtonFilled}) {
+					if btn("open", s.T("desktop.guide.openBtn", "page", s.NavTitle(step.Nav)), md3e.ButtonOptions{Variant: md3e.ButtonFilled}) {
 						s.Navigate(step.Nav)
 					}
 					return
 				}
 				last := g.Index == len(app.GuideSteps)-1
-				label := "下一步"
+				label := s.T("desktop.guide.next")
 				if last {
-					label = "完成导览"
+					label = s.T("desktop.guide.finish")
 				}
 				if btn("next", label, md3e.ButtonOptions{Variant: md3e.ButtonFilled}) {
 					s.MoveGuide(1)

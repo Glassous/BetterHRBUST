@@ -1,22 +1,22 @@
 <template>
   <div class="space-y-6">
     <!-- 操作控制头 -->
-    <UiCard title="教学评价助手" subtitle="按你设置的选项和评语处理所选课程，逐门核对学校返回的完成状态">
+    <UiCard :title="t('evaluation.title')" :subtitle="t('evaluation.subtitle')">
       <div class="flex flex-wrap items-center gap-2.5">
         <UiButton size="sm" variant="outline" :loading="loading" :disabled="running" @click="loadTasks">
-          刷新评价列表
+          {{ t('evaluation.refreshList') }}
         </UiButton>
         <UiButton size="sm" variant="primary" :disabled="!selected.length || loading || running" @click="loadTemplate(true)">
-          一键评教
+          {{ t('evaluation.quickEval') }}
         </UiButton>
         <UiButton size="sm" variant="secondary" :disabled="!selected.length || loading || running" @click="loadTemplate()">
-          读取问卷并配置
+          {{ t('evaluation.loadAndConfig') }}
         </UiButton>
         <UiButton size="sm" variant="secondary" :disabled="!template || !selected.length || running || loading" @click="review">
-          检查配置并开始批量提交
+          {{ t('evaluation.reviewAndSubmit') }}
         </UiButton>
         <UiButton v-if="running" size="sm" variant="danger" @click="stopRequested = true">
-          处理完当前课程后停止
+          {{ t('evaluation.stopAfterCurrent') }}
         </UiButton>
       </div>
 
@@ -37,9 +37,9 @@
     </UiCard>
 
     <!-- 待评课程队列 -->
-    <UiCard title="评价课程" :subtitle="tasks.length ? `共 ${tasks.length} 门，已选 ${selected.length} 门待提交` : ''" bodyClass="p-0">
+    <UiCard :title="t('evaluation.courseListTitle')" :subtitle="tasks.length ? t('evaluation.courseListSummary', { total: tasks.length, selected: selected.length }) : ''" bodyClass="p-0">
       <p v-if="!tasks.length && !loading" class="px-6 py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        原站尚未返回评价记录，请确认处于评价开放期。
+        {{ t('evaluation.emptyOpenWindow') }}
       </p>
 
       <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
@@ -58,7 +58,7 @@
             :value="task.key"
             bare
             :disabled="loading || running || !task.pending || !task.url"
-            :aria-label="'选择 ' + task.course"
+            :aria-label="t('evaluation.selectCourseAria', { name: task.course })"
             customClass="shrink-0"
           />
           <span class="flex-1 font-medium text-[var(--md-sys-color-on-surface)] min-w-0">
@@ -71,7 +71,7 @@
             customClass="shrink-0"
             @click.stop.prevent="openResult(task)"
           >
-            查看结果
+            {{ t('evaluation.viewResult') }}
           </UiButton>
           <UiBadge
             size="sm"
@@ -84,7 +84,7 @@
     </UiCard>
 
     <!-- 统一评价配置表单（保留原生 select 以保障无障碍与自动测试兼容性） -->
-    <UiCard v-if="template" title="统一评价配置" subtitle="以下为原问卷中的项目，配置用于本次所选课程。问卷结构不同的课程会停止处理">
+    <UiCard v-if="template" :title="t('evaluation.configTitle')" :subtitle="t('evaluation.configSubtitle')">
       <div class="space-y-5">
         <label
           v-for="(group, index) in template.groups"
@@ -95,10 +95,10 @@
           <select
             v-model="ratings[index]"
             :disabled="running"
-            :aria-label="'评价项目 ' + (index + 1)"
+            :aria-label="t('evaluation.itemAria', { n: index + 1 })"
             class="w-full min-h-[42px] px-4 py-2.5 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--app-color-primary-soft)] text-[14px] text-[var(--md-sys-color-on-surface)] disabled:opacity-50 transition-all duration-150"
           >
-            <option value="">请选择</option>
+            <option value="">{{ t('common.selectPlaceholder') }}</option>
             <option
               v-for="(option, optionIndex) in group.options"
               :key="optionIndex"
@@ -119,7 +119,7 @@
           <UiTextarea
             v-model="comments[index]"
             :disabled="running"
-            :aria-label="'文字评价 ' + (index + 1)"
+            :aria-label="t('evaluation.commentAria', { n: index + 1 })"
             :rows="3"
           />
         </label>
@@ -127,10 +127,10 @@
     </UiCard>
 
     <!-- 批量确认弹窗 -->
-    <UiModal v-model="confirming" title="确认批量教学评价">
+    <UiModal v-model="confirming" :title="t('evaluation.confirmModalTitle')">
       <div class="space-y-5 text-[14px]">
         <p class="text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-          将向学校提交 <strong class="font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">{{ selected.length }}</strong> 门课程的教学评价，使用下面的配置：
+          {{ t('evaluation.confirmDescBefore') }} <strong class="font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">{{ selected.length }}</strong> {{ t('evaluation.confirmDescAfter') }}
         </p>
 
         <ul class="divide-y divide-[var(--app-color-outline-hairline)] border-y border-[var(--app-color-outline-hairline)]">
@@ -154,24 +154,24 @@
         </div>
 
         <div class="flex flex-wrap gap-3 pt-2">
-          <UiButton variant="primary" :disabled="running || loading" @click="startBatch">确认使用以上配置提交</UiButton>
-          <UiButton variant="outline" @click="confirming = false">返回修改</UiButton>
+          <UiButton variant="primary" :disabled="running || loading" @click="startBatch">{{ t('evaluation.confirmSubmit') }}</UiButton>
+          <UiButton variant="outline" @click="confirming = false">{{ t('evaluation.backToEdit') }}</UiButton>
         </div>
       </div>
     </UiModal>
 
     <!-- 评教结果（已评估课程） -->
-    <UiModal v-model="resultVisible" title="评教结果" max-width="md">
+    <UiModal v-model="resultVisible" :title="t('evaluation.resultModalTitle')" max-width="md">
       <div v-if="resultLoading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        正在读取评教结果…
+        {{ t('evaluation.loadingResult') }}
       </div>
       <div v-else-if="resultError" class="py-6 text-center space-y-3">
         <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ resultError }}</p>
-        <UiButton variant="outline" size="sm" @click="openResult(resultTask)">重试</UiButton>
+        <UiButton variant="outline" size="sm" @click="openResult(resultTask)">{{ t('common.retry') }}</UiButton>
       </div>
       <div v-else class="space-y-4">
         <div>
-          <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">课程 · 教师</p>
+          <p class="text-[12px] text-[var(--app-color-on-surface-muted)]">{{ t('evaluation.courseTeacherLabel') }}</p>
           <p class="mt-1 text-[15px] font-medium text-[var(--md-sys-color-on-surface)]">
             {{ resultTask?.course }} · {{ resultTask?.teacher }}
           </p>
@@ -200,6 +200,9 @@ import UiModal from '@/components/ui/UiModal.vue';
 import UiTextarea from '@/components/ui/UiTextarea.vue';
 import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import { useSession } from '@/composables/useSession.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import {
   getEvaluationTasks,
   getEvaluationForm,
@@ -226,7 +229,7 @@ const progress = ref({});
 const selected = computed(() => tasks.value.filter(task => task.pending && task.url && chosen.value.includes(task.key)));
 
 async function loadTasks() {
-  if (!isLoggedIn.value) { error.value = '请先登录教务系统'; return; }
+  if (!isLoggedIn.value) { error.value = t('evaluation.pleaseLogin'); return; }
   loading.value = true; error.value = '';
   try { tasks.value = await getEvaluationTasks(); chosen.value = tasks.value.filter(task => task.pending && task.url).map(task => task.key); }
   catch (err) { error.value = err.message; }
@@ -267,8 +270,8 @@ async function startBatch() {
       stopped: () => stopRequested.value,
       progress: (task, status) => { progress.value[task.key] = status; message.value = task.course + '：' + status; }
     });
-    message.value = `已核对完成 ${count} 门课程。${stopRequested.value ? '其余课程已停止。' : '可返回成绩页重新同步。'}`;
-  } catch (err) { error.value = err.message; message.value = '批量任务已停止，请刷新评价列表核对状态。'; }
+    message.value = t('evaluation.batchDone', { count, suffix: stopRequested.value ? t('evaluation.batchStoppedSuffix') : t('evaluation.batchResyncSuffix') });
+  } catch (err) { error.value = err.message; message.value = t('evaluation.batchFailed'); }
   finally {
     running.value = false;
     const failure = error.value;
@@ -294,7 +297,7 @@ async function openResult(task) {
     const row = rows[0] || [];
     resultPairs.value = headers.map((label, index) => ({ label, value: row[index] || '—' }));
   } catch (err) {
-    resultError.value = err.isSessionExpired ? '教务会话已失效，请重新登录' : err.message || '结果加载失败';
+    resultError.value = err.isSessionExpired ? t('common.sessionExpiredRelogin') : err.message || t('evaluation.resultLoadFailed');
   } finally {
     resultLoading.value = false;
   }

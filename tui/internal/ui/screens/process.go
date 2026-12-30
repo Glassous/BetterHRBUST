@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -57,18 +58,24 @@ type Process struct {
 	}
 }
 
+func (s *Process) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("教学进程", "Academic Calendar")
+	s.keys.PrevSem = key.NewBinding(key.WithKeys("h", "left", "["), key.WithHelp("h/[", t("上学期", "Prev term")))
+	s.keys.NextSem = key.NewBinding(key.WithKeys("l", "right", "]"), key.WithHelp("l/]", t("下学期", "Next term")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜班级", "Search class")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("阶段详情", "Phase details")))
+}
+
 // NewProcess 构造教学进程页。
 func NewProcess(deps ui.Deps) ui.Screen {
 	s := &Process{deps: deps, loading: true}
 	s.ScreenID = ui.ScreenProcess
-	s.ScreenTitle = "教学进程"
 	s.focus = components.NewFocus(int(processPaneCount))
-	s.keys.PrevSem = key.NewBinding(key.WithKeys("h", "left", "["), key.WithHelp("h/[", "上学期"))
-	s.keys.NextSem = key.NewBinding(key.WithKeys("l", "right", "]"), key.WithHelp("l/]", "下学期"))
-	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜班级"))
-	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "阶段详情"))
+	s.applyLocale()
 	return s
 }
 
@@ -139,6 +146,10 @@ func (s *Process) applyFilter(autoSelectProfile bool) {
 
 func (s *Process) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case processLoadedMsg:
 		s.loading = false
 		if typed.err != nil {
@@ -179,7 +190,7 @@ func (s *Process) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("筛选班级/校区")
+		s.search.Open(i18n.Text(s.deps.Locale(), "筛选班级/校区", "Filter class/campus"))
 		return s, nil
 	case key.Matches(msg, s.keys.PrevSem):
 		if s.semIdx+1 < len(s.data.Semesters) {
@@ -234,27 +245,29 @@ func (s *Process) View() string {
 }
 
 func (s *Process) renderClasses(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
 	sem, ok := s.currentSemester()
-	sub := "离线快照"
+	sub := t("离线快照", "Offline Snapshot")
 	if ok {
 		sub = sem.Label
 	}
-	footer := s.search.Render(th, inner, "h/l 切学期 · / 搜班级")
+	footer := s.search.Render(th, inner, t("h/l 切学期 · / 搜班级", "h/l Term · / Search class"))
 
 	var body string
 	switch {
 	case s.loading:
-		body = th.SubtleStyle().Render("正在加载离线教学进程…")
+		body = th.SubtleStyle().Render(t("正在加载离线教学进程…", "Loading offline academic calendar…"))
 	case s.errText != "":
 		body = th.LevelColorStyle("fail").Render(s.errText)
 	case len(s.filtered) == 0:
-		body = th.MutedStyle().Render("无匹配班级")
+		body = th.MutedStyle().Render(t("无匹配班级", "No matching classes"))
 	default:
 		cols := []components.Column{
-			{Title: "班级", Flex: true},
-			{Title: "校区", Max: 6},
-			{Title: "学时", Align: components.Right, Min: 4},
+			{Title: t("班级", "Class"), Flex: true},
+			{Title: t("校区", "Campus"), Max: 6},
+			{Title: t("学时", "Hours"), Align: components.Right, Min: 4},
 		}
 		s.win.Size = maxInt(1, height-2-3)
 		s.win.Clamp(len(s.filtered))
@@ -276,7 +289,7 @@ func (s *Process) renderClasses(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Plan,
-		Title:    "教学进程班级",
+		Title:    t("教学进程班级", "Calendar Classes"),
 		Subtitle: sub,
 		Body:     body,
 		Footer:   footer,
@@ -287,11 +300,13 @@ func (s *Process) renderClasses(th theme.Theme, width, height int) string {
 }
 
 func (s *Process) renderStages(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	sem, semOK := s.currentSemester()
 	if !semOK || s.win.Cursor < 0 || s.win.Cursor >= len(s.filtered) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Plan, Title: "阶段拆解",
-			Body:    th.SubtleStyle().Render("在左侧选择班级查看教学阶段"),
+			Icon: th.Glyphs.Icons.Plan, Title: t("阶段拆解", "Phase Breakdown"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择班级查看教学阶段", "Select a class on the left to view phases")),
 			Focused: s.focus.Is(int(paneProcessStages)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -308,21 +323,21 @@ func (s *Process) renderStages(th theme.Theme, width, height int) string {
 	insights := academic.AnalyzeProcessStageInsights(segments, currentWeek, len(sem.Weeks))
 
 	lines := []string{
-		th.Heading().Render(components.Truncate(fmt.Sprintf("%s (%s · 周学时 %d)", cand.Name, cand.Campus, cand.Hours), inner)),
+		th.Heading().Render(components.Truncate(i18n.Textf(locale, "%s (%s · 周学时 %d)", "%s (%s · %d hrs/wk)", cand.Name, cand.Campus, cand.Hours), inner)),
 	}
 	if currentWeek == 0 {
 		lines = append(lines, th.SubtleStyle().Render(components.Truncate(progress.Label(), inner)))
 	}
 	if currentWeek > 0 && insights.Current != nil {
-		lines = append(lines, th.Body().Render(components.Truncate(fmt.Sprintf("当前第%d周：%s（剩余 %d 周）",
+		lines = append(lines, th.Body().Render(components.Truncate(i18n.Textf(locale, "当前第%d周：%s（剩余 %d 周）", "Week %d: %s (%d wk left)",
 			currentWeek, insights.Current.Label, insights.CurrentRemaining), inner)))
 	}
 	if currentWeek > 0 && insights.Next != nil {
-		lines = append(lines, th.SubtleStyle().Render(components.Truncate(fmt.Sprintf("下一阶段：%s（%d 周后开始）",
+		lines = append(lines, th.SubtleStyle().Render(components.Truncate(i18n.Textf(locale, "下一阶段：%s（%d 周后开始）", "Next: %s (starts in %d wk)",
 			insights.Next.Label, insights.NextIn), inner)))
 	}
 	if currentWeek > 0 && insights.Vacation != nil {
-		lines = append(lines, th.SubtleStyle().Render(components.Truncate(fmt.Sprintf("距离放假：%d 周（%s）",
+		lines = append(lines, th.SubtleStyle().Render(components.Truncate(i18n.Textf(locale, "距离放假：%d 周（%s）", "Vacation in: %d wk (%s)",
 			insights.VacationIn, academic.FormatProcessWeekRange(*insights.Vacation)), inner)))
 	}
 
@@ -338,10 +353,10 @@ func (s *Process) renderStages(th theme.Theme, width, height int) string {
 		}
 		strip = append(strip, fmt.Sprintf("%02d:%s", i+1, sym))
 	}
-	lines = append(lines, "", th.Title().Render("周次符号序列"))
+	lines = append(lines, "", th.Title().Render(t("周次符号序列", "Weekly Symbol Strip")))
 	lines = append(lines, components.Wrap(strings.Join(strip, " "), inner)...)
 
-	lines = append(lines, "", th.Title().Render("阶段安排明细"))
+	lines = append(lines, "", th.Title().Render(t("阶段安排明细", "Phase Schedule")))
 	for _, seg := range segments {
 		if seg.Group == "idle" {
 			continue
@@ -351,15 +366,15 @@ func (s *Process) renderStages(th theme.Theme, width, height int) string {
 		if seg.Note != "" {
 			note = " [" + seg.Note + "]"
 		}
-		row := fmt.Sprintf("%-14s %-12s %4g周%s (%s)",
+		row := i18n.Textf(locale, "%-14s %-12s %4g周%s (%s)", "%-14s %-12s %4gwk%s (%s)",
 			academic.FormatProcessWeekRange(seg), seg.Label, seg.WeekCount, note, status)
 		lines = append(lines, th.Body().Render(components.Truncate(row, inner)))
 	}
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Plan,
-		Title:    "教学阶段拆解",
-		Subtitle: fmt.Sprintf("共 %d 周", len(sem.Weeks)),
+		Title:    t("教学阶段拆解", "Academic Phase Breakdown"),
+		Subtitle: i18n.Textf(locale, "共 %d 周", "%d Weeks", len(sem.Weeks)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneProcessStages)),
 		Width:    width,

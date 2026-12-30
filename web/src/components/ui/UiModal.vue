@@ -3,7 +3,7 @@
     ref="dialogRef"
     closedby="any"
     :aria-labelledby="title ? titleId : undefined"
-    :aria-label="!title ? '对话框' : undefined"
+    :aria-label="!title ? t('common.dialog') : undefined"
     :class="[
       'ui-native-dialog ui-native-modal m-auto p-0 border-0 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-sys-elevation-level3)] overflow-hidden',
       maxWidthClass
@@ -27,7 +27,7 @@
         </div>
         <UiIconButton
           size="small"
-          aria-label="关闭弹窗"
+          :aria-label="t('common.closeDialog')"
           customClass="shrink-0 -mr-2"
           @click="requestClose"
         >
@@ -57,6 +57,9 @@ import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import UiIconButton from './UiIconButton.vue';
 import { closeModalDialog, isPointerOutsideElement } from '@/utils/topLayer.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   modelValue: {

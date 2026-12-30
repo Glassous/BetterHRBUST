@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="cover-editor-root" role="dialog" aria-modal="true" aria-label="调整封面">
+    <div class="cover-editor-root" role="dialog" aria-modal="true" :aria-label="t('dashboard.editCover')">
       <div class="cover-editor-backdrop" @click="requestClose" />
 
       <div class="cover-editor-panel" @click.stop @pointerdown.stop>
@@ -8,16 +8,16 @@
           <button
             type="button"
             class="cover-editor-back"
-            aria-label="返回并保存封面调整"
-            title="返回并保存"
+            :aria-label="t('coverEditor.backAndSaveAria')"
+            :title="t('coverEditor.backAndSaveTitle')"
             :disabled="busy"
             @click="requestClose"
           >
             <Icon name="chevron-left" customClass="w-4 h-4" />
           </button>
           <div class="min-w-0 flex-1">
-            <h3 class="cover-editor-title">调整封面</h3>
-            <p class="cover-editor-subtitle">拖动平移 · 滚轮或双指缩放 · 返回自动保存</p>
+            <h3 class="cover-editor-title">{{ t('dashboard.editCover') }}</h3>
+            <p class="cover-editor-subtitle">{{ t('coverEditor.subtitle') }}</p>
           </div>
         </div>
 
@@ -49,27 +49,27 @@
             <img
               v-else
               :src="isAnimated && mediaSrc ? mediaSrc : cover"
-              alt="封面预览"
+              :alt="t('coverEditor.previewAlt')"
               class="cover-preview-image"
               :style="imageStyle"
               draggable="false"
             />
           </template>
           <div v-else class="cover-preview-empty">
-            <span class="cover-preview-empty-title">尚未选择封面</span>
-            <span class="cover-preview-empty-hint">点击下方「重选」选择一张图片作为概览封面</span>
+            <span class="cover-preview-empty-title">{{ t('coverEditor.emptyTitle') }}</span>
+            <span class="cover-preview-empty-hint">{{ t('coverEditor.emptyHint') }}</span>
           </div>
 
           <div v-if="hasCover && !usePageBackground" class="cover-preview-gradient" aria-hidden="true" />
 
           <div v-if="busy" class="cover-preview-busy">
-            <UiLoadingIndicator size="md" label="处理中" />
-            <span>正在处理图片…</span>
+            <UiLoadingIndicator size="md" :label="t('common.processing')" />
+            <span>{{ t('coverEditor.processingImage') }}</span>
           </div>
         </div>
 
         <div class="cover-zoom-row">
-          <span class="cover-zoom-label">缩放</span>
+          <span class="cover-zoom-label">{{ t('coverEditor.zoom') }}</span>
           <input
             class="cover-zoom-range"
             type="range"
@@ -78,7 +78,7 @@
             step="0.01"
             :value="normalizedCrop.zoom"
             :disabled="!hasCover || busy"
-            aria-label="封面缩放"
+            :aria-label="t('coverEditor.zoomAria')"
             @input="onZoomInput"
           />
           <span class="cover-zoom-value num-tabular">{{ Math.round(normalizedCrop.zoom * 100) }}%</span>
@@ -86,21 +86,21 @@
 
         <div class="cover-editor-row cover-editor-primary-row">
           <UiButton variant="tonal" size="sm" :disabled="busy" customClass="flex-1" @click="requestCancel">
-            取消
+            {{ t('common.cancel') }}
           </UiButton>
           <UiButton variant="outlined" size="sm" :disabled="busy" customClass="flex-1" @click="pickFile">
-            重选
+            {{ t('coverEditor.reselect') }}
           </UiButton>
           <UiButton variant="primary" size="sm" :disabled="busy" customClass="flex-1" @click="requestClose">
             <template #prefix>
               <Icon name="check" customClass="w-4 h-4 shrink-0" />
             </template>
-            确定
+            {{ t('common.ok') }}
           </UiButton>
         </div>
 
-        <div v-if="showPlaybackRow" class="cover-playback-row" role="group" aria-label="播放方式">
-          <span class="cover-playback-label">播放方式</span>
+        <div v-if="showPlaybackRow" class="cover-playback-row" role="group" :aria-label="t('coverEditor.playbackLabel')">
+          <span class="cover-playback-label">{{ t('coverEditor.playbackLabel') }}</span>
           <div class="cover-playback-options">
             <button
               type="button"
@@ -110,7 +110,7 @@
               :disabled="busy"
               @click="$emit('update:playback', 'once')"
             >
-              播完停止
+              {{ t('coverEditor.playOnce') }}
             </button>
             <button
               type="button"
@@ -120,19 +120,19 @@
               :disabled="busy"
               @click="$emit('update:playback', 'loop')"
             >
-              循环播放
+              {{ t('coverEditor.playLoop') }}
             </button>
           </div>
         </div>
 
         <div class="cover-editor-row cover-editor-secondary-row">
           <div class="cover-monet-row">
-            <span class="cover-monet-label">莫奈取色</span>
+            <span class="cover-monet-label">{{ t('settings.dynamicColor') }}</span>
             <UiSwitch
               size="sm"
               :model-value="monet"
               :disabled="busy || !hasCover"
-              aria-label="莫奈取色"
+              :aria-label="t('settings.dynamicColor')"
               @update:model-value="$emit('update:monet', $event)"
             />
           </div>
@@ -143,7 +143,7 @@
             customClass="shrink-0"
             @click="$emit('restore-default')"
           >
-            恢复默认封面
+            {{ t('coverEditor.restoreDefault') }}
           </UiButton>
         </div>
 
@@ -165,6 +165,9 @@ import Icon from '@/components/icons/Icon.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiSwitch from '@/components/ui/UiSwitch.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import {
   COVER_KINDS,
   COVER_ZOOM_MAX,

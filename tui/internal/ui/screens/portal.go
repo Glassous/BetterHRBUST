@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 )
@@ -75,21 +76,27 @@ type Portal struct {
 	}
 }
 
+func (s *Portal) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("教务门户", "Portal")
+	s.keys.PrevCol = key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", t("上个栏目", "Prev tab")))
+	s.keys.NextCol = key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", t("下个栏目", "Next tab")))
+	s.keys.PrevPage = key.NewBinding(key.WithKeys("["), key.WithHelp("[", t("上页", "Prev page")))
+	s.keys.NextPage = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", t("下页", "Next page")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("站内搜", "Search")))
+	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", t("刷新", "Refresh")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("阅读全文", "Read")))
+}
+
 // NewPortal 构造教务处门户页。
 func NewPortal(deps ui.Deps) ui.Screen {
 	s := &Portal{deps: deps, page: 1}
 	s.ScreenID = ui.ScreenPortal
-	s.ScreenTitle = "教务门户"
 	s.focus = components.NewFocus(2)
-	s.keys.PrevCol = key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", "上个栏目"))
-	s.keys.NextCol = key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", "下个栏目"))
-	s.keys.PrevPage = key.NewBinding(key.WithKeys("["), key.WithHelp("[", "上页"))
-	s.keys.NextPage = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "下页"))
-	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "站内搜"))
-	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "刷新"))
-	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "阅读全文"))
 	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"))
 	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"))
+	s.applyLocale()
 	return s
 }
 
@@ -194,8 +201,8 @@ func (s *Portal) fetchColumnArticle(columnID string) tea.Cmd {
 		}
 		return portalArticleMsg{detail: campus.PortalArticleDetail{
 			ID:      columnID,
-			Title:   "栏目暂无正文",
-			Content: "该单篇栏目未返回正文内容，可尝试原站浏览器查看。",
+			Title:   i18n.Text(s.deps.Locale(), "栏目暂无正文", "No Article Body"),
+			Content: i18n.Text(s.deps.Locale(), "该单篇栏目未返回正文内容，可尝试原站浏览器查看。", "This section returned no content. Try opening it in a browser."),
 		}}
 	}
 }
@@ -229,6 +236,10 @@ func (s *Portal) runPortalSearch(kw string) tea.Cmd {
 
 func (s *Portal) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case portalListMsg:
 		if typed.tabIdx != s.colIdx || typed.page != s.page || s.searchMode {
 			return s, nil
@@ -295,7 +306,7 @@ func (s *Portal) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, s.keys.Search):
-		s.search.Open("门户站内搜索")
+		s.search.Open(i18n.Text(s.deps.Locale(), "门户站内搜索", "Search Portal"))
 		return s, nil
 	case key.Matches(msg, s.keys.PrevCol):
 		s.colIdx = (s.colIdx - 1 + portalTabCount) % portalTabCount
@@ -335,7 +346,7 @@ func (s *Portal) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 				d := campus.PortalArticleDetail{
 					Title:   item.Title,
 					Date:    item.Date,
-					Content: "外链新闻条目，请在浏览器中打开：\n" + item.URL,
+					Content: i18n.Text(s.deps.Locale(), "外链新闻条目，请在浏览器中打开：\n", "External news link, open in browser:\n") + item.URL,
 				}
 				s.article = &d
 			}
@@ -376,20 +387,24 @@ func (s *Portal) Keys() []key.Binding {
 }
 
 func (s *Portal) currentTabTitle() string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.searchMode {
-		return "搜索:" + s.searchQuery
+		return t("搜索:", "Search: ") + s.searchQuery
 	}
 	switch s.colIdx {
 	case portalTabPagesIdx:
-		return "机构与制度"
+		return t("机构与制度", "Org & Policies")
 	case portalTabUsefulIdx:
-		return "常用文档"
+		return t("常用文档", "Useful Docs")
 	default:
 		return campus.PortalColumns[s.colIdx].Title
 	}
 }
 
 func (s *Portal) View() string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	th := s.deps.Themes.Get()
 	widths := components.ColumnWidths(s.Width-1, []int{5, 5})
 
@@ -397,7 +412,7 @@ func (s *Portal) View() string {
 	for _, c := range campus.PortalColumns {
 		tabNames = append(tabNames, c.Title)
 	}
-	tabNames = append(tabNames, "机构与制度", "常用文档")
+	tabNames = append(tabNames, t("机构与制度", "Org & Policies"), t("常用文档", "Useful Docs"))
 
 	colTabs := make([]string, 0, len(tabNames))
 	for i, title := range tabNames {
@@ -411,11 +426,11 @@ func (s *Portal) View() string {
 	tabLine := components.Truncate(strings.Join(colTabs, " "), maxInt(12, widths[0]-4))
 	listLines := []string{tabLine, ""}
 	if s.loading {
-		listLines = append(listLines, th.SubtleStyle().Render("正在加载教务处门户…"))
+		listLines = append(listLines, th.SubtleStyle().Render(t("正在加载教务处门户…", "Loading Academic Portal…")))
 	} else if s.listErr != "" {
 		listLines = append(listLines, th.LevelColorStyle("fail").Render(s.listErr))
 	} else if len(s.items) == 0 {
-		listLines = append(listLines, th.MutedStyle().Render("本页暂无文章"))
+		listLines = append(listLines, th.MutedStyle().Render(t("本页暂无文章", "No articles on this page")))
 	} else {
 		for i, item := range s.items {
 			prefix := "  "
@@ -429,15 +444,15 @@ func (s *Portal) View() string {
 		}
 	}
 
-	subtitle := fmt.Sprintf("第 %d 页", s.page)
+	subtitle := i18n.Textf(locale, "第 %d 页", "Page %d", s.page)
 	if s.colIdx >= portalTabPagesIdx || s.searchMode {
-		subtitle = fmt.Sprintf("%d 项", len(s.items))
+		subtitle = i18n.Textf(locale, "%d 项", "%d items", len(s.items))
 	}
-	footer := s.search.Render(th, maxInt(12, widths[0]-4), "站内搜 · 处长信箱 "+campus.PortalMailbox)
+	footer := s.search.Render(th, maxInt(12, widths[0]-4), t("站内搜 · 处长信箱 ", "Search · Mailbox ")+campus.PortalMailbox)
 
 	listCard := components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
-		Title:    "教务处门户 · " + s.currentTabTitle(),
+		Title:    t("教务处门户", "Academic Portal") + " · " + s.currentTabTitle(),
 		Subtitle: subtitle,
 		Body:     strings.Join(listLines, "\n"),
 		Footer:   footer,
@@ -447,13 +462,13 @@ func (s *Portal) View() string {
 	}.Render(th)
 
 	var detailLines []string
-	detailTitle := "文章正文"
+	detailTitle := t("文章正文", "Article")
 	if s.articleLoading {
-		detailLines = []string{th.SubtleStyle().Render("正在加载文章正文…")}
+		detailLines = []string{th.SubtleStyle().Render(t("正在加载文章正文…", "Loading article…"))}
 	} else if s.articleErr != "" {
 		detailLines = []string{th.LevelColorStyle("fail").Render(s.articleErr)}
 	} else if s.article == nil {
-		detailLines = []string{th.MutedStyle().Render("选择左侧条目按 enter 阅读")}
+		detailLines = []string{th.MutedStyle().Render(t("选择左侧条目按 enter 阅读", "Select an item and press Enter to read"))}
 	} else {
 		detailTitle = s.article.Title
 		innerW := maxInt(16, widths[1]-6)
@@ -464,7 +479,7 @@ func (s *Portal) View() string {
 		}
 		contentBuf.WriteString(s.article.Content)
 		if len(s.article.Attachments) > 0 {
-			contentBuf.WriteString("\n\n附件：")
+			contentBuf.WriteString(t("\n\n附件：", "\n\nAttachments:"))
 			for _, att := range s.article.Attachments {
 				contentBuf.WriteString("\n- " + att.Name + " (" + att.Href + ")")
 			}
@@ -482,7 +497,7 @@ func (s *Portal) View() string {
 	detailCard := components.Card{
 		Icon:     th.Glyphs.Icons.Notices,
 		Title:    components.Truncate(detailTitle, maxInt(12, widths[1]-8)),
-		Subtitle: "Tab 切换滚动",
+		Subtitle: t("Tab 切换滚动", "Tab to scroll"),
 		Body:     strings.Join(detailLines, "\n"),
 		Focused:  s.focus.Is(1),
 		Width:    widths[1],

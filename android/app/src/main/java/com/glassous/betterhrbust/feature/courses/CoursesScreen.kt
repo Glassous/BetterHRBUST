@@ -19,6 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.CurrentCourseItem
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
@@ -154,8 +157,9 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
             onDirectory = { materialCourse = null; onOpenResources() }
         )
     }
+    val english=isEnglish()
     PageBackdropBox(modifier=modifier.fillMaxSize(),
-        topBar={FixedPageTopBar(title="我的课程名录",onBack=onBack)}) {
+        topBar={FixedPageTopBar(title=L("我的课程名录", "My Courses"),onBack=onBack)}) {
         AppPullToRefreshBox(isRefreshing=refreshing,onRefresh={refreshAll()},
             clipIndicatorAtTopPadding=false,modifier=Modifier.fillMaxSize()) {
             LazyColumn(
@@ -166,11 +170,11 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
                 if(allCourses.isNotEmpty()&&availability.partial) {
                     item {
                         CourseStatusCard(
-                            title="课程名录尚未同步完整",
+                            title=L("课程名录尚未同步完整", "Course list not fully synced"),
                             messages=availability.notices()+listOf(currentFailure,historyFailure)
                                 .filter{it.isNotBlank()&&!it.startsWith("本地暂无")}.distinct(),
                             busy=refreshing,
-                            action=if(!refreshing && (currentFailure.isNotBlank()||historyFailure.isNotBlank()))"重试同步" else null,
+                            action=if(!refreshing && (currentFailure.isNotBlank()||historyFailure.isNotBlank())) L("重试同步", "Retry Sync") else null,
                             onAction={refreshAll()}
                         )
                     }
@@ -182,7 +186,7 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
                             title=title,
                             messages=listOf(currentFailure,historyFailure).filter{it.isNotBlank()}.distinct(),
                             busy=refreshing||availability.reading,
-                            action=if(!refreshing&&!account.isNullOrBlank()&&(currentFailure.isNotBlank()||historyFailure.isNotBlank()))"同步课程" else null,
+                            action=if(!refreshing&&!account.isNullOrBlank()&&(currentFailure.isNotBlank()||historyFailure.isNotBlank())) L("同步课程", "Sync Courses") else null,
                             onAction={refreshAll()}
                         )
                     }
@@ -190,22 +194,28 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
                     item {
                         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},
-                                placeholder={Text("搜索课程 / 教师 / 地点")},
-                                leadingIcon={Icon(Icons.Default.Search,contentDescription="搜索课程名、教师、地点或课号")},
+                                placeholder={Text(L("搜索课程 / 教师 / 地点", "Search course / teacher / room"))},
+                                leadingIcon={Icon(Icons.Default.Search,contentDescription=L("搜索课程名、教师、地点或课号", "Search course, teacher, room, or code"))},
                                 trailingIcon={if(searchQuery.isNotEmpty())IconButton(onClick={searchQuery=""}){
-                                    Icon(Icons.Default.Close,contentDescription="清除搜索")
+                                    Icon(Icons.Default.Close,contentDescription=L("清除搜索", "Clear search"))
                                 }},singleLine=true,modifier=Modifier.fillMaxWidth().registerInputField(),shape=AppTextFieldShape)
                             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                                 MyCourseFilter.entries.forEach{filter->
                                     val count=allCourses.count{MyCourseCatalog.matchesCategory(it,filter)}
+                                    val fLabel = if (english) when (filter) {
+                                        MyCourseFilter.ALL -> "All"
+                                        MyCourseFilter.CURRENT -> "Current"
+                                        MyCourseFilter.REQUIRED -> "Required"
+                                        MyCourseFilter.ELECTIVE -> "Elective"
+                                    } else filter.label
                                     FilterChip(selected=selectedFilter==filter,onClick={selectedFilter=filter},
-                                        label={Text("${filter.label} ${availability.countLabel(count,filter)}")},
+                                        label={Text("$fLabel ${availability.countLabel(count,filter)}")},
                                         shape=AppShapes.Pill)
                                 }
                             }
                             Text(
-                                if(searchQuery.isNotBlank()||selectedFilter!=MyCourseFilter.ALL)"找到 ${filteredCourses.size} 门课程"
-                                else if(availability.partial)"本机 ${allCourses.size} 门课程" else "${allCourses.size} 门课程",
+                                if(searchQuery.isNotBlank()||selectedFilter!=MyCourseFilter.ALL) L("找到 ${filteredCourses.size} 门课程", "${filteredCourses.size} courses found")
+                                else if(availability.partial) L("本机 ${allCourses.size} 门课程", "${allCourses.size} cached courses") else L("${allCourses.size} 门课程", "${allCourses.size} courses"),
                                 style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -216,8 +226,8 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
                                 title=availability.emptyTitle(selectedFilter,true,searchQuery.isNotBlank()),
                                 messages=if(notLoaded)listOf(currentFailure).filter{it.isNotBlank()}else emptyList(),
                                 busy=notLoaded&&(refreshing||currentFailure.isBlank()),
-                                action=if(notLoaded&&!refreshing&&currentFailure.isNotBlank())"同步本学期"
-                                    else if(!notLoaded)"清除筛选" else null,
+                                action=if(notLoaded&&!refreshing&&currentFailure.isNotBlank()) L("同步本学期", "Sync Term")
+                                    else if(!notLoaded) L("清除筛选", "Clear Filters") else null,
                                 onAction={if(notLoaded)refreshAll()else clearFilters()}
                             )
                         }
@@ -257,13 +267,14 @@ private fun CourseStatusCard(title:String,messages:List<String>,busy:Boolean,act
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
+    val english=isEnglish()
     val colors=MaterialTheme.colorScheme
     TonalSurfaceCard(modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(14.dp),onClick=onClick) {
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top){
                 Text(MyCourseCatalog.displayName(course),modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,
                     fontWeight=FontWeight.SemiBold)
-                if(!course.isCurrent&&course.latestScore.isNotBlank())Text(course.latestScore,style=MaterialTheme.typography.titleLarge,
+                if(!course.isCurrent&&course.latestScore.isNotBlank())Text(AppLocale.localizedScoreText(course.latestScore, english),style=MaterialTheme.typography.titleLarge,
                     fontWeight=FontWeight.SemiBold,color=if(course.pending)colors.onSurfaceVariant
                         else if(course.passed==false)colors.error else colors.primary,modifier=Modifier.widthIn(max=104.dp))
             }
@@ -272,13 +283,13 @@ internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
                 if(course.isCurrent||course.pending||course.passed!=null)MetricPill(status,
                     if(!course.isCurrent&&!course.pending&&course.passed==false)colors.errorContainer else colors.secondaryContainer,
                     if(!course.isCurrent&&!course.pending&&course.passed==false)colors.onErrorContainer else colors.onSecondaryContainer)
-                if(course.property.isNotBlank())Text(course.property,style=MaterialTheme.typography.bodySmall,
+                if(course.property.isNotBlank())Text(AppLocale.localizedCourseProperty(course.property, english),style=MaterialTheme.typography.bodySmall,
                     color=colors.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterVertically))
                 if(course.id.isNotBlank())Text(course.id,style=MaterialTheme.typography.bodySmall,
                     color=colors.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterVertically))
             }
             val meta=listOfNotNull(course.semester.takeIf{it.isNotBlank()},CourseCatalogPresentation.groupCredit(course),
-                if(course.hours>0) (if(course.isCurrent)"历史参考 " else "")+"${course.hours} 学时" else null)
+                if(course.hours>0) (if(course.isCurrent) L("历史参考 ", "Ref ") else "")+L("${course.hours} 学时", "${course.hours} hrs") else null)
             if(meta.isNotEmpty())Text(meta.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
             if(course.isCurrent) {
                 if(course.teacher.isNotBlank())Text(course.teacher,style=MaterialTheme.typography.bodyMedium,
@@ -289,11 +300,11 @@ internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
                 Text(course.group,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                val details=listOfNotNull(course.offerings.size.takeIf{it>0}?.let{"${it} 条排课"},
-                    course.attempts.size.takeIf{it>0}?.let{"${it} 条成绩记录"})
+                val details=listOfNotNull(course.offerings.size.takeIf{it>0}?.let{L("${it} 条排课", "${it} sessions")},
+                    course.attempts.size.takeIf{it>0}?.let{L("${it} 条成绩记录", "${it} grades")})
                 Text(details.joinToString(" · "),modifier=Modifier.weight(1f),
                     style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
-                Text("详情",style=MaterialTheme.typography.labelLarge,color=colors.primary)
+                Text(L("详情", "Details"),style=MaterialTheme.typography.labelLarge,color=colors.primary)
                 Icon(Icons.AutoMirrored.Filled.ArrowForward,contentDescription=null,modifier=Modifier.size(14.dp),tint=colors.primary)
             }
         }
@@ -302,25 +313,26 @@ internal fun MyCourseCard(course:MyCourseItem,onClick:()->Unit) {
 
 @Composable
 internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier,onMaterials:(()->Unit)?=null) {
+    val english=isEnglish()
     val colors=MaterialTheme.colorScheme
     Column(modifier,verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text(MyCourseCatalog.displayName(course),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
         val meta=listOfNotNull(course.id.takeIf{it.isNotBlank()},CourseCatalogPresentation.groupCredit(course),
-            course.group.takeIf{it.isNotEmpty()}?.let{if(course.isCurrent)"历史课组 $it" else it})
+            course.group.takeIf{it.isNotEmpty()}?.let{if(course.isCurrent) L("历史课组 $it", "Group $it") else it})
         if(meta.isNotEmpty())Text(meta.joinToString(" · "),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         if(!course.isCurrent&&course.latestScore.isNotBlank()) {
-            Text((if(course.attempts.size>1)"汇总成绩：" else "总评：")+course.latestScore,
+            Text((if(course.attempts.size>1) L("汇总成绩：", "Merged grade: ") else L("总评：", "Final grade: "))+AppLocale.localizedScoreText(course.latestScore, english),
                 style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
         }
         if(onMaterials!=null) {
-            TextButton(onClick=onMaterials) { Text("课程资料") }
+            TextButton(onClick=onMaterials) { Text(L("课程资料", "Course Materials")) }
         }
         if(course.offerings.isNotEmpty()){
-            Text("本学期排课（${course.offerings.size}）",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            Text(L("本学期排课（${course.offerings.size}）", "Current Sessions (${course.offerings.size})"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             course.offerings.forEach{row->OfferingDetails(row,MyCourseCatalog.displayName(course))}
         }
         if(course.attempts.isNotEmpty()){
-            Text("历史成绩（${course.attempts.size}）",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            Text(L("历史成绩（${course.attempts.size}）", "Grade History (${course.attempts.size})"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             course.attempts.forEach{attempt->HistoricalAttemptDetails(attempt,MyCourseCatalog.displayName(course))}
         }
     }
@@ -328,17 +340,18 @@ internal fun CourseDetails(course:MyCourseItem,modifier:Modifier=Modifier,onMate
 
 @Composable
 private fun OfferingDetails(row:CurrentCourseItem,catalogName:String) {
+    val english=isEnglish()
     TonalSurfaceCard(contentPadding=PaddingValues(14.dp)){
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(if(row.courseSeq.isNotBlank())"课序 ${row.courseSeq}" else "课程序号待核对",
+            Text(if(row.courseSeq.isNotBlank()) L("课序 ${row.courseSeq}", "Section ${row.courseSeq}") else L("课程序号待核对", "Section TBD"),
                 fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
-            if(row.courseName.isNotBlank()&&row.courseName!=catalogName)CourseInfo("课程名称",row.courseName)
-            CourseInfo("任课教师",row.teacher.ifBlank{"待公布"})
-            CourseInfo("时间与地点",row.timeAndPlace.ifBlank{"待公布"})
-            CourseInfo("课程性质",row.property.ifBlank{"待核对"})
-            CourseInfo("学分",if(row.credit>0)CourseCatalogPresentation.formatCredit(row.credit)else "待核对")
-            CourseInfo("考试方式",row.examWay)
-            CourseInfo("考试性质",row.examType)
+            if(row.courseName.isNotBlank()&&row.courseName!=catalogName)CourseInfo(L("课程名称", "Course Name"),row.courseName)
+            CourseInfo(L("任课教师", "Instructor"),row.teacher.ifBlank{L("待公布", "TBD")})
+            CourseInfo(L("时间与地点", "Time & Room"),row.timeAndPlace.ifBlank{L("待公布", "TBD")})
+            CourseInfo(L("课程性质", "Course Type"),AppLocale.localizedCourseProperty(row.property.ifBlank{L("待核对", "TBD")}, english))
+            CourseInfo(L("学分", "Credits"),if(row.credit>0)CourseCatalogPresentation.formatCredit(row.credit)else L("待核对", "TBD"))
+            CourseInfo(L("考试方式", "Assessment"),row.examWay)
+            CourseInfo(L("考试性质", "Exam Type"),row.examType)
         }
     }
 }
@@ -346,28 +359,29 @@ private fun OfferingDetails(row:CurrentCourseItem,catalogName:String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoricalAttemptDetails(attempt:ScoreItem,catalogName:String) {
+    val english=isEnglish()
     val colors=MaterialTheme.colorScheme
     TonalSurfaceCard(contentPadding=PaddingValues(14.dp)){
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text(GpaCalculator.semesterLabel(attempt.year,attempt.term).ifBlank{"学期待核对"},
+                Text(GpaCalculator.semesterLabel(attempt.year,attempt.term).ifBlank{L("学期待核对", "Term TBD")},
                     style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
                     modifier=Modifier.align(Alignment.CenterVertically))
-                Text(attempt.score.ifBlank{"—"},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,
+                Text(AppLocale.localizedScoreText(attempt.score.ifBlank{"—"}, english),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,
                     color=if(attempt.pending)colors.onSurfaceVariant else if(!attempt.passed)colors.error else colors.primary)
-                MetricPill(if(attempt.pending)"待确定" else if(attempt.passed)"已通过" else "未通过",
+                MetricPill(if(attempt.pending) L("待确定", "Pending") else if(attempt.passed) L("已通过", "Passed") else L("未通过", "Failed"),
                     if(!attempt.pending&&!attempt.passed)colors.errorContainer else colors.secondaryContainer,
                     if(!attempt.pending&&!attempt.passed)colors.onErrorContainer else colors.onSecondaryContainer,
                     modifier=Modifier.align(Alignment.CenterVertically))
             }
-            if(attempt.courseName.isNotBlank()&&attempt.courseName!=catalogName)CourseInfo("课程名称",attempt.courseName)
-            CourseInfo("课序",attempt.courseSeq)
-            CourseInfo("课程性质",attempt.property)
-            CourseInfo("考试性质",attempt.examType)
-            CourseInfo("学分",CourseCatalogPresentation.formatCredit(attempt.credit))
-            if(attempt.hours>0)CourseInfo("学时",attempt.hours.toString())
-            CourseInfo("课组",attempt.courseGroup)
-            CourseInfo("备注",attempt.remark)
+            if(attempt.courseName.isNotBlank()&&attempt.courseName!=catalogName)CourseInfo(L("课程名称", "Course Name"),attempt.courseName)
+            CourseInfo(L("课序", "Section"),attempt.courseSeq)
+            CourseInfo(L("课程性质", "Course Type"),AppLocale.localizedCourseProperty(attempt.property, english))
+            CourseInfo(L("考试性质", "Exam Type"),attempt.examType)
+            CourseInfo(L("学分", "Credits"),CourseCatalogPresentation.formatCredit(attempt.credit))
+            if(attempt.hours>0)CourseInfo(L("学时", "Hours"),attempt.hours.toString())
+            CourseInfo(L("课组", "Group"),attempt.courseGroup)
+            CourseInfo(L("备注", "Note"),attempt.remark)
         }
     }
 }

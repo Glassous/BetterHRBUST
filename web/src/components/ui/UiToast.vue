@@ -4,7 +4,7 @@
       ref="regionRef"
       popover="manual"
       role="region"
-      aria-label="系统通知"
+      :aria-label="t('common.notifications')"
       class="toast-region fixed bottom-5 right-5 top-auto left-auto m-0 border-0 p-0 bg-transparent z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100vw-2.5rem)] sm:w-full overflow-visible"
     >
       <div class="visually-hidden" aria-live="polite" aria-atomic="true">
@@ -44,7 +44,7 @@
           <button
             :ref="el => setCloseRef(toast.id, el)"
             type="button"
-            aria-label="关闭通知"
+            :aria-label="t('common.closeNotification')"
             class="opacity-60 hover:opacity-100 rounded-full p-1 cursor-pointer transition-opacity"
             @click="dismissToast(toast.id, index)"
           >
@@ -60,6 +60,9 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const { toasts, announcement, removeToast, pauseToast, resumeToast } = useToast();
 const regionRef = ref(null);

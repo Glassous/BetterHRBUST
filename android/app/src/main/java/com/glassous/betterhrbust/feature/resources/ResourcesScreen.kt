@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
@@ -41,14 +43,14 @@ fun ResourcesScreen(onBack: () -> Unit) {
     val filtered = remember(items, query, category) { searchPublicCatalog(items, query, category) }
     fun open(url: String) {
         val uri = Uri.parse(url)
-        if (uri.scheme !in listOf("http", "https") || uri.host?.endsWith(".hrbust.edu.cn") != true) { error = "资料地址不属于学校网站"; return }
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { error = "无法打开浏览器：${it.message}" }
+        if (uri.scheme !in listOf("http", "https") || uri.host?.endsWith(".hrbust.edu.cn") != true) { error = AppLocale.tr(context, "资料地址不属于学校网站", "URL is not a university website"); return }
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { error = AppLocale.tr(context, "无法打开浏览器：${it.message}", "Failed to open browser: ${it.message}") }
     }
     // 固定顶栏：标题与返回按钮不随内容滚动，列表滚起来后顶栏底色转为不透明
     val listState = rememberLazyListState()
     PageBackdropBox(
         modifier = Modifier.fillMaxSize(),
-        topBar = { FixedPageTopBar(title = "资料查找", onBack = onBack) }
+        topBar = { FixedPageTopBar(title = L("资料查找", "Resources"), onBack = onBack) }
     ) {
         LazyColumn(
             state = listState,
@@ -72,26 +74,26 @@ fun ResourcesScreen(onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            "教务处公开资料目录，原文与附件在学校网站打开。",
+                            L("教务处公开资料目录，原文与附件在学校网站打开。", "Public resources from Academic Affairs. Originals and attachments open on the university site."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            label = { Text("搜索标题或附件名：学生证、缓考…") },
+                            label = { Text(L("搜索标题或附件名：学生证、缓考…", "Search title or attachment…")) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .registerInputField(),
                             shape = AppTextFieldShape
                         )
                         Text(
-                            "${filtered.size} 条结果 · 索引更新 ${catalog.getOrNull()?.optString("updatedAt")?.take(10).orEmpty()}",
+                            L("${filtered.size} 条结果 · 索引更新 ${catalog.getOrNull()?.optString("updatedAt")?.take(10).orEmpty()}", "${filtered.size} results · Updated ${catalog.getOrNull()?.optString("updatedAt")?.take(10).orEmpty()}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (catalog.isFailure) {
-                            Text("资料索引读取失败", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            Text(L("资料索引读取失败", "Failed to load resource index"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         }
                         if (error.isNotBlank()) {
                             Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -100,7 +102,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
                 }
             }
             item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(selected = category.isBlank(), onClick = { category = "" }, label = { Text("全部") }, shape = AppShapes.Pill) }
+                item { FilterChip(selected = category.isBlank(), onClick = { category = "" }, label = { Text(L("全部", "All")) }, shape = AppShapes.Pill) }
                 items(items.map { it.category }.distinct()) { name -> FilterChip(selected = category == name, onClick = { category = name }, label = { Text(name) }, shape = AppShapes.Pill) }
             } }
             items(filtered, key = { it.category + it.id }) { row ->
@@ -119,14 +121,14 @@ fun ResourcesScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(onClick = { open(row.url) }, shape = AppShapes.Pill) { Text("查看学校原文") }
-                    row.files.forEach { file -> TextButton(onClick = { open(file.url) }, shape = AppShapes.Pill) { Text("↓ ${file.title.ifBlank { "附件" }}") } }
+                    TextButton(onClick = { open(row.url) }, shape = AppShapes.Pill) { Text(L("查看学校原文", "View Original")) }
+                    row.files.forEach { file -> TextButton(onClick = { open(file.url) }, shape = AppShapes.Pill) { Text("↓ ${file.title.ifBlank { L("附件", "Attachment") }}") } }
                 } }
             }
             if (filtered.isEmpty() && catalog.isSuccess) {
                 item {
                     Text(
-                        "未找到匹配资料，请尝试其他关键词或分类。",
+                        L("未找到匹配资料，请尝试其他关键词或分类。", "No matching resources. Try another keyword or category."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -138,7 +140,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
                         open("${com.glassous.betterhrbust.BetterHrbustApp.instance.httpClient.currentHomepageBaseUrl()}info.do?columnId=344")
                     },
                     shape = AppShapes.Pill
-                ) { Text("打开教务处资料下载原站") }
+                ) { Text(L("打开教务处资料下载原站", "Open Downloads Page")) }
             }
         }
     }

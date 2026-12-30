@@ -13,6 +13,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -77,14 +78,15 @@ type Chat struct {
 
 // NewChat 构造对话抽屉。
 func NewChat(deps ui.Deps) ui.Screen {
+	loc := deps.Locale()
 	chat := &Chat{deps: deps}
 	chat.ScreenID = "chat"
-	chat.ScreenTitle = "AI 对话"
-	chat.keys.Send = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "发送"))
-	chat.keys.Clear = key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "新对话"))
-	chat.keys.History = key.NewBinding(key.WithKeys("ctrl+h"), key.WithHelp("ctrl+h", "历史"))
-	chat.keys.Cancel = key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "中断"))
-	chat.keys.Scroll = key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "翻看"))
+	chat.ScreenTitle = i18n.Text(loc, "AI 对话", "AI Chat")
+	chat.keys.Send = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", i18n.Text(loc, "发送", "Send")))
+	chat.keys.Clear = key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", i18n.Text(loc, "新对话", "New")))
+	chat.keys.History = key.NewBinding(key.WithKeys("ctrl+h"), key.WithHelp("ctrl+h", i18n.Text(loc, "历史", "History")))
+	chat.keys.Cancel = key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", i18n.Text(loc, "中断", "Stop")))
+	chat.keys.Scroll = key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", i18n.Text(loc, "翻看", "Scroll")))
 	if deps.Service != nil && deps.Service.Snapshot != nil {
 		chat.sessions = llm.LoadChatSessions(deps.Service.Snapshot.Dir)
 		if len(chat.sessions) > 0 {
@@ -148,7 +150,7 @@ func (s *Chat) ensureClient() bool {
 	}
 
 	s.session = llm.NewSession(s.client, s.deps.Toolset, tools,
-		llm.DefaultSystemPrompt, settings.MaxToolRounds)
+		llm.SystemPromptForLocale(s.deps.Locale()), settings.MaxToolRounds)
 	if s.activeSessionID != "" {
 		for _, item := range s.sessions {
 			if item.ID == s.activeSessionID && len(item.History) > 0 {
@@ -186,7 +188,7 @@ func (s *Chat) applyEvent(event llm.Event) {
 		// 推理过程不写入历史，只在界面上以弱化文本显示。
 		s.appendReasoning(event.Text)
 	case llm.EventToolStart:
-		s.entries = append(s.entries, chatEntry{role: roleTool, text: "调用 " + event.Text, pending: true})
+		s.entries = append(s.entries, chatEntry{role: roleTool, text: i18n.Text(s.deps.Locale(), "调用 ", "Calling ") + event.Text, pending: true})
 	case llm.EventToolEnd:
 		for index := len(s.entries) - 1; index >= 0; index-- {
 			if s.entries[index].role == roleTool && s.entries[index].pending {
@@ -601,45 +603,53 @@ func (s *Chat) View() string {
 
 // renderHeader 渲染抽屉标题栏。
 func (s *Chat) renderHeader(th theme.Theme) string {
-	state := th.SubtleStyle().Render("就绪")
+	loc := s.deps.Locale()
+	state := th.SubtleStyle().Render(i18n.Text(loc, "就绪", "Ready"))
 	if s.streaming {
 		round := ""
 		if s.round > 0 {
-			round = fmt.Sprintf(" 第 %d 轮", s.round)
+			round = i18n.Textf(loc, " 第 %d 轮", " Round %d", s.round)
 		}
-		state = th.LevelColorStyle("info").Render("生成中" + round)
+		state = th.LevelColorStyle("info").Render(i18n.Text(loc, "生成中", "Generating") + round)
 	}
 	turns := 0
 	if s.session != nil {
 		turns = s.session.Turns()
 	}
-	right := fmt.Sprintf("%d 轮对话", turns)
-	return " " + th.Title().Render("AI 对话") + "  " + state +
+	right := i18n.Textf(loc, "%d 轮对话", "%d turns", turns)
+	return " " + th.Title().Render(i18n.Text(loc, "AI 对话", "AI Chat")) + "  " + state +
 		th.SubtleStyle().Render("   "+right)
 }
 
 // renderInput 渲染输入行。
 func (s *Chat) renderInput(th theme.Theme) string {
+	loc := s.deps.Locale()
 	if s.streaming {
 		return " " + th.LevelColorStyle("info").Render(th.Glyphs.Cursor) +
-			th.SubtleStyle().Render(" 正在生成…  ctrl+x 中断")
+			th.SubtleStyle().Render(i18n.Text(loc, " 正在生成…  ctrl+x 中断", " Generating…  ctrl+x Stop"))
 	}
 	prompt := " " + th.Title().Render(th.Glyphs.Prompt+" ")
 	if s.input == "" {
-		return prompt + th.SubtleStyle().Render("enter 发送 · ctrl+n 新对话 · ctrl+h 历史")
+		return prompt + th.SubtleStyle().Render(i18n.Text(loc,
+			"enter 发送 · ctrl+n 新对话 · ctrl+h 历史",
+			"enter Send · ctrl+n New · ctrl+h History"))
 	}
 	return components.Truncate(prompt+th.Body().Render(s.input)+th.Title().Render(th.Glyphs.Cursor), s.Width)
 }
 
 // renderEntries 渲染对话记录，并应用滚动偏移。
 func (s *Chat) renderEntries(th theme.Theme) []string {
+	loc := s.deps.Locale()
 	if s.showHistory {
 		out := []string{
-			" " + th.Title().Render("历史对话") + th.SubtleStyle().Render("  (↑/↓ 选择 · enter 切换 · d 删除 · esc 关闭)"),
+			" " + th.Title().Render(i18n.Text(loc, "历史对话", "Chat History")) +
+				th.SubtleStyle().Render(i18n.Text(loc,
+					"  (↑/↓ 选择 · enter 切换 · d 删除 · esc 关闭)",
+					"  (↑/↓ Select · enter Open · d Delete · esc Close)")),
 			"",
 		}
 		if len(s.sessions) == 0 {
-			out = append(out, "  "+th.MutedStyle().Render("暂无历史对话"))
+			out = append(out, "  "+th.MutedStyle().Render(i18n.Text(loc, "暂无历史对话", "No saved chats")))
 			return out
 		}
 		for i, item := range s.sessions {
@@ -651,7 +661,7 @@ func (s *Chat) renderEntries(th theme.Theme) []string {
 			}
 			activeMark := ""
 			if item.ID == s.activeSessionID {
-				activeMark = " [当前]"
+				activeMark = i18n.Text(loc, " [当前]", " [active]")
 			}
 			out = append(out, " "+style.Render(components.Truncate(prefix+item.Title+activeMark, maxInt(16, s.Width-4))))
 		}
@@ -659,6 +669,18 @@ func (s *Chat) renderEntries(th theme.Theme) []string {
 	}
 
 	if len(s.entries) == 0 {
+		if i18n.IsEn(loc) {
+			return []string{
+				"",
+				th.SubtleStyle().Render("  Try asking:"),
+				th.MutedStyle().Render("  · How many credits do I still need this semester?"),
+				th.MutedStyle().Render("  · What classes and exams do I have next week?"),
+				th.MutedStyle().Render("  · Any failed courses or probation risk?"),
+				th.MutedStyle().Render("  · Do I meet the degree GPA requirement?"),
+				"",
+				th.SubtleStyle().Render("  Tool calls read local cache, matching all views."),
+			}
+		}
 		return []string{
 			"",
 			th.SubtleStyle().Render("  试着问："),
@@ -701,9 +723,10 @@ func (s *Chat) renderEntries(th theme.Theme) []string {
 
 // renderEntry 渲染单条对话。
 func (s *Chat) renderEntry(th theme.Theme, entry chatEntry) []string {
+	loc := s.deps.Locale()
 	switch entry.role {
 	case roleUser:
-		head := " " + th.Title().Render("你")
+		head := " " + th.Title().Render(i18n.Text(loc, "你", "You"))
 		body := components.Wrap(entry.text, maxInt(16, s.Width-4))
 		out := []string{head}
 		for _, line := range body {
@@ -721,7 +744,7 @@ func (s *Chat) renderEntry(th theme.Theme, entry chatEntry) []string {
 			th.SubtleStyle().Render(" "+components.Truncate(entry.text, maxInt(10, s.Width-4)))}
 	case roleError:
 		body := components.Wrap(entry.text, maxInt(16, s.Width-4))
-		out := []string{" " + th.LevelColorStyle("fail").Render(th.Glyphs.Cross+" 出错了")}
+		out := []string{" " + th.LevelColorStyle("fail").Render(th.Glyphs.Cross+i18n.Text(loc, " 出错了", " Error"))}
 		for _, line := range body {
 			out = append(out, "   "+th.LevelColorStyle("fail").Render(line))
 		}
@@ -733,24 +756,24 @@ func (s *Chat) renderEntry(th theme.Theme, entry chatEntry) []string {
 			return nil
 		}
 		p := entry.proposal
-		statusLabel := "[y] 确认写入课表  [n] 取消"
+		statusLabel := i18n.Text(loc, "[y] 确认写入课表  [n] 取消", "[y] Apply to timetable  [n] Cancel")
 		level := "info"
 		if p.Status == "applied" {
-			statusLabel = "✓ 已写入课表"
+			statusLabel = i18n.Text(loc, "✓ 已写入课表", "✓ Applied to timetable")
 			level = "ok"
 		} else if p.Status == "cancelled" {
-			statusLabel = "已取消"
+			statusLabel = i18n.Text(loc, "已取消", "Cancelled")
 			level = "warn"
 		}
 		return []string{
-			" " + th.Heading().Render("┌ 课表变更确认 · "+p.Title),
+			" " + th.Heading().Render(i18n.Text(loc, "┌ 课表变更确认 · ", "┌ Timetable change · ")+p.Title),
 			" " + th.Body().Render("│ "+components.Truncate(p.Summary, maxInt(16, s.Width-6))),
 			" " + th.LevelColorStyle(level).Render("└ "+statusLabel),
 		}
 	default:
-		head := " " + th.Heading().Render("助手")
+		head := " " + th.Heading().Render(i18n.Text(loc, "助手", "Assistant"))
 		if entry.pending {
-			head += th.SubtleStyle().Render("  输出中…")
+			head += th.SubtleStyle().Render(i18n.Text(loc, "  输出中…", "  Streaming…"))
 		}
 		out := []string{head}
 		content := entry.rendered
@@ -766,23 +789,46 @@ func (s *Chat) renderEntry(th theme.Theme, entry chatEntry) []string {
 
 // renderSetup 在未配置时给出引导卡片。
 func (s *Chat) renderSetup(th theme.Theme, reason string) string {
-	lines := []string{
-		"",
-		" " + th.Title().Render("AI 对话尚未就绪"),
-		"",
-		" " + th.Body().Render(reason),
-		"",
-		" " + th.MutedStyle().Render("在设置页（按 ,）完成以下三步："),
-		" " + th.MutedStyle().Render("  1. 填写接口地址与模型名（OpenAI 兼容协议）"),
-		" " + th.MutedStyle().Render("  2. 填写 API Key，或设置环境变量 "+orDefault(s.deps.Config.LLM.APIKeyEnv, "BETTERHRBUST_LLM_KEY")),
-		" " + th.MutedStyle().Render("  3. 打开「AI 对话」并同意数据出网"),
-		"",
-		" " + th.SubtleStyle().Render("支持的示例："),
-		" " + th.SubtleStyle().Render("  DeepSeek   https://api.deepseek.com/v1   deepseek-flash"),
-		" " + th.SubtleStyle().Render("  Ollama     http://127.0.0.1:11434/v1     qwen2.5:7b"),
-		"",
-		" " + th.SubtleStyle().Render("隐私：只有提问与工具返回的查询结果会发送；"),
-		" " + th.SubtleStyle().Render("证件号、手机号、邮箱、地址始终打码；对话不落盘。"),
+	loc := s.deps.Locale()
+	var lines []string
+	if i18n.IsEn(loc) {
+		lines = []string{
+			"",
+			" " + th.Title().Render("AI Chat is not ready"),
+			"",
+			" " + th.Body().Render(reason),
+			"",
+			" " + th.MutedStyle().Render("Complete these 3 steps in Settings (press ,):"),
+			" " + th.MutedStyle().Render("  1. Set Base URL and Model (OpenAI-compatible)"),
+			" " + th.MutedStyle().Render("  2. Set API Key or env "+orDefault(s.deps.Config.LLM.APIKeyEnv, "BETTERHRBUST_LLM_KEY")),
+			" " + th.MutedStyle().Render("  3. Enable AI Chat and allow outbound data"),
+			"",
+			" " + th.SubtleStyle().Render("Examples:"),
+			" " + th.SubtleStyle().Render("  DeepSeek   https://api.deepseek.com/v1   deepseek-flash"),
+			" " + th.SubtleStyle().Render("  Ollama     http://127.0.0.1:11434/v1     qwen2.5:7b"),
+			"",
+			" " + th.SubtleStyle().Render("Privacy: Only prompts and tool results are sent;"),
+			" " + th.SubtleStyle().Render("ID numbers, phones, emails, and addresses are redacted."),
+		}
+	} else {
+		lines = []string{
+			"",
+			" " + th.Title().Render("AI 对话尚未就绪"),
+			"",
+			" " + th.Body().Render(reason),
+			"",
+			" " + th.MutedStyle().Render("在设置页（按 ,）完成以下三步："),
+			" " + th.MutedStyle().Render("  1. 填写接口地址与模型名（OpenAI 兼容协议）"),
+			" " + th.MutedStyle().Render("  2. 填写 API Key，或设置环境变量 "+orDefault(s.deps.Config.LLM.APIKeyEnv, "BETTERHRBUST_LLM_KEY")),
+			" " + th.MutedStyle().Render("  3. 打开「AI 对话」并同意数据出网"),
+			"",
+			" " + th.SubtleStyle().Render("支持的示例："),
+			" " + th.SubtleStyle().Render("  DeepSeek   https://api.deepseek.com/v1   deepseek-flash"),
+			" " + th.SubtleStyle().Render("  Ollama     http://127.0.0.1:11434/v1     qwen2.5:7b"),
+			"",
+			" " + th.SubtleStyle().Render("隐私：只有提问与工具返回的查询结果会发送；"),
+			" " + th.SubtleStyle().Render("证件号、手机号、邮箱、地址始终打码；对话不落盘。"),
+		}
 	}
 	for len(lines) < s.Height {
 		lines = append(lines, "")

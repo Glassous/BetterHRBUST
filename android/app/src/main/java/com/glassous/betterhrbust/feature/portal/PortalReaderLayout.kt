@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
 import com.glassous.betterhrbust.core.model.PortalArticle
 import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
 import com.glassous.betterhrbust.core.util.ExternalLinks
@@ -43,7 +44,7 @@ internal fun PortalReaderLayout(
                             firstId.isNotBlank() -> repository.article(firstId).collect { result = it }
                             else -> result = Resource.Success(PortalArticle(
                                 title = page.name,
-                                note = "该栏目暂无独立文章，内容以教务处官网为准。",
+                                note = AppLocale.tr(context, "该栏目暂无独立文章，内容以教务处官网为准。", "No standalone article for this section. Refer to the official website."),
                                 sourceUrl = "homepage/info.do?columnId=${page.columnId}"
                             ))
                         }

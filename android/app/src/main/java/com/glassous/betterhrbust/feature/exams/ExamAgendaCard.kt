@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
@@ -104,7 +105,7 @@ internal fun ExamAgendaCard(
 @Composable
 private fun ExamTitle(item: ExamAgendaItem, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Text(
-        text = item.exam.courseName.ifBlank { "未命名考试" },
+        text = item.exam.courseName.ifBlank { L("未命名考试", "Untitled Exam") },
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
         color = color,

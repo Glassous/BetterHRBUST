@@ -30,7 +30,7 @@ func buildSettingsAbout(c *ui.Context, s *app.State) {
 					})
 					ui.Column(c).Gap(3).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-							md3e.TitleText(c, "关于与开源许可", md3e.TextOptions{
+							md3e.TitleText(c, s.T("desktop.about.title"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 							})
@@ -40,7 +40,7 @@ func buildSettingsAbout(c *ui.Context, s *app.State) {
 								Radius:         theme.RadiusBentoTag,
 							})
 						})
-						md3e.BodyText(c, about.ProjectCopyright+" · 开源第三方客户端，数据仅存本地", md3e.TextOptions{
+						md3e.BodyText(c, s.T("desktop.about.subtitle", "copyright", about.ProjectCopyright), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: colors.OnSurfaceVariant,
 						})
@@ -48,14 +48,14 @@ func buildSettingsAbout(c *ui.Context, s *app.State) {
 				})
 
 				ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-					if md3e.Button(c.Key("settings-about-github"), "GitHub 仓库", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-about-github"), s.T("desktop.about.repo"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonOutlined,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.OpenInNew.Draw,
 					}).Clicked() {
 						s.OpenInSystemBrowser(about.RepoURL)
 					}
-					if md3e.Button(c.Key("settings-open-about-dialog"), "许可声明与开源清单", md3e.ButtonOptions{
+					if md3e.Button(c.Key("settings-open-about-dialog"), s.T("desktop.about.openLicenses"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeS,
 						LeadingIcon: symbols.Article.Draw,
@@ -81,19 +81,19 @@ func buildSettingsAboutDialog(c *ui.Context, s *app.State) {
 	deps := about.DesktopDependencies()
 
 	theme.AlertDialog(c.Key("settings-about-dialog"), &s.Settings.AboutDialogOpen, md3e.AlertDialogOptions{
-		Headline:       "许可声明与开源清单",
+		Headline:       s.T("desktop.about.openLicenses"),
 		SupportingText: fmt.Sprintf("%s · %s · %s", about.ProjectName, app.AppVersion, about.ProjectLicense),
 		DismissOnScrim: true,
 		Width:          880,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(12).Children(func() {
 				theme.GlassSegmentedTabs(c.Key("settings-about-tabs"), []md3e.TabItem{
-					{Key: "license", Label: "许可声明", Icon: symbols.VerifiedUser.Draw},
-					{Key: "notices", Label: fmt.Sprintf("开源清单（%d 项）", len(deps)), Icon: symbols.Code.Draw},
-					{Key: "contributors", Label: "Contributors", Icon: symbols.Group.Draw},
+					{Key: "license", Label: s.T("desktop.about.tabLicense"), Icon: symbols.VerifiedUser.Draw},
+					{Key: "notices", Label: s.T("desktop.about.tabNotices", "count", fmt.Sprintf("%d", len(deps))), Icon: symbols.Code.Draw},
+					{Key: "contributors", Label: s.T("desktop.about.tabContrib"), Icon: symbols.Group.Draw},
 				}, md3e.PillTabsOptions{
 					Selected: &s.Settings.AboutTab,
-					Label:    "许可声明与开源清单标签页",
+					Label:    s.T("desktop.about.openLicenses"),
 					Changed: func(i int) {
 						if i == 2 {
 							s.LoadContributors(false)

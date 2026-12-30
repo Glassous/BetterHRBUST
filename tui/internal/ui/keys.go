@@ -1,6 +1,10 @@
 package ui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"charm.land/bubbles/v2/key"
+
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
+)
 
 // KeyMap 是外壳的全局按键。
 //
@@ -36,32 +40,38 @@ type KeyMap struct {
 
 // DefaultKeyMap 返回默认键位。
 func DefaultKeyMap() KeyMap {
-	return KeyMap{
-		Dashboard: key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "概览")),
-		Timetable: key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "课表")),
-		Scores:    key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "成绩")),
-		Exams:     key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "考试")),
-		Plan:      key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "培养方案")),
-		Notices:   key.NewBinding(key.WithKeys("6"), key.WithHelp("6", "公告")),
-		Profile:   key.NewBinding(key.WithKeys("7"), key.WithHelp("7", "学籍")),
-		Courses:   key.NewBinding(key.WithKeys("8"), key.WithHelp("8", "课程")),
-		Sync:      key.NewBinding(key.WithKeys("9"), key.WithHelp("9", "登录/同步")),
-		Doctor:    key.NewBinding(key.WithKeys("0"), key.WithHelp("0", "诊断")),
-		Settings:  key.NewBinding(key.WithKeys(","), key.WithHelp(",", "设置")),
-		Portal:    key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "门户")),
-		Classroom: key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "空教室")),
-		SkillTest: key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "等级考试")),
-		Process:   key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "教学进程")),
-		Resources: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "资料查找")),
-		Elective:  key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "选课")),
+	return DefaultKeyMapForLocale(i18n.ZhCN)
+}
 
-		Palette: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", "命令面板")),
-		AI:      key.NewBinding(key.WithKeys("ctrl+j"), key.WithHelp("ctrl+j", "AI 对话")),
-		Help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "帮助")),
-		Reload:  key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", "重读缓存")),
-		Theme:   key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", "换主题")),
-		Back:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "返回")),
-		Quit:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "退出")),
+// DefaultKeyMapForLocale 返回按语言本地化的键位说明。
+func DefaultKeyMapForLocale(locale string) KeyMap {
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	return KeyMap{
+		Dashboard: key.NewBinding(key.WithKeys("1"), key.WithHelp("1", t("概览", "Overview"))),
+		Timetable: key.NewBinding(key.WithKeys("2"), key.WithHelp("2", t("课表", "Timetable"))),
+		Scores:    key.NewBinding(key.WithKeys("3"), key.WithHelp("3", t("成绩", "Grades"))),
+		Exams:     key.NewBinding(key.WithKeys("4"), key.WithHelp("4", t("考试", "Exams"))),
+		Plan:      key.NewBinding(key.WithKeys("5"), key.WithHelp("5", t("培养方案", "Plan"))),
+		Notices:   key.NewBinding(key.WithKeys("6"), key.WithHelp("6", t("公告", "Notices"))),
+		Profile:   key.NewBinding(key.WithKeys("7"), key.WithHelp("7", t("学籍", "Profile"))),
+		Courses:   key.NewBinding(key.WithKeys("8"), key.WithHelp("8", t("课程", "Courses"))),
+		Sync:      key.NewBinding(key.WithKeys("9"), key.WithHelp("9", t("登录/同步", "Sign In / Sync"))),
+		Doctor:    key.NewBinding(key.WithKeys("0"), key.WithHelp("0", t("诊断", "Doctor"))),
+		Settings:  key.NewBinding(key.WithKeys(","), key.WithHelp(",", t("设置", "Settings"))),
+		Portal:    key.NewBinding(key.WithKeys("p"), key.WithHelp("p", t("门户", "Portal"))),
+		Classroom: key.NewBinding(key.WithKeys("o"), key.WithHelp("o", t("空教室", "Classrooms"))),
+		SkillTest: key.NewBinding(key.WithKeys("e"), key.WithHelp("e", t("等级考试", "Skill Tests"))),
+		Process:   key.NewBinding(key.WithKeys("v"), key.WithHelp("v", t("教学进程", "Calendar"))),
+		Resources: key.NewBinding(key.WithKeys("z"), key.WithHelp("z", t("资料查找", "Resources"))),
+		Elective:  key.NewBinding(key.WithKeys("x"), key.WithHelp("x", t("选课", "Electives"))),
+
+		Palette: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", t("命令面板", "Commands"))),
+		AI:      key.NewBinding(key.WithKeys("ctrl+j"), key.WithHelp("ctrl+j", t("AI 对话", "AI Chat"))),
+		Help:    key.NewBinding(key.WithKeys("?"), key.WithHelp("?", t("帮助", "Help"))),
+		Reload:  key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", t("重读缓存", "Reload"))),
+		Theme:   key.NewBinding(key.WithKeys("ctrl+t"), key.WithHelp("ctrl+t", t("换主题", "Theme"))),
+		Back:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", t("返回", "Back"))),
+		Quit:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", t("退出", "Quit"))),
 	}
 }
 

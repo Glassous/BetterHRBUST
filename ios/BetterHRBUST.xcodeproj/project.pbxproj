@@ -23,6 +23,7 @@
 		70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337022EE34C137FFE0F786A2 /* GpaCalculator.swift */; };
 		322701622701000000000001 /* ExamRoomReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 322701622701000000000002 /* ExamRoomReminder.swift */; };
 		7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2B1D633B6FD8827BC6D4D02 /* AppState.swift */; };
+		A1B2C3D4E5F6000100000001 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000100000002 /* Localization.swift */; };
 		76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6024312260281BFC1EA77608 /* SecondaryViews.swift */; };
 		78703151221DF5557A883835 /* ATrustClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F45EF7293350349DE737A0B /* ATrustClient.swift */; };
 		A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */; };
@@ -36,6 +37,7 @@
 		E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */; };
 		E590B933C95273602607BACB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C5044C64558ED49C461D8B /* Theme.swift */; };
 		EE399B6C833D7FE773120B96 /* school-calendar.json in Resources */ = {isa = PBXBuildFile; fileRef = 22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */; };
+		A1B2C3D4E5F6000200000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000002 /* Localizable.xcstrings */; };
 		F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */; };
 		F87372C7B664C8720BEA376F /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2CCD70B01B11E5D14B9540 /* MockData.swift */; };
 		FED48D18BFC175E45F24ADFC /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = 0903A194191E08E37DBC2CF5 /* SwiftSoup */; };
@@ -60,6 +62,7 @@
 		063D4556EB77B0BC730D333D /* MainShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
 		1F45EF7293350349DE737A0B /* ATrustClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATrustClient.swift; sourceTree = "<group>"; };
 		22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "school-calendar.json"; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000200000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "Localizable.xcstrings"; sourceTree = "<group>"; };
 		337022EE34C137FFE0F786A2 /* GpaCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpaCalculator.swift; sourceTree = "<group>"; };
 		322701622701000000000002 /* ExamRoomReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamRoomReminder.swift; sourceTree = "<group>"; };
 		3F411411AFF81EAB0582B0F3 /* teaching-process.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "teaching-process.json"; sourceTree = "<group>"; };
@@ -82,6 +85,7 @@
 		D76C099DEEAA38468156AF5B /* BetterHRBUST.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BetterHRBUST.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHttpClient.swift; sourceTree = "<group>"; };
 		F2B1D633B6FD8827BC6D4D02 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000100000002 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHubView.swift; sourceTree = "<group>"; };
 		24241020EC6B0C7065427B61 /* AIAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantView.swift; sourceTree = "<group>"; };
 		1A4184FA626ECC38E9EACD44 /* AcademicSecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicSecondaryViews.swift; sourceTree = "<group>"; };
@@ -130,6 +134,7 @@
 			children = (
 				A1B2C3D4E5F60718293A4B5C /* AdaptiveLayout.swift */,
 				F2B1D633B6FD8827BC6D4D02 /* AppState.swift */,
+				A1B2C3D4E5F6000100000002 /* Localization.swift */,
 				5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */,
 				A2C5044C64558ED49C461D8B /* Theme.swift */,
 			);
@@ -163,6 +168,7 @@
 				AA8136EDAE300049D8247283 /* Assets.xcassets */,
 				8AEE3986740C6BD66C9F581F /* resources.json */,
 				22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */,
+				A1B2C3D4E5F6000200000002 /* Localizable.xcstrings */,
 				3F411411AFF81EAB0582B0F3 /* teaching-process.json */,
 			);
 			path = Resources;
@@ -267,6 +273,7 @@
 				459B1CEED97F852927817504 /* Assets.xcassets in Resources */,
 				220278CECF33E2EBAC553998 /* resources.json in Resources */,
 				EE399B6C833D7FE773120B96 /* school-calendar.json in Resources */,
+				A1B2C3D4E5F6000200000001 /* Localizable.xcstrings in Resources */,
 				46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -287,6 +294,7 @@
 				B2C3D4E5F60718293A4B5C6D /* AdaptiveLayout.swift in Sources */,
 				409BC75E2B1749F11D9862A3 /* AIAssistantView.swift in Sources */,
 				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,
+				A1B2C3D4E5F6000100000001 /* Localization.swift in Sources */,
 				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
 				6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */,
 				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,

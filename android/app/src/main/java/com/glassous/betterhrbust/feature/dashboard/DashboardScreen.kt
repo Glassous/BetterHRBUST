@@ -1,5 +1,8 @@
 package com.glassous.betterhrbust.feature.dashboard
 
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.ui.components.tabletEntrance
 import com.glassous.betterhrbust.core.datastore.Landscape
 import androidx.compose.ui.MotionDurationScale
@@ -407,23 +410,32 @@ fun DashboardScreen(
 
     val observation = rememberHarbinObservation(prefs?.landscape != Landscape.CUSTOM && isSelected && LocalLiquidGlassEnabled.current).value
     val visualTime = observation.localTime
-    val greeting = remember(visualTime.hour) {
-        when (visualTime.hour) {
-            in 5..8 -> "早上好"
-            in 9..11 -> "上午好"
-            in 12..13 -> "中午好"
-            in 14..17 -> "下午好"
-            else -> "晚上好"
+    val english = isEnglish()
+    val greeting = remember(visualTime.hour, english) {
+        if (english) {
+            when (visualTime.hour) {
+                in 5..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
+        } else {
+            when (visualTime.hour) {
+                in 5..8 -> "早上好"
+                in 9..11 -> "上午好"
+                in 12..13 -> "中午好"
+                in 14..17 -> "下午好"
+                else -> "晚上好"
+            }
         }
     }
 
-    val compactTools = remember {
+    val compactTools = remember(english) {
         listOf(
-            CompactToolItem("课程名录", Icons.Outlined.MenuBook, CoursesRoute, AppSharedOrigin.DASHBOARD_COURSES),
-            CompactToolItem("教学评价", Icons.Outlined.RateReview, EvaluationRoute, AppSharedOrigin.DASHBOARD_EVALUATION),
-            CompactToolItem("资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, AppSharedOrigin.DASHBOARD_RESOURCES),
+            CompactToolItem(if (english) "Courses" else "课程名录", Icons.Outlined.MenuBook, CoursesRoute, AppSharedOrigin.DASHBOARD_COURSES),
+            CompactToolItem(if (english) "Evaluate" else "教学评价", Icons.Outlined.RateReview, EvaluationRoute, AppSharedOrigin.DASHBOARD_EVALUATION),
+            CompactToolItem(if (english) "Files" else "资料查找", Icons.Outlined.FolderOpen, ResourcesRoute, AppSharedOrigin.DASHBOARD_RESOURCES),
             CompactToolItem(
-                "课程库",
+                if (english) "Library" else "课程库",
                 Icons.Outlined.Search,
                 CourseLibraryRoute,
                 AppSharedOrigin.DASHBOARD_COURSE_LIBRARY
@@ -817,8 +829,8 @@ fun DashboardScreen(
                 onClick = guardClick { onNavigate(ExamsRoute, null) }
             )
             DashboardCardId.PORTAL -> QuickFeatureBentoCard(
-                title = "教务动态",
-                subtitle = "公告、新闻与教学成果，免登录可查看",
+                title = L("教务动态", "News & Notices"),
+                subtitle = L("公告、新闻与教学成果，免登录可查看", "Notices, news, and achievements. No sign-in required"),
                 icon = Icons.Outlined.Campaign,
                 iconShape = AppShapes.Clover,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -829,10 +841,10 @@ fun DashboardScreen(
                 }
             )
             DashboardCardId.CLASSROOM -> QuickFeatureBentoCard(
-                title = "空教室",
-                subtitle = prefs?.classroomDefaultBuildingName?.ifBlank { "查找当前空闲自习室" }
-                    ?: "查找当前空闲自习室",
-                badgeText = if (!prefs?.classroomDefaultBuildingName.isNullOrBlank()) "默认教学楼" else "自习推荐",
+                title = L("空教室", "Classrooms"),
+                subtitle = prefs?.classroomDefaultBuildingName?.ifBlank { L("查找当前空闲自习室", "Find available study rooms") }
+                    ?: L("查找当前空闲自习室", "Find available study rooms"),
+                badgeText = if (!prefs?.classroomDefaultBuildingName.isNullOrBlank()) L("默认教学楼", "Default") else L("自习推荐", "Study"),
                 icon = Icons.Outlined.MeetingRoom,
                 iconShape = AppShapes.Arch,
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -850,10 +862,10 @@ fun DashboardScreen(
                 }
             )
             DashboardCardId.TEACHING_PROCESS -> QuickFeatureBentoCard(
-                title = "教学进程",
-                subtitle = prefs?.teachingProcessClass?.ifBlank { "校历周次与学期安排" }
-                    ?: "校历周次与学期安排",
-                badgeText = if (!prefs?.teachingProcessClass.isNullOrBlank()) "我的班级" else "校历视图",
+                title = L("教学进程", "Calendar"),
+                subtitle = prefs?.teachingProcessClass?.ifBlank { L("校历周次与学期安排", "Term phases and teaching weeks") }
+                    ?: L("校历周次与学期安排", "Term phases and teaching weeks"),
+                badgeText = if (!prefs?.teachingProcessClass.isNullOrBlank()) L("我的班级", "My Class") else L("校历视图", "Calendar"),
                 icon = Icons.Outlined.EventNote,
                 iconShape = AppShapes.CookieBadge,
                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -870,9 +882,9 @@ fun DashboardScreen(
                 }
             )
             DashboardCardId.SCORES -> QuickFeatureBentoCard(
-                title = "成绩单",
-                subtitle = "GPA、学分与成绩明细",
-                badgeText = "学业",
+                title = L("成绩单", "Grades"),
+                subtitle = L("GPA、学分与成绩明细", "GPA, credits, and course grades"),
+                badgeText = L("学业", "Academics"),
                 icon = Icons.Outlined.Assessment,
                 iconShape = AppShapes.Arch,
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -889,8 +901,8 @@ fun DashboardScreen(
                 Box(nekoModifier) {
                     QuickFeatureBentoCard(
                         title = "NekoHub",
-                        subtitle = "学习资料共享平台",
-                        badgeText = "校园社区",
+                        subtitle = L("学习资料共享平台", "Shared study materials"),
+                        badgeText = L("校园社区", "Community"),
                         icon = Icons.Outlined.Pets,
                         iconRes = R.drawable.ic_nekohub,
                         iconShape = AppShapes.Clover,
@@ -905,8 +917,8 @@ fun DashboardScreen(
             }
             DashboardCardId.NOTICE -> {
                 val noticeItem = latestNotice ?: NoticeItem(
-                    title = "最新教务公告",
-                    date = "教务动态",
+                    title = L("最新教务公告", "Latest Notice"),
+                    date = L("教务动态", "News & Notices"),
                     content = ""
                 )
                 LatestNoticeBentoCard(
@@ -916,9 +928,9 @@ fun DashboardScreen(
                 )
             }
             DashboardCardId.CAMPUS_SERVICES -> QuickFeatureBentoCard(
-                title = "校园服务",
-                subtitle = "学校官网、网上办事大厅、教师主页与图书馆",
-                badgeText = "校内直达",
+                title = L("校园服务", "Campus Services"),
+                subtitle = L("学校官网、网上办事大厅、教师主页与图书馆", "Website, eHall, faculty directory, and library"),
+                badgeText = L("校内直达", "Campus"),
                 icon = Icons.Outlined.Public,
                 iconShape = AppShapes.CookieBadge,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1183,11 +1195,11 @@ fun DashboardScreen(
                 !DashboardHeaderHeightDefaults.roughlyEqual(draftHeaderExtraDp, savedHeaderExtraDp)
             LiquidGlassAlertDialog(
                 onDismissRequest = { showExitCustomizeDialog = false },
-                title = { Text("退出自定义主页？") },
+                title = { Text(L("退出自定义主页？", "Exit Customization?")) },
                 text = {
                     Text(
-                        if (hasChanges) "当前布局调整尚未保存，是否保存后再退出？"
-                        else "确定退出自定义主页模式吗？"
+                        if (hasChanges) L("当前布局调整尚未保存，是否保存后再退出？", "You have unsaved layout changes. Save before exiting?")
+                        else L("确定退出自定义主页模式吗？", "Exit home layout customization?")
                     )
                 },
                 dismissButton = {
@@ -1198,7 +1210,7 @@ fun DashboardScreen(
                             else dialogDismiss()
                         }
                     ) {
-                        Text(if (hasChanges) "不保存退出" else "继续编辑")
+                        Text(if (hasChanges) L("不保存退出", "Discard") else L("继续编辑", "Keep Editing"))
                     }
                 },
                 confirmButton = {
@@ -1208,7 +1220,7 @@ fun DashboardScreen(
                             else cancelCustomizeMode()
                         }
                     ) {
-                        Text(if (hasChanges) "保存并退出" else "退出")
+                        Text(if (hasChanges) L("保存并退出", "Save & Exit") else L("退出", "Exit"))
                     }
                 }
             )
@@ -1231,7 +1243,7 @@ fun DashboardScreen(
                         .padding(top = handleTopInset, bottom = 22.dp)
                 ) {
                     MetricPill(
-                        text = selectedNotice.date.ifBlank { "教务公告" },
+                        text = selectedNotice.date.ifBlank { L("教务公告", "Notice") },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         leadingIcon = Icons.Outlined.Campaign
@@ -1245,7 +1257,7 @@ fun DashboardScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = selectedNotice.content.ifBlank { "暂无正文内容" },
+                        text = selectedNotice.content.ifBlank { L("暂无正文内容", "No body text") },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 22.sp
@@ -1282,7 +1294,7 @@ private fun GpaBentoCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "必修 GPA",
+                    text = L("必修 GPA", "Required GPA"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
@@ -1322,13 +1334,13 @@ private fun GpaBentoCard(
                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                 )
             } else {
-                Text("暂无已出分必修成绩", style = MaterialTheme.typography.bodySmall)
+                Text(L("暂无已出分必修成绩", "No graded required courses"), style = MaterialTheme.typography.bodySmall)
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             MetricPill(
-                text = if (gpa != null && stats != null) "均分 ${String.format("%.1f", stats.weightedAvg)} · ${stats.gradedCourseCount} 门" else "均分 —",
+                text = if (gpa != null && stats != null) L("均分 ${String.format("%.1f", stats.weightedAvg)} · ${stats.gradedCourseCount} 门", "Avg ${String.format("%.1f", stats.weightedAvg)} · ${stats.gradedCourseCount} courses") else L("均分 —", "Avg —"),
                 containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 shape = AppShapes.BentoTag
@@ -1372,7 +1384,7 @@ private fun SemesterWeekBentoCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "学期进度",
+                    text = L("学期进度", "Term Progress"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
@@ -1382,7 +1394,7 @@ private fun SemesterWeekBentoCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = if (activeWeek != null) "第 $activeWeek 周" else "假期中",
+                text = if (activeWeek != null) AppLocale.weekLabel(activeWeek, isEnglish()) else L("假期中", "Break"),
                 style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-0.6).sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1393,9 +1405,9 @@ private fun SemesterWeekBentoCard(
 
             Text(
                 text = if (activeWeek != null) {
-                    "共 $totalWeeks 教学周 · ${(progress * 100).toInt()}%"
+                    L("共 $totalWeeks 教学周 · ${(progress * 100).toInt()}%", "$totalWeeks wks · ${(progress * 100).toInt()}%")
                 } else {
-                    "本学期共 $totalWeeks 教学周"
+                    L("本学期共 $totalWeeks 教学周", "$totalWeeks teaching weeks")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
@@ -1434,7 +1446,7 @@ internal fun ExamCountdownBentoCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("考试日程", style = MaterialTheme.typography.labelLarge,
+                Text(L("考试日程", "Exams"), style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
                 if (upcomingExam != null) {
                     MetricPill(
@@ -1458,7 +1470,7 @@ internal fun ExamCountdownBentoCard(
                     fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             } else {
                 Text(
-                    text = upcomingExam.exam.courseName.ifBlank { "未命名考试" },
+                    text = upcomingExam.exam.courseName.ifBlank { L("未命名考试", "Untitled Exam") },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface
@@ -1472,7 +1484,7 @@ internal fun ExamCountdownBentoCard(
                     color = colors.onSurfaceVariant
                 )
                 if (cachedWarning) {
-                    Text("本机记录", style = MaterialTheme.typography.labelSmall,
+                    Text(L("本机记录", "Offline cache"), style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
                 }
             }
@@ -1510,7 +1522,7 @@ private fun CreditsProgressBentoCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "培养方案学分",
+                text = L("培养方案学分", "Plan Credits"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = titleModifier
@@ -1547,14 +1559,14 @@ private fun CreditsProgressBentoCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "学分比例 $percent%",
+                    text = L("学分比例 $percent%", "Completion $percent%"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (earned == null) "成绩待同步" else "方案要求待同步",
+                    text = if (earned == null) L("成绩待同步", "Grades pending sync") else L("方案要求待同步", "Plan pending sync"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1764,14 +1776,14 @@ private fun LatestNoticeBentoCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             MetricPill(
-                text = "教务通知",
+                text = L("教务通知", "Notices"),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 leadingIcon = Icons.Outlined.Campaign
             )
             if (totalCount > 1) {
                 Text(
-                    text = "$totalCount 条",
+                    text = L("$totalCount 条", "$totalCount"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

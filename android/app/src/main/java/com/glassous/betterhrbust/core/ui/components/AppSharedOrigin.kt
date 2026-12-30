@@ -44,6 +44,7 @@ enum class AppSharedOrigin(
     MINE_FEEDBACK("card_mine_feedback", "title_mine_feedback", 16.dp),
     MINE_OPEN_SOURCE("card_mine_open_source", "title_mine_open_source", 16.dp),
     MINE_APPEARANCE("card_mine_appearance", "title_mine_appearance", 16.dp),
+    MINE_LANGUAGE("card_mine_language", "title_mine_language", 16.dp),
     MINE_WIDGET_STYLE("card_mine_widget_style", "title_mine_widget_style", 16.dp),
     DOCK_NOTICE_IMPORT("card_dock_notice_import", null, 28.dp, scaleOriginContent = false),
 

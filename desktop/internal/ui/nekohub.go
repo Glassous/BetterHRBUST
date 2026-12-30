@@ -20,7 +20,7 @@ func buildNekoHubView(c *ui.Context, s *app.State) {
 		// 主内容区（标题与刷新控件已上移至应用顶栏，此处直接全屏承载 WebView + 加载动画 + 页内验证卡片）
 		ui.Box(c.Key("nekohub-stage")).Grow(1).FillWidth().MinHeight(0).Children(func() {
 			if s.NekoHub.UnsupportedReason != "" {
-				buildNekoHubFallbackCard(c, s, cs, "当前平台暂不支持内嵌页面", s.NekoHub.UnsupportedReason, true)
+				buildNekoHubFallbackCard(c, s, cs, s.T("desktop.nekohub.unsupported"), s.NekoHub.UnsupportedReason, true)
 				return
 			}
 
@@ -29,9 +29,9 @@ func buildNekoHubView(c *ui.Context, s *app.State) {
 			}
 
 			if s.NekoHub.InitialLoading {
-				buildNekoHubLoadingOverlay(c, cs)
+				buildNekoHubLoadingOverlay(c, s, cs)
 			} else if s.NekoHub.LoadError != "" {
-				buildNekoHubFallbackCard(c, s, cs, "无法打开 NekoHub", s.NekoHub.LoadError, false)
+				buildNekoHubFallbackCard(c, s, cs, s.T("desktop.nekohub.loadErr"), s.NekoHub.LoadError, false)
 			}
 
 			if s.NekoHub.Verifying || s.NekoHub.UnauthCardOpen || s.NekoHub.ConsentCardOpen || s.NekoHub.ErrorCardMessage != "" {
@@ -46,7 +46,7 @@ func buildNekoHubView(c *ui.Context, s *app.State) {
 	guideAnchor(c, s, "community", guideArea)
 }
 
-func buildNekoHubLoadingOverlay(c *ui.Context, cs tokens.ColorScheme) {
+func buildNekoHubLoadingOverlay(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 	ui.Column(c.Key("nekohub-loading-overlay")).
 		Absolute().
 		Top(0).Left(0).Right(0).Bottom(0).
@@ -58,22 +58,22 @@ func buildNekoHubLoadingOverlay(c *ui.Context, cs tokens.ColorScheme) {
 			md3e.LoadingIndicator(c.Key("nekohub-loading-indicator"), md3e.LoadingOptions{
 				Style: md3e.LoadingContained,
 				Size:  60,
-				Label: "正在加载 NekoHub",
+				Label: s.T("desktop.nekohub.loadingLabel"),
 			})
 			ui.Column(c).AlignItems(ui.Center).Gap(4).Children(func() {
-				md3e.TextWith(c, "正在进入 NekoHub", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.nekohub.entering"), md3e.TextOptions{
 					Role:       tokens.TitleMedium,
 					Emphasized: true,
 					Color:      cs.OnSurface,
 				})
-				md3e.TextWith(c, "正在连接哈理工校园社区…", md3e.TextOptions{
+				md3e.TextWith(c, s.T("desktop.nekohub.connecting"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
 			})
 			md3e.LinearWavyProgress(c.Key("nekohub-loading-bar"), -1, md3e.ProgressOptions{
 				Width: 220,
-				Label: "页面加载中",
+				Label: s.T("desktop.nekohub.pageLoading"),
 			})
 		})
 }
@@ -108,13 +108,13 @@ func buildNekoHubFallbackCard(c *ui.Context, s *app.State, cs tokens.ColorScheme
 						Color: cs.OnSurfaceVariant,
 					})
 					if openExternal {
-						if md3e.Button(c.Key("nekohub-open-ext"), "在系统浏览器中打开", md3e.ButtonOptions{
+						if md3e.Button(c.Key("nekohub-open-ext"), s.T("desktop.nekohub.openSystem"), md3e.ButtonOptions{
 							Variant: md3e.ButtonFilled,
 						}).Clicked() {
 							s.OpenInSystemBrowser(app.NekoHubURL)
 						}
 					} else {
-						if md3e.Button(c.Key("nekohub-retry"), "重新加载", md3e.ButtonOptions{
+						if md3e.Button(c.Key("nekohub-retry"), s.T("desktop.nekohub.reload"), md3e.ButtonOptions{
 							Variant: md3e.ButtonFilled,
 						}).Clicked() {
 							s.ReloadNekoHub()
@@ -145,20 +145,20 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 						ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 							md3e.LoadingIndicator(c.Key("nekohub-verify-spinner"), md3e.LoadingOptions{
 								Size:  32,
-								Label: "正在核验",
+								Label: s.T("desktop.nekohub.verifying"),
 							})
-							md3e.TextWith(c, "正在核验学生身份", md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.nekohub.verifyingTitle"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 								Color:      cs.OnSurface,
 							})
 						})
-						md3e.TextWith(c, "正在向教务系统实时校验登录状态与学籍信息，绝不读取本地离线缓存…", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.nekohub.verifyingDesc"), md3e.TextOptions{
 							Role:  tokens.BodyMedium,
 							Color: cs.OnSurfaceVariant,
 						})
 						ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-							if md3e.Button(c.Key("nekohub-verify-cancel"), "取消", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-verify-cancel"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 								Variant: md3e.ButtonOutlined,
 							}).Clicked() {
 								s.DismissNekoHubOAuth()
@@ -170,13 +170,13 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							ui.Box(c).Size(28, 28).Draw(func(p *ui.Painter, r ui.Rect) {
 								symbols.Lock.Draw(p, r, cs.Error)
 							})
-							md3e.TextWith(c, "请先登录教务系统", md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.oauth.unauthTitle"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 								Color:      cs.OnSurface,
 							})
 						})
-						md3e.TextWith(c, "收到学生身份认证请求，但当前未登录教务系统或会话已过期。", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.nekohub.unauthBody"), md3e.TextOptions{
 							Role:  tokens.BodyMedium,
 							Color: cs.OnSurface,
 						})
@@ -187,29 +187,29 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							Padding(12, 12, 12, 12).
 							Gap(4).
 							Children(func() {
-								md3e.TextWith(c, "安全说明", md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.oauth.securityTitle"), md3e.TextOptions{
 									Role:       tokens.LabelLarge,
 									Emphasized: true,
 									Color:      cs.Primary,
 								})
-								md3e.TextWith(c, "为确保学生身份真实性，身份认证仅支持在线实时核验，绝不读取本地离线缓存。请先完成一次有效登录后再继续授权。", md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.oauth.securityBody"), md3e.TextOptions{
 									Role:  tokens.BodySmall,
 									Color: cs.OnSurfaceVariant,
 								})
 							})
 						if s.NekoHub.VerifyError != "" {
-							md3e.TextWith(c, "检测详情："+s.NekoHub.VerifyError, md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.oauth.detailPrefix", "err", s.NekoHub.VerifyError), md3e.TextOptions{
 								Role:  tokens.BodySmall,
 								Color: cs.Error,
 							})
 						}
 						ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-							if md3e.Button(c.Key("nekohub-unauth-cancel"), "取消", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-unauth-cancel"), s.T("desktop.common.cancel"), md3e.ButtonOptions{
 								Variant: md3e.ButtonOutlined,
 							}).Clicked() {
 								s.DismissNekoHubOAuth()
 							}
-							if md3e.Button(c.Key("nekohub-unauth-login"), "前往登录", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-unauth-login"), s.T("desktop.common.goLogin"), md3e.ButtonOptions{
 								Variant: md3e.ButtonFilled,
 							}).Clicked() {
 								s.GoToLoginForNekoHub()
@@ -221,13 +221,13 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 						id := s.NekoHub.LiveIdentity
 						targetHost := oauth.RedirectHost(req.RedirectURI)
 						if targetHost == "" {
-							targetHost = "当前页面"
+							targetHost = s.T("desktop.nekohub.currentPage")
 						}
 						ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 							ui.Box(c).Size(28, 28).Draw(func(p *ui.Painter, r ui.Rect) {
 								symbols.Verified.Draw(p, r, cs.Primary)
 							})
-							md3e.TextWith(c, "授权提供哈理工学生身份", md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.oauth.consentTitle"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 								Color:      cs.OnSurface,
@@ -240,8 +240,8 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							Padding(14, 14, 14, 14).
 							Gap(6).
 							Children(func() {
-								buildOAuthMetaRow(c, "请求应用", req.ClientID, cs)
-								buildOAuthMetaRow(c, "回调来源", targetHost, cs)
+								buildOAuthMetaRow(c, s.T("desktop.oauth.clientApp"), req.ClientID, cs)
+								buildOAuthMetaRow(c, s.T("desktop.oauth.callbackOrigin"), targetHost, cs)
 							})
 						ui.Column(c).
 							FillWidth().
@@ -250,20 +250,20 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							Padding(14, 14, 14, 14).
 							Gap(6).
 							Children(func() {
-								md3e.TextWith(c, "将实时提供以下非敏感学籍信息：", md3e.TextOptions{
+								md3e.TextWith(c, s.T("desktop.oauth.scopeHeader"), md3e.TextOptions{
 									Role:       tokens.LabelLarge,
 									Emphasized: true,
 									Color:      cs.OnSurface,
 								})
 								for _, scope := range req.Scopes {
-									label, val := oauthScopePreview(scope, id)
+									label, val := oauthScopePreview(s, scope, id)
 									if val == "" {
-										val = "（未获取到）"
+										val = s.T("desktop.oauth.notObtained")
 									}
 									buildOAuthMetaRow(c, label, val, cs)
 								}
 							})
-						md3e.TextWith(c, "隐私保护：不会提供真实姓名、身份证号、手机号、邮箱、教务密码或会话 Cookie。", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.oauth.privacyNote"), md3e.TextOptions{
 							Role:  tokens.BodySmall,
 							Color: cs.OnSurfaceVariant,
 						})
@@ -274,12 +274,12 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							})
 						}
 						ui.Row(c).FillWidth().Justify(ui.End).Gap(10).Children(func() {
-							if md3e.Button(c.Key("nekohub-consent-deny"), "拒绝", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-consent-deny"), s.T("desktop.common.deny"), md3e.ButtonOptions{
 								Variant: md3e.ButtonOutlined,
 							}).Clicked() {
 								s.DismissNekoHubOAuth()
 							}
-							if md3e.Button(c.Key("nekohub-consent-approve"), "同意授权", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-consent-approve"), s.T("desktop.oauth.approve"), md3e.ButtonOptions{
 								Variant: md3e.ButtonFilled,
 							}).Clicked() {
 								s.ApproveNekoHubOAuth()
@@ -291,7 +291,7 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							ui.Box(c).Size(28, 28).Draw(func(p *ui.Painter, r ui.Rect) {
 								symbols.Error.Draw(p, r, cs.Error)
 							})
-							md3e.TextWith(c, "无法完成身份验证", md3e.TextOptions{
+							md3e.TextWith(c, s.T("desktop.nekohub.verifyFail"), md3e.TextOptions{
 								Role:       tokens.TitleMedium,
 								Emphasized: true,
 								Color:      cs.OnSurface,
@@ -302,7 +302,7 @@ func buildNekoHubOAuthCardOverlay(c *ui.Context, s *app.State, cs tokens.ColorSc
 							Color: cs.OnSurfaceVariant,
 						})
 						ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-							if md3e.Button(c.Key("nekohub-err-close"), "关闭", md3e.ButtonOptions{
+							if md3e.Button(c.Key("nekohub-err-close"), s.T("desktop.common.close"), md3e.ButtonOptions{
 								Variant: md3e.ButtonFilled,
 							}).Clicked() {
 								s.DismissNekoHubOAuth()
@@ -318,21 +318,21 @@ func buildNekoHubDownloadCardOverlay(c *ui.Context, s *app.State, cs tokens.Colo
 		return
 	}
 
-	title := "正在下载到下载目录"
+	title := s.T("desktop.nekohub.dlSaving")
 	badgeBg := cs.PrimaryContainer
 	badgeFg := cs.OnPrimaryContainer
 	badgeIcon := symbols.Download.Draw
 	switch task.Status {
 	case "done":
-		title = "下载完成"
+		title = s.T("desktop.nekohub.dlDone")
 		badgeIcon = symbols.CheckCircle.Draw
 	case "error":
-		title = "下载失败"
+		title = s.T("desktop.nekohub.dlFail")
 		badgeBg = cs.ErrorContainer
 		badgeFg = cs.OnErrorContainer
 		badgeIcon = symbols.Error.Draw
 	case "canceled":
-		title = "已取消下载"
+		title = s.T("desktop.nekohub.dlCanceled")
 		badgeBg = cs.SurfaceContainerHighest
 		badgeFg = cs.OnSurfaceVariant
 		badgeIcon = symbols.Close.Draw
@@ -376,9 +376,9 @@ func buildNekoHubDownloadCardOverlay(c *ui.Context, s *app.State, cs tokens.Colo
 					})
 				})
 
-				closeLabel := "关闭下载卡片"
+				closeLabel := s.T("desktop.nekohub.dlClose")
 				if task.Status == "downloading" {
-					closeLabel = "取消下载"
+					closeLabel = s.T("desktop.nekohub.dlCancel")
 				}
 				if md3e.IconButton(c.Key("nekohub-dl-close"), closeLabel, symbols.Close.Draw, md3e.IconButtonOptions{
 					Variant: md3e.IconButtonStandard,
@@ -405,11 +405,11 @@ func buildNekoHubDownloadCardOverlay(c *ui.Context, s *app.State, cs tokens.Colo
 					}
 				}
 				md3e.LinearProgress(c.Key("nekohub-dl-progress"), val, md3e.ProgressOptions{
-					Label: "下载进度",
+					Label: s.T("desktop.nekohub.dlProgress"),
 				})
 			case "done":
 				md3e.LinearProgress(c.Key("nekohub-dl-progress"), 1.0, md3e.ProgressOptions{
-					Label: "下载完成",
+					Label: s.T("desktop.nekohub.dlDone"),
 				})
 			}
 
@@ -422,9 +422,9 @@ func buildNekoHubDownloadCardOverlay(c *ui.Context, s *app.State, cs tokens.Colo
 						pct := int(float64(task.Received) * 100 / float64(task.Total))
 						detail = fmt.Sprintf("%s / %s · %d%%", formatDownloadBytes(task.Received), formatDownloadBytes(task.Total), pct)
 					} else if task.Received > 0 {
-						detail = fmt.Sprintf("已下载 %s", formatDownloadBytes(task.Received))
+						detail = s.T("desktop.nekohub.dlDownloaded", "size", formatDownloadBytes(task.Received))
 					} else {
-						detail = "正在连接服务器…"
+						detail = s.T("desktop.nekohub.dlConnecting")
 					}
 				case "done":
 					sizeText := formatDownloadBytes(task.Received)
@@ -432,18 +432,18 @@ func buildNekoHubDownloadCardOverlay(c *ui.Context, s *app.State, cs tokens.Colo
 						sizeText = formatDownloadBytes(task.Total)
 					}
 					if sizeText != "" {
-						detail = sizeText + " · 已保存到下载目录"
+						detail = s.T("desktop.nekohub.dlSavedWithSz", "size", sizeText)
 					} else {
-						detail = "已保存到下载目录"
+						detail = s.T("desktop.nekohub.dlSaved")
 					}
 				case "error":
 					detail = task.ErrMessage
 					if detail == "" {
-						detail = "下载过程中发生错误"
+						detail = s.T("desktop.nekohub.dlErrDefault")
 					}
 					detailColor = cs.Error
 				case "canceled":
-					detail = "已取消"
+					detail = s.T("desktop.nekohub.dlCanceledTxt")
 				}
 
 				ui.Box(c).Grow(1).MinWidth(0).Children(func() {

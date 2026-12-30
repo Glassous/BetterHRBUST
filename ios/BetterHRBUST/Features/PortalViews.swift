@@ -33,26 +33,26 @@ struct PortalNewsView: View {
                     heroCard
 
                     if !searchKeyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        sectionCard(title: "搜索结果", items: searchResults, emptyText: "未找到匹配的公告，试试更短的关键词。")
+                        sectionCard(title: L10n.t("搜索结果", "Search Results"), items: searchResults, emptyText: L10n.t("未找到匹配的公告，试试更短的关键词。", "No matching notices. Try a shorter keyword."))
                     }
 
                     if isTwoColumn {
                         HStack(alignment: .top, spacing: 14) {
                             VStack(spacing: 14) {
                                 sectionCard(
-                                    title: "教务公告",
+                                    title: L10n.t("教务公告", "Academic Notices"),
                                     items: Array(app.portalNotices.prefix(6)),
-                                    emptyText: "暂无教务公告",
+                                    emptyText: L10n.t("暂无教务公告", "No academic notices"),
                                     seeAll: { app.pushSecondary(.portalAllNotices) }
                                 )
                                 sectionCard(
-                                    title: "教学新闻",
+                                    title: L10n.t("教学新闻", "Academic News"),
                                     items: Array(app.portalNews.prefix(5)),
-                                    emptyText: "暂无教学新闻",
+                                    emptyText: L10n.t("暂无教学新闻", "No academic news"),
                                     seeAll: { app.pushSecondary(.portalAllNews) }
                                 )
                                 if !app.portalAchievements.isEmpty {
-                                    sectionCard(title: "教学成果", items: app.portalAchievements, emptyText: "暂无内容")
+                                    sectionCard(title: L10n.t("教学成果", "Teaching Achievements"), items: app.portalAchievements, emptyText: L10n.t("暂无内容", "No items"))
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -60,10 +60,10 @@ struct PortalNewsView: View {
                             VStack(spacing: 14) {
                                 usefulCard
                                 if !app.portalInnovation.isEmpty {
-                                    sectionCard(title: "创新创业", items: app.portalInnovation, emptyText: "暂无内容")
+                                    sectionCard(title: L10n.t("创新创业", "Innovation & Entrepreneurship"), items: app.portalInnovation, emptyText: L10n.t("暂无内容", "No items"))
                                 }
                                 if !app.portalHot.isEmpty {
-                                    sectionCard(title: "关于教务处", items: app.portalHot, emptyText: "暂无内容")
+                                    sectionCard(title: L10n.t("关于教务处", "About Academic Affairs"), items: app.portalHot, emptyText: L10n.t("暂无内容", "No items"))
                                 }
                                 mailboxCard
                             }
@@ -73,35 +73,35 @@ struct PortalNewsView: View {
                         usefulCard
 
                         sectionCard(
-                            title: "教务公告",
+                            title: L10n.t("教务公告", "Academic Notices"),
                             items: Array(app.portalNotices.prefix(6)),
-                            emptyText: "暂无教务公告",
+                            emptyText: L10n.t("暂无教务公告", "No academic notices"),
                             seeAll: { app.pushSecondary(.portalAllNotices) }
                         )
 
                         sectionCard(
-                            title: "教学新闻",
+                            title: L10n.t("教学新闻", "Academic News"),
                             items: Array(app.portalNews.prefix(5)),
-                            emptyText: "暂无教学新闻",
+                            emptyText: L10n.t("暂无教学新闻", "No academic news"),
                             seeAll: { app.pushSecondary(.portalAllNews) }
                         )
 
                         if !app.portalAchievements.isEmpty {
-                            sectionCard(title: "教学成果", items: app.portalAchievements, emptyText: "暂无内容")
+                            sectionCard(title: L10n.t("教学成果", "Teaching Achievements"), items: app.portalAchievements, emptyText: L10n.t("暂无内容", "No items"))
                         }
 
                         if !app.portalInnovation.isEmpty {
-                            sectionCard(title: "创新创业", items: app.portalInnovation, emptyText: "暂无内容")
+                            sectionCard(title: L10n.t("创新创业", "Innovation & Entrepreneurship"), items: app.portalInnovation, emptyText: L10n.t("暂无内容", "No items"))
                         }
 
                         if !app.portalHot.isEmpty {
-                            sectionCard(title: "关于教务处", items: app.portalHot, emptyText: "暂无内容")
+                            sectionCard(title: L10n.t("关于教务处", "About Academic Affairs"), items: app.portalHot, emptyText: L10n.t("暂无内容", "No items"))
                         }
 
                         mailboxCard
                     }
 
-                    Text("以上信息均来自哈尔滨理工大学教务处门户公开栏目。")
+                    Text(L10n.t("以上信息均来自哈尔滨理工大学教务处门户公开栏目。", "Information above is sourced from public HRBUST Academic Affairs portal feeds."))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -112,7 +112,7 @@ struct PortalNewsView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("教务动态")
+        .navigationTitle(L10n.t("教务动态", "Academic News"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.loadPortal() }
         .task {
@@ -130,8 +130,8 @@ struct PortalNewsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("教务处公开门户").font(.title3.bold())
-                        Text("公告、教学新闻与成果动态").font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.t("教务处公开门户", "Academic Affairs Public Portal")).font(.title3.bold())
+                        Text(L10n.t("公告、教学新闻与成果动态", "Notices, news, and teaching highlights")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button {
@@ -142,12 +142,12 @@ struct PortalNewsView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    StatusPill(text: app.portalUpdatedAt.map { "更新于 \(Self.timeFormatter.string(from: $0))" } ?? "尚未更新", color: AppTheme.brand)
-                    StatusPill(text: "免登录", color: AppTheme.emerald)
+                    StatusPill(text: app.portalUpdatedAt.map { L10n.isEnglish ? "Updated \(Self.timeFormatter.string(from: $0))" : "更新于 \(Self.timeFormatter.string(from: $0))" } ?? L10n.t("尚未更新", "Not updated"), color: AppTheme.brand)
+                    StatusPill(text: L10n.t("免登录", "No Sign-In"), color: AppTheme.emerald)
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索教务公告关键词", text: $searchKeyword)
+                    TextField(L10n.t("搜索教务公告关键词", "Search notices"), text: $searchKeyword)
                     if !searchKeyword.isEmpty {
                         Button { searchKeyword = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -159,13 +159,13 @@ struct PortalNewsView: View {
                 .background(Color(.secondarySystemGroupedBackground), in: Capsule())
 
                 HStack(spacing: 8) {
-                    quickPill("教务资料", systemImage: "books.vertical.fill") {
+                    quickPill(L10n.t("教务资料", "Downloads"), systemImage: "books.vertical.fill") {
                         app.pushSecondary(.portalFiles)
                     }
-                    quickPill("全部公告", systemImage: "megaphone.fill") {
+                    quickPill(L10n.t("全部公告", "All Notices"), systemImage: "megaphone.fill") {
                         app.pushSecondary(.portalAllNotices)
                     }
-                    quickPill("全部新闻", systemImage: "newspaper.fill") {
+                    quickPill(L10n.t("全部新闻", "All News"), systemImage: "newspaper.fill") {
                         app.pushSecondary(.portalAllNews)
                     }
                 }
@@ -188,7 +188,7 @@ struct PortalNewsView: View {
     private var usefulCard: some View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("常用资料").font(.headline)
+                Text(L10n.t("常用资料", "Common Resources")).font(.headline)
                 ForEach(PortalCatalog.usefulArticles) { article in
                     Button {
                         selectedItem = PortalListItem(
@@ -224,7 +224,7 @@ struct PortalNewsView: View {
                     Text(title).font(.headline)
                     Spacer()
                     if let seeAll {
-                        Button("查看全部", action: seeAll)
+                        Button(L10n.t("查看全部", "See All"), action: seeAll)
                             .font(.caption.weight(.semibold))
                     }
                 }
@@ -245,7 +245,7 @@ struct PortalNewsView: View {
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                     if item.external {
-                                        Label("校级新闻网", systemImage: "arrow.up.right.square")
+                                        Label(L10n.t("校级新闻网", "University News"), systemImage: "arrow.up.right.square")
                                             .font(.caption2)
                                             .foregroundStyle(AppTheme.brand)
                                     }
@@ -268,15 +268,15 @@ struct PortalNewsView: View {
     private var mailboxCard: some View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("教务处处长信箱").font(.headline)
-                Text("公开部门邮箱，用于反馈教学管理与课程安排问题。")
+                Text(L10n.t("教务处处长信箱", "Dean's Mailbox")).font(.headline)
+                Text(L10n.t("公开部门邮箱，用于反馈教学管理与课程安排问题。", "Public office email for teaching and scheduling feedback."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
                     Label(PortalCatalog.mailbox, systemImage: "envelope.fill")
                         .font(.subheadline.monospaced())
                     Spacer()
-                    Button(copiedMailbox ? "已复制" : "复制") {
+                    Button(copiedMailbox ? L10n.t("已复制", "Copied") : L10n.t("复制", "Copy")) {
                         UIPasteboard.general.string = PortalCatalog.mailbox
                         copiedMailbox = true
                     }
@@ -301,12 +301,12 @@ struct PortalFilesView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     TintedCard(tint: .indigo, padding: 16) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("教务资料").font(.title3.bold())
-                            Text("资料下载、常用资料与机构制度").font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.t("教务资料", "Academic Downloads")).font(.title3.bold())
+                            Text(L10n.t("资料下载、常用资料与机构制度", "Forms, templates, and official policies")).font(.caption).foregroundStyle(.secondary)
                             Button {
                                 app.pushSecondary(.portalNews)
                             } label: {
-                                Label("切换到教务动态", systemImage: "megaphone.fill")
+                                Label(L10n.t("切换到教务动态", "Go to Academic News"), systemImage: "megaphone.fill")
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -331,7 +331,7 @@ struct PortalFilesView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("教务资料")
+        .navigationTitle(L10n.t("教务资料", "Academic Downloads"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.loadPortalDownloads() }
         .task { await app.loadPortalDownloads() }
@@ -343,13 +343,13 @@ struct PortalFilesView: View {
     private var downloadsCard: some View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("资料下载").font(.headline)
+                Text(L10n.t("资料下载", "Downloads")).font(.headline)
                 if app.portalDownloadGroups.isEmpty {
                     ForEach(app.portalFiles) { item in
                         fileRow(item)
                     }
                     if app.portalFiles.isEmpty {
-                        Text("暂无可展示资料，下拉刷新重试。").font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.t("暂无可展示资料，下拉刷新重试。", "No files available. Pull to refresh.")).font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
                     ForEach(app.portalDownloadGroups.keys.sorted(), id: \.self) { groupName in
@@ -370,7 +370,7 @@ struct PortalFilesView: View {
     private var staticPagesCard: some View {
         GlassCard(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("机构与制度").font(.headline)
+                Text(L10n.t("机构与制度", "Office & Policies")).font(.headline)
                 ForEach(PortalCatalog.staticPages) { page in
                     Button {
                         selectedItem = PortalListItem(
@@ -436,7 +436,7 @@ struct PortalAllArticlesView: View {
         List {
             Section {
                 HStack {
-                    Text("共 \(items.count) 条")
+                    Text(L10n.isEnglish ? "\(items.count) items" : "共 \(items.count) 条")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -446,13 +446,13 @@ struct PortalAllArticlesView: View {
                             title: title
                         )
                     } label: {
-                        Label("官网", systemImage: "safari")
+                        Label(L10n.t("官网", "Website"), systemImage: "safari")
                             .font(.caption.weight(.semibold))
                     }
                 }
             }
             if items.isEmpty {
-                ContentUnavailableView("该栏目暂无可展示内容", systemImage: "doc.text")
+                ContentUnavailableView(L10n.t("该栏目暂无可展示内容", "No articles in this section"), systemImage: "doc.text")
             } else {
                 Section {
                     ForEach(items) { item in
@@ -468,7 +468,7 @@ struct PortalAllArticlesView: View {
                                         Text(item.date).font(.caption).foregroundStyle(.secondary)
                                     }
                                     if item.external {
-                                        StatusPill(text: "校级新闻网", color: AppTheme.brand)
+                                        StatusPill(text: L10n.t("校级新闻网", "University News"), color: AppTheme.brand)
                                     }
                                 }
                             }
@@ -504,13 +504,13 @@ struct PortalArticleSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if loading {
-                        ProgressView("正在读取正文…")
+                        ProgressView(L10n.t("正在读取正文…", "Loading article…"))
                             .frame(maxWidth: .infinity, minHeight: 160)
                     } else if let article {
                         HStack(spacing: 8) {
-                            StatusPill(text: article.date.ifEmpty("教务处门户"), color: AppTheme.brand)
+                            StatusPill(text: article.date.ifEmpty(L10n.t("教务处门户", "Academic Portal")), color: AppTheme.brand)
                             if !article.views.isEmpty {
-                                Text("浏览 \(article.views)").font(.caption2).foregroundStyle(.secondary)
+                                Text(L10n.isEnglish ? "Views \(article.views)" : "浏览 \(article.views)").font(.caption2).foregroundStyle(.secondary)
                             }
                         }
                         Text(article.title.ifEmpty(item.title))
@@ -521,13 +521,13 @@ struct PortalArticleSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                         Divider()
-                        Text(article.body.isEmpty ? "该文章正文无法在应用内解析，请打开原文查看。" : article.body)
+                        Text(article.body.isEmpty ? L10n.t("该文章正文无法在应用内解析，请打开原文查看。", "Unable to parse this article in-app. Open the original page instead.") : article.body)
                             .font(.body)
                             .textSelection(.enabled)
 
                         if !article.attachments.isEmpty {
                             Divider()
-                            Text("附件（\(article.attachments.count)）")
+                            Text(L10n.isEnglish ? "Attachments (\(article.attachments.count))" : "附件（\(article.attachments.count)）")
                                 .font(.headline)
                             ForEach(article.attachments) { file in
                                 Button {
@@ -551,7 +551,7 @@ struct PortalArticleSheet: View {
                             Button {
                                 app.webTarget = WebContainerTarget(url: article.sourceUrl, title: article.title)
                             } label: {
-                                Label("在内置浏览器打开原文", systemImage: "safari")
+                                Label(L10n.t("在内置浏览器打开原文", "Open Original in Browser"), systemImage: "safari")
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.bordered)
@@ -559,10 +559,10 @@ struct PortalArticleSheet: View {
                         }
                     } else {
                         VStack(spacing: 12) {
-                            Text("加载失败：\(errorText)")
+                            Text(L10n.isEnglish ? "Failed to load: \(errorText)" : "加载失败：\(errorText)")
                                 .font(.subheadline)
                                 .foregroundStyle(.red)
-                            Button("重新加载") { Task { await load() } }
+                            Button(L10n.t("重新加载", "Retry")) { Task { await load() } }
                                 .buttonStyle(.borderedProminent)
                         }
                         .frame(maxWidth: .infinity, minHeight: 160)
@@ -571,11 +571,11 @@ struct PortalArticleSheet: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle("正文")
+            .navigationTitle(L10n.t("正文", "Article"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L10n.t("关闭", "Close")) { dismiss() }
                 }
             }
             .task { await load() }

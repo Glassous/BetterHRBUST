@@ -25,19 +25,19 @@ func buildPlanView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.PlanScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-			md3e.TextWith(c, "培养方案", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.plan.title"), md3e.TextOptions{
 				Role:       tokens.HeadlineMedium,
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
 			searchOptions := theme.TextInputOptions{
-				Label:       "查找培养方案课程",
-				Placeholder: "搜索课组、课程名或课程号…",
+				Label:       s.T("desktop.plan.searchLabel"),
+				Placeholder: s.T("desktop.plan.searchPh"),
 				LeadingIcon: symbols.Search.Draw,
 			}
 			if s.PlanCourses.PlanQuery != "" {
 				searchOptions.TrailingIcon = symbols.Close.Draw
-				searchOptions.TrailingLabel = "清除搜索"
+				searchOptions.TrailingLabel = s.T("desktop.plan.clearSearch")
 				searchOptions.OnTrailing = func() { s.PlanCourses.PlanQuery = "" }
 			}
 			pf := theme.TextInput(c, "plan-search", &s.PlanCourses.PlanQuery, searchOptions)
@@ -49,12 +49,12 @@ func buildPlanView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Gap(2).Children(func() {
-						md3e.TextWith(c, "毕业学分总进度", md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.plan.heroTitle"), md3e.TextOptions{
 							Role:       tokens.TitleMedium,
 							Emphasized: true,
 							Color:      cs.OnPrimaryContainer,
 						})
-						md3e.TextWith(c, fmt.Sprintf("已获 %s 学分 / 方案要求 %s 学分", app.FormatCredits(prog.EarnedTotal), app.FormatCredits(prog.RequiredTotal)), md3e.TextOptions{
+						md3e.TextWith(c, s.T("desktop.plan.heroSub", "earned", app.FormatCredits(prog.EarnedTotal), "required", app.FormatCredits(prog.RequiredTotal)), md3e.TextOptions{
 							Role:        tokens.BodyMedium,
 							Color:       cs.OnPrimaryContainer.Alpha(0.84),
 							TabularNums: true,
@@ -71,7 +71,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 					ratio = prog.EarnedTotal / prog.RequiredTotal
 				}
 				md3e.LinearWavyProgress(c.Key("plan-total-progress"), ratio, md3e.ProgressOptions{
-					Label:     "培养方案总学分进度",
+					Label:     s.T("desktop.plan.progressLabel"),
 					Thickness: 6,
 				})
 			})
@@ -86,7 +86,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 
 		if data.Filter != "" {
 			if len(data.Groups) == 0 {
-				theme.TonalSurfaceCard(c.Key("plan-no-matches"), func() { emptyHint(c, cs, "没有匹配的课组或课程，换一个名称或课号试试") })
+				theme.TonalSurfaceCard(c.Key("plan-no-matches"), func() { emptyHint(c, cs, s.T("desktop.plan.noMatches")) })
 				return
 			}
 			for i, g := range data.Groups {
@@ -94,7 +94,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
 						md3e.TextWith(c, g.Name, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
 						if len(g.Courses) == 0 {
-							md3e.LabelText(c, "课组未列课程", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+							md3e.LabelText(c, s.T("desktop.plan.emptyGroup"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 						}
 						for _, course := range g.Courses {
 							md3e.BodyText(c, strings.TrimSpace(course.Name+"  "+course.Code), md3e.TextOptions{Role: tokens.BodyMedium})
@@ -109,14 +109,14 @@ func buildPlanView(c *ui.Context, s *app.State) {
 		groups := data.CourseGroups()
 		if len(groups) == 0 {
 			theme.TonalSurfaceCard(c.Key("plan-empty"), func() {
-				emptyHint(c, cs, "暂无培养方案数据，请登录并同步后查看")
+				emptyHint(c, cs, s.T("desktop.plan.empty"))
 			})
 			return
 		}
 
 		for i, grp := range groups {
 			row, ok := data.GroupGaps[academic.PlanGroupKey(grp)]
-			note := "暂无已公布成绩可核对"
+			note := s.T("desktop.plan.noGrades")
 			if ok {
 				note = row.Label()
 			}
@@ -138,7 +138,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 						})
 					})
 					md3e.BodyText(c, note, md3e.TextOptions{Role: tokens.BodyMedium, Emphasized: true})
-					requirement := "课组要求：" + academic.PlanGroupRequirementLabel(grp)
+					requirement := s.T("desktop.plan.reqPrefix", "req", academic.PlanGroupRequirementLabel(grp))
 					md3e.LabelText(c, requirement, md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
 					if len(grp.Courses) > 0 {
 						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
@@ -147,7 +147,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 								course := grp.Courses[j]
 								label := course.Name
 								if course.Credit > 0 {
-									label = fmt.Sprintf("%s (%s学分)", course.Name, app.FormatCredits(course.Credit))
+									label = s.T("desktop.plan.creditTag", "name", course.Name, "credit", app.FormatCredits(course.Credit))
 								}
 								theme.MetricPill(c, label, theme.MetricPillOptions{
 									ContainerColor: cs.SurfaceContainerLow,
@@ -156,7 +156,7 @@ func buildPlanView(c *ui.Context, s *app.State) {
 								})
 							}
 							if len(grp.Courses) > limit {
-								theme.MetricPill(c, fmt.Sprintf("+%d 门课程", len(grp.Courses)-limit), theme.MetricPillOptions{
+								theme.MetricPill(c, s.T("desktop.plan.moreCourses", "n", fmt.Sprintf("%d", len(grp.Courses)-limit)), theme.MetricPillOptions{
 									ContainerColor: cs.SurfaceContainerHigh,
 									ContentColor:   cs.OnSurfaceVariant,
 									Radius:         theme.RadiusBentoTag,
@@ -168,9 +168,9 @@ func buildPlanView(c *ui.Context, s *app.State) {
 							s.PlanCourses.ExpandedGroups = map[string]bool{}
 						}
 						expanded := s.PlanCourses.ExpandedGroups[academic.PlanGroupKey(grp)]
-						expandLabel := fmt.Sprintf("查看课组内课程（%d 门）", len(grp.Courses))
+						expandLabel := s.T("desktop.plan.expand", "n", fmt.Sprintf("%d", len(grp.Courses)))
 						if expanded {
-							expandLabel = "收起课组课程明细"
+							expandLabel = s.T("desktop.plan.collapse")
 						}
 						if md3e.Button(c.Key(fmt.Sprintf("plan-expand-%d", i)), expandLabel, md3e.ButtonOptions{
 							Variant: md3e.ButtonText,
@@ -212,15 +212,15 @@ func buildPlanView(c *ui.Context, s *app.State) {
 													})
 												}
 											})
-											md3e.TextWith(c, fmt.Sprintf("%s 学分", app.FormatCredits(course.Credit)), md3e.TextOptions{
+											md3e.TextWith(c, s.T("desktop.plan.creditFmt", "credit", app.FormatCredits(course.Credit)), md3e.TextOptions{
 												Role:        tokens.LabelSmall,
 												Color:       cs.OnSurfaceVariant,
 												TabularNums: true,
 											})
 											if passed {
-												theme.StatusPill(c, "已通过", theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+												theme.StatusPill(c, s.T("desktop.plan.passed"), theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
 											} else {
-												theme.StatusPill(c, "暂无通过记录", theme.StatusNeutral, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+												theme.StatusPill(c, s.T("desktop.plan.notPassed"), theme.StatusNeutral, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
 											}
 										})
 								}
@@ -260,14 +260,14 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 		// 常驻页面大标题 + 统计副标题 + SegmentedTabs（切换 Tab 标题不消失）
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.HeadlineText(c, "我的课程名录", md3e.TextOptions{
+				md3e.HeadlineText(c, s.T("desktop.courses.title"), md3e.TextOptions{
 					Role:       tokens.HeadlineMedium,
 					Emphasized: true,
 					Color:      cs.OnBackground,
 				})
-				sub := fmt.Sprintf("共 %d 门课程 · 合计 %s 学分", len(filtered), app.FormatCredits(totalCredits))
+				sub := s.T("desktop.courses.subCount", "n", fmt.Sprintf("%d", len(filtered)), "credits", app.FormatCredits(totalCredits))
 				if s.CourseSearch.Mode == 1 {
-					sub = "按课程名称或课程号在线检索全校开课目录"
+					sub = s.T("desktop.courses.subLibrary")
 				}
 				md3e.BodyText(c, sub, md3e.TextOptions{
 					Role:        tokens.BodySmall,
@@ -276,11 +276,11 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 				})
 			})
 			theme.GlassSegmentedTabs(c.Key("courses-mode"), []md3e.TabItem{
-				{Key: "current", Label: "本学期课程", Icon: symbols.Bookmark.Draw},
-				{Key: "all", Label: "全校开课查询", Icon: symbols.Search.Draw},
+				{Key: "current", Label: s.T("desktop.courses.tabCurrent"), Icon: symbols.Bookmark.Draw},
+				{Key: "all", Label: s.T("desktop.courses.tabAll"), Icon: symbols.Search.Draw},
 			}, md3e.PillTabsOptions{
 				Selected: &s.CourseSearch.Mode,
-				Label:    "课程范围",
+				Label:    s.T("desktop.courses.scopeLabel"),
 			})
 		})
 
@@ -293,24 +293,24 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 					theme.GlassSegmentedTabs(c.Key("courses-filter-tabs"), []md3e.TabItem{
-						{Key: "all", Label: "全部已修/在修"},
-						{Key: "current", Label: "本学期在修"},
-						{Key: "required", Label: "必修课"},
-						{Key: "elective", Label: "选修课"},
+						{Key: "all", Label: s.T("desktop.courses.filterAll")},
+						{Key: "current", Label: s.T("desktop.courses.filterCur")},
+						{Key: "required", Label: s.T("desktop.courses.filterReq")},
+						{Key: "elective", Label: s.T("desktop.courses.filterEle")},
 					}, md3e.PillTabsOptions{
 						Selected:   &s.PlanCourses.CourseFilter,
-						Label:      "课程范围筛选",
+						Label:      s.T("desktop.courses.filterLabel"),
 						Scrollable: true,
 					})
 					cf := theme.TextInput(c, "courses-search", &s.PlanCourses.CourseQuery, theme.TextInputOptions{
-						Placeholder: "搜索课程名、教师或课程号…",
+						Placeholder: s.T("desktop.courses.searchPh"),
 						LeadingIcon: symbols.Search.Draw,
 					})
 					cf.Grow(1).MinWidth(240)
 				})
 
 				if len(filtered) == 0 {
-					theme.EmptyStateCard(c, "courses-empty", symbols.Bookmark.Draw, "未找到匹配的课程", "试试切换筛选范围或使用更短的关键词；完成教务同步后会展示本学期课程与历史成绩课程。", "", nil)
+					theme.EmptyStateCard(c, "courses-empty", symbols.Bookmark.Draw, s.T("desktop.courses.emptyTitle"), s.T("desktop.courses.emptyDesc"), "", nil)
 					return
 				}
 
@@ -330,14 +330,14 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 											MaxLines:   1,
 										})
 										if item.Current {
-											theme.MetricPill(c, "本学期", theme.MetricPillOptions{
+											theme.MetricPill(c, s.T("desktop.courses.thisTerm"), theme.MetricPillOptions{
 												ContainerColor: cs.PrimaryContainer,
 												ContentColor:   cs.OnPrimaryContainer,
 												Radius:         theme.RadiusBentoTag,
 											})
 										}
 										if item.Property != "" {
-											theme.MetricPill(c, item.Property, theme.MetricPillOptions{
+											theme.MetricPill(c, app.CourseTypeLabel(s.Locale(), item.Property), theme.MetricPillOptions{
 												ContainerColor: cs.SurfaceContainerHigh,
 												ContentColor:   cs.OnSurfaceVariant,
 												Radius:         theme.RadiusBentoTag,
@@ -347,9 +347,9 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 									if item.Current {
 										way := item.ExamWay
 										if way == "" {
-											way = "教务未提供"
+											way = s.T("desktop.courses.noExamWay")
 										}
-										md3e.LabelText(c, "考核方式："+way, md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurface})
+										md3e.LabelText(c, s.T("desktop.courses.examWayFmt", "way", way), md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurface})
 										md3e.LabelText(c, item.Exam.Label(), md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
 									}
 									metaParts := []string{}
@@ -363,7 +363,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 										metaParts = append(metaParts, item.Group)
 									}
 									if item.Hours > 0 {
-										metaParts = append(metaParts, fmt.Sprintf("%s 学时", app.FormatCredits(item.Hours)))
+										metaParts = append(metaParts, s.T("desktop.courses.hoursFmt", "h", app.FormatCredits(item.Hours)))
 									}
 									if len(metaParts) > 0 {
 										md3e.LabelText(c, strings.Join(metaParts, " · "), md3e.TextOptions{
@@ -373,15 +373,15 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 										})
 									}
 								})
-								theme.MetricPill(c, fmt.Sprintf("%s 学分", app.FormatCredits(item.Credit)), theme.MetricPillOptions{
+								theme.MetricPill(c, s.T("desktop.plan.creditFmt", "credit", app.FormatCredits(item.Credit)), theme.MetricPillOptions{
 									ContainerColor: cc.Container,
 									ContentColor:   cc.Content,
 									Radius:         theme.RadiusBentoTag,
 									TabularNums:    true,
 								})
 							})
-							if md3e.Button(c.Key(fmt.Sprintf("open-material-%d", i)), "课程资料", md3e.ButtonOptions{
-								Variant: md3e.ButtonText, Size: tokens.SizeS, Label: "查看" + item.Name + "的课程资料",
+							if md3e.Button(c.Key(fmt.Sprintf("open-material-%d", i)), s.T("desktop.courses.materials"), md3e.ButtonOptions{
+								Variant: md3e.ButtonText, Size: tokens.SizeS, Label: s.T("desktop.courses.materialAlt", "name", item.Name),
 							}).Clicked() {
 								s.CourseMaterialScroll = ui.ScrollState{}
 								s.PlanCourses.MaterialKey = materialSelectionKey(item)
@@ -396,7 +396,7 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 					MediumColumns:   2,
 					ExpandedColumns: 2,
 					Gap:             12,
-					Label:           "课程名录",
+					Label:           s.T("desktop.courses.gridLabel"),
 				})
 			})
 		}, md3e.TransitionOptions{Mode: md3e.TransitionFadeThrough})

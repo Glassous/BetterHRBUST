@@ -34,4 +34,8 @@
     <!-- 页脚进度 -->
     <string name="widget_done_progress">今天已上 %1$d/%2$d 节</string>
     <string name="widget_done_progress_short">%1$d/%2$d 节</string>
+
+    <!-- 上课提示通知 -->
+    <string name="notify_class_channel_name">上课提示</string>
+    <string name="notify_class_channel_desc">课前 20 分钟提醒课程与教室</string>
 </resources>

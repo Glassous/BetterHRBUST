@@ -21,9 +21,9 @@ func buildProcessView(c *ui.Context, s *app.State) {
 
 	pageContainer(c, &s.ProcessScroll, func() {
 		// 顶部标题行
-		theme.SectionHeader(c, "本科教学进程", "教务处制 · 按学期、校区与教学阶段可视化总览（离线可用）", func() {
+		theme.SectionHeader(c, s.T("desktop.proc.title"), s.T("desktop.proc.subtitle"), func() {
 			if p.Data.Source != "" {
-				if md3e.Button(c.Key("process-open-source"), "查看教务处原表", md3e.ButtonOptions{
+				if md3e.Button(c.Key("process-open-source"), s.T("desktop.proc.openSource"), md3e.ButtonOptions{
 					Variant:      md3e.ButtonText,
 					Size:         tokens.SizeXS,
 					TrailingIcon: symbols.OpenInNew.Draw,
@@ -34,10 +34,10 @@ func buildProcessView(c *ui.Context, s *app.State) {
 		})
 
 		if p.Error != "" {
-			theme.FeedbackBanner(c, "process-load-err", theme.StatusDanger, "进程数据加载失败", p.Error)
+			theme.FeedbackBanner(c, "process-load-err", theme.StatusDanger, s.T("desktop.proc.loadErr"), p.Error)
 		}
 		if len(p.Data.Semesters) == 0 {
-			theme.EmptyStateCard(c, "process-empty", symbols.Schedule.Draw, "暂无本科教学进程数据", "本地离线快照未包含学期记录。", "", nil)
+			theme.EmptyStateCard(c, "process-empty", symbols.Schedule.Draw, s.T("desktop.proc.emptyTitle"), s.T("desktop.proc.emptyDesc"), "", nil)
 			return
 		}
 
@@ -72,7 +72,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 		theme.TonalSurfaceCard(c.Key("process-controls-card"), func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-					if md3e.IconButton(c.Key("process-sem-older"), "更早的学期", symbols.ChevronLeft.Draw, md3e.IconButtonOptions{
+					if md3e.IconButton(c.Key("process-sem-older"), s.T("desktop.proc.olderSem"), symbols.ChevronLeft.Draw, md3e.IconButtonOptions{
 						Variant:  md3e.IconButtonTonal,
 						Size:     tokens.SizeXS,
 						Disabled: p.Semester >= len(p.Data.Semesters)-1,
@@ -80,8 +80,8 @@ func buildProcessView(c *ui.Context, s *app.State) {
 						p.Semester++
 						s.MatchProcessClass()
 					}
-					selectIndex(c, "process-semester", "学期", &p.Semester, semesters, false, func(int) { s.MatchProcessClass() }).MinWidth(200)
-					if md3e.IconButton(c.Key("process-sem-newer"), "更新的学期", symbols.ChevronRight.Draw, md3e.IconButtonOptions{
+					selectIndex(c, "process-semester", s.T("desktop.proc.semester"), &p.Semester, semesters, false, func(int) { s.MatchProcessClass() }).MinWidth(200)
+					if md3e.IconButton(c.Key("process-sem-newer"), s.T("desktop.proc.newerSem"), symbols.ChevronRight.Draw, md3e.IconButtonOptions{
 						Variant:  md3e.IconButtonTonal,
 						Size:     tokens.SizeXS,
 						Disabled: p.Semester <= 0,
@@ -90,7 +90,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 						s.MatchProcessClass()
 					}
 					if currentSemIdx >= 0 && p.Semester != currentSemIdx {
-						if md3e.Button(c.Key("process-back-current"), "回到本学期", md3e.ButtonOptions{
+						if md3e.Button(c.Key("process-back-current"), s.T("desktop.proc.backCurrent"), md3e.ButtonOptions{
 							Variant: md3e.ButtonOutlined,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
@@ -98,7 +98,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 							s.MatchProcessClass()
 						}
 					}
-					if md3e.Button(c.Key("process-rematch"), "按学籍匹配班级", md3e.ButtonOptions{
+					if md3e.Button(c.Key("process-rematch"), s.T("desktop.proc.rematch"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeXS,
 						LeadingIcon: symbols.AutoAwesome.Draw,
@@ -110,7 +110,7 @@ func buildProcessView(c *ui.Context, s *app.State) {
 				// 校区 FilterChip 横排
 				if len(semester.Campuses) > 0 {
 					ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-						md3e.LabelText(c, "校区：", md3e.TextOptions{Color: colors.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.proc.campusPrefix"), md3e.TextOptions{Color: colors.OnSurfaceVariant})
 						for i, camp := range semester.Campuses {
 							i := i
 							sel := p.Campus == i
@@ -129,13 +129,13 @@ func buildProcessView(c *ui.Context, s *app.State) {
 
 				ui.Box(c).FillWidth().Height(1).Background(colors.OutlineVariant.Alpha(0.45))
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-					md3e.LabelText(c, fmt.Sprintf("共 %d 周 · %d 个校区 · %d 个班级", len(semester.Weeks), len(semester.Campuses), totalClasses), md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.proc.summaryFmt", "w", fmt.Sprintf("%d", len(semester.Weeks)), "c", fmt.Sprintf("%d", len(semester.Campuses)), "cls", fmt.Sprintf("%d", totalClasses)), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
 						Color:       colors.OnSurfaceVariant,
 						TabularNums: true,
 					})
 					if p.Data.UpdatedAt != "" || p.Data.SourceUpdatedAt != "" {
-						md3e.LabelText(c, fmt.Sprintf("原站更新 %s · 整理 %s", nonEmptyText(p.Data.SourceUpdatedAt, "未标注"), nonEmptyText(p.Data.UpdatedAt, "未标注")), md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.proc.sourceStamp", "src", nonEmptyText(p.Data.SourceUpdatedAt, s.T("desktop.proc.unlabeled")), "upd", nonEmptyText(p.Data.UpdatedAt, s.T("desktop.proc.unlabeled"))), md3e.TextOptions{
 							Role:        tokens.LabelSmall,
 							Color:       colors.OnSurfaceVariant,
 							TabularNums: true,
@@ -181,20 +181,20 @@ func buildProcessView(c *ui.Context, s *app.State) {
 				Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
 				Padding(10, 16, 10, 16).
 				Children(func() {
-					md3e.BodyText(c, fmt.Sprintf("根据学籍推测你是 %s（%s）", p.GuessedClass, nonEmptyText(p.GuessedCampus, campusEntry.Name)), md3e.TextOptions{
+					md3e.BodyText(c, s.T("desktop.proc.guessFmt", "cls", p.GuessedClass, "campus", nonEmptyText(p.GuessedCampus, campusEntry.Name)), md3e.TextOptions{
 						Role:       tokens.BodySmall,
 						Emphasized: true,
 						Color:      colors.OnPrimaryContainer,
 					})
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if md3e.Button(c.Key("process-confirm-guess"), "是我的班级", md3e.ButtonOptions{
+						if md3e.Button(c.Key("process-confirm-guess"), s.T("desktop.proc.confirmGuess"), md3e.ButtonOptions{
 							Variant: md3e.ButtonFilled,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
 							s.SetProcessClass(p.GuessedClass)
-							s.Toast("已确认班级：" + p.GuessedClass)
+							s.Toast(s.T("desktop.proc.classConfirmed", "cls", p.GuessedClass))
 						}
-						if md3e.Button(c.Key("process-switch-guess"), "换一个", md3e.ButtonOptions{
+						if md3e.Button(c.Key("process-switch-guess"), s.T("desktop.proc.switchGuess"), md3e.ButtonOptions{
 							Variant: md3e.ButtonText,
 							Size:    tokens.SizeXS,
 						}).Clicked() {
@@ -205,11 +205,11 @@ func buildProcessView(c *ui.Context, s *app.State) {
 		}
 
 		if selected != nil && !p.GuessConfirmed && p.GuessedClass == "" && s.Snapshot.ProcessClassChoiceKey() != "" {
-			if md3e.Button(c.Key("process-pin-preview"), "设为我的班级", md3e.ButtonOptions{
+			if md3e.Button(c.Key("process-pin-preview"), s.T("desktop.proc.pinMyClass"), md3e.ButtonOptions{
 				Variant: md3e.ButtonTonal, Size: tokens.SizeXS,
 			}).Clicked() {
 				s.SetProcessClass(selected.Name)
-				s.Toast("已确认班级：" + selected.Name)
+				s.Toast(s.T("desktop.proc.classConfirmed", "cls", selected.Name))
 			}
 		}
 
@@ -224,9 +224,9 @@ func buildProcessView(c *ui.Context, s *app.State) {
 				c,
 				"process-no-class",
 				symbols.Schedule.Draw,
-				"选择你的行政班级以查看 20 周教学进程",
-				"可在下方按关键词搜索或直接点击班级，即可查看当前所处阶段、实习/考试周次与放假倒计时。",
-				"展开班级选择器",
+				s.T("desktop.proc.pickTitle"),
+				s.T("desktop.proc.pickDesc"),
+				s.T("desktop.proc.expandPicker"),
 				func() { p.ShowAllClasses = true },
 			)
 		}
@@ -257,8 +257,8 @@ func buildProcessRawTableCard(
 	theme.TonalSurfaceCard(c.Key("process-raw-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TitleText(c, "全表对照", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true, Color: colors.OnSurface})
-				md3e.BodyText(c, "与教务处原表逐格对应；「/」表示这一周跨两个阶段，斜杠前后各占半周", md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.proc.tableTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true, Color: colors.OnSurface})
+				md3e.BodyText(c, s.T("desktop.proc.tableDesc"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: colors.OnSurfaceVariant,
 				})
@@ -304,7 +304,7 @@ func buildProcessRawGrid(c *ui.Context, s *app.State, th *md3e.Theme, semester a
 			// 表头：周次
 			ui.Row(c).Shrink(0).Children(func() {
 				ui.Box(c).Width(nameWidth).Height(cellHeight).Padding(0, 8, 0, 8).Justify(ui.Center).Children(func() {
-					md3e.LabelText(c, "班级 / 周次", md3e.TextOptions{Role: tokens.LabelSmall, Emphasized: true, Color: colors.OnSurfaceVariant})
+					md3e.LabelText(c, s.T("desktop.proc.colClassWeek"), md3e.TextOptions{Role: tokens.LabelSmall, Emphasized: true, Color: colors.OnSurfaceVariant})
 				})
 				for _, item := range weeks {
 					isCur := week > 0 && item.W == week
@@ -392,24 +392,24 @@ func buildProcessHeroCard(
 	week, inSemester := progress.Week, progress.Phase == "active"
 
 	// 计算当前阶段标题与详情
-	stageTitle := "本学期教学进程总览"
-	stageDetail := "点击下方色块或阶段清单可对照每周安排"
+	stageTitle := s.T("desktop.proc.overviewTitle")
+	stageDetail := s.T("desktop.proc.overviewHint")
 	if inSemester && insight.Current != nil {
 		stageTitle = insight.Current.Label
-		stageDetail = fmt.Sprintf("当前处于「%s」阶段（%s），共 %.1f 周", insight.Current.Label, academic.FormatProcessWeekRange(*insight.Current), insight.Current.WeekCount)
+		stageDetail = s.T("desktop.proc.curStageFmt", "label", insight.Current.Label, "range", academic.FormatProcessWeekRange(*insight.Current), "count", fmt.Sprintf("%.1f", insight.Current.WeekCount))
 		if insight.Current.Note != "" {
 			stageDetail += " · " + insight.Current.Note
 		}
 	} else if !inSemester {
 		stageTitle = progress.Label()
-		stageDetail = fmt.Sprintf("所选学期为 %s（共 %d 教学周），下方展示完整教学阶段流。", semester.Label, weekCount)
+		stageDetail = s.T("desktop.proc.selSemFmt", "label", semester.Label, "weeks", fmt.Sprintf("%d", weekCount))
 	}
 
 	// 计算 3 张指标小卡值
-	curWeekVal := "未在学期内"
+	curWeekVal := s.T("desktop.proc.notInTerm")
 	curWeekHint := semester.Label
 	if inSemester {
-		curWeekVal = fmt.Sprintf("第 %d / %d 周", week, weekCount)
+		curWeekVal = s.T("desktop.proc.weekOfFmt", "w", fmt.Sprintf("%d", week), "total", fmt.Sprintf("%d", weekCount))
 		for _, w := range semester.Weeks {
 			if w.W == week {
 				curWeekHint = w.Mon + " ~ " + w.Sun
@@ -418,15 +418,15 @@ func buildProcessHeroCard(
 		}
 	}
 
-	nextVal := "无后续阶段"
-	nextHint := "已进入学期末段"
+	nextVal := s.T("desktop.proc.noNextStage")
+	nextHint := s.T("desktop.proc.endOfTerm")
 	if insight.Next != nil {
 		nextVal = insight.Next.Label
 		nextHint = academic.FormatProcessWeekRange(*insight.Next)
 	}
 
-	vacVal := "待定"
-	vacHint := "暂未标注假期周"
+	vacVal := s.T("desktop.acad.tbd")
+	vacHint := s.T("desktop.proc.noVacLabel")
 	if insight.Vacation != nil {
 		vacHint = academic.FormatProcessWeekRange(*insight.Vacation)
 		if inSemester {
@@ -435,16 +435,16 @@ func buildProcessHeroCard(
 					if day, ok := academic.ParseISODate(w.Mon); ok {
 						days := max(0, day.DayNumber()-s.Clock.Today.DayNumber())
 						if days == 0 {
-							vacVal = "放假中"
+							vacVal = s.T("desktop.proc.onBreak")
 						} else {
-							vacVal = fmt.Sprintf("约 %d 天", days)
+							vacVal = s.T("desktop.proc.approxDays", "d", fmt.Sprintf("%d", days))
 						}
 					}
 					break
 				}
 			}
 		} else {
-			vacVal = fmt.Sprintf("第 %d 周起", insight.Vacation.StartWeek)
+			vacVal = s.T("desktop.proc.fromWeekFmt", "w", fmt.Sprintf("%d", insight.Vacation.StartWeek))
 		}
 	}
 
@@ -464,7 +464,7 @@ func buildProcessHeroCard(
 						Radius:         theme.RadiusBentoTag,
 					})
 					if selected.Hours > 0 {
-						theme.MetricPill(c, fmt.Sprintf("周学时 %d", selected.Hours), theme.MetricPillOptions{
+						theme.MetricPill(c, s.T("desktop.proc.weekHours", "h", fmt.Sprintf("%d", selected.Hours)), theme.MetricPillOptions{
 							ContainerColor: colors.SurfaceContainerHigh,
 							ContentColor:   colors.OnSurfaceVariant,
 							Radius:         theme.RadiusBentoTag,
@@ -472,7 +472,7 @@ func buildProcessHeroCard(
 						})
 					}
 				})
-				if md3e.Button(c.Key("process-hero-switch"), "切换班级", md3e.ButtonOptions{
+				if md3e.Button(c.Key("process-hero-switch"), s.T("desktop.proc.switchClass"), md3e.ButtonOptions{
 					Variant: md3e.ButtonOutlined,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -485,7 +485,7 @@ func buildProcessHeroCard(
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 						if inSemester {
-							theme.StatusPill(c, fmt.Sprintf("当前教学进程第 %d 周", week), theme.StatusPrimary, theme.StatusPillOptions{
+							theme.StatusPill(c, s.T("desktop.proc.curProcWeek", "w", fmt.Sprintf("%d", week)), theme.StatusPrimary, theme.StatusPillOptions{
 								Icon:        symbols.Schedule.Draw,
 								TabularNums: true,
 							})
@@ -505,9 +505,9 @@ func buildProcessHeroCard(
 
 				if inSemester {
 					ui.Grid(c.Key("process-hero-metrics")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(10).Children(func() {
-						processMetricTile(c, colors, "当前周次", curWeekVal, curWeekHint)
-						processMetricTile(c, colors, "下一阶段", nextVal, nextHint)
-						processMetricTile(c, colors, "距放假倒计时", vacVal, vacHint)
+						processMetricTile(c, colors, s.T("desktop.proc.metricCurWeek"), curWeekVal, curWeekHint)
+						processMetricTile(c, colors, s.T("desktop.proc.metricNextStage"), nextVal, nextHint)
+						processMetricTile(c, colors, s.T("desktop.proc.metricVac"), vacVal, vacHint)
 					})
 				}
 			})
@@ -515,12 +515,12 @@ func buildProcessHeroCard(
 			// 彩色 20 周阶段流时间轴（使用 academic.ProcessStageHue 映射）
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					md3e.LabelText(c, "整学期阶段流时间轴", md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.proc.timelineTitle"), md3e.TextOptions{
 						Role:       tokens.LabelLarge,
 						Emphasized: true,
 						Color:      colors.OnSurface,
 					})
-					md3e.LabelText(c, fmt.Sprintf("%d 个阶段 · 共 %d 周", len(segments), len(cells)), md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.proc.timelineMeta", "stages", fmt.Sprintf("%d", len(segments)), "weeks", fmt.Sprintf("%d", len(cells))), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
 						Color:       colors.OnSurfaceVariant,
 						TabularNums: true,
@@ -560,7 +560,7 @@ func buildProcessHeroCard(
 							Border(borderW, borderCol).
 							Children(func() {
 								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-									md3e.LabelText(c, fmt.Sprintf("第 %d 周", weekNum), md3e.TextOptions{
+									md3e.LabelText(c, s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", weekNum)), md3e.TextOptions{
 										Role:        tokens.LabelSmall,
 										Emphasized:  isCur,
 										Color:       sc.Content.Alpha(0.84),
@@ -663,26 +663,26 @@ func buildProcessClassesCard(
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
-					md3e.TitleText(c, "同进程班级与全部班级分组", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.proc.sameGroupTitle"), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 					})
-					md3e.LabelText(c, fmt.Sprintf("%s 共 %d 个班 · 点击任意班级可立即切换查看进程", campusName, len(allClasses)), md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.proc.sameGroupMeta", "campus", campusName, "n", fmt.Sprintf("%d", len(allClasses))), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
 						Color:       colors.OnSurfaceVariant,
 						TabularNums: true,
 					})
 				})
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-					theme.LiquidGlassSwitch(c.Key("process-same"), &p.ShowSame, md3e.SwitchOptions{Label: "显示同进程班级"})
-					theme.LiquidGlassSwitch(c.Key("process-all-toggle"), &p.ShowAllClasses, md3e.SwitchOptions{Label: "展开全部班级"})
+					theme.LiquidGlassSwitch(c.Key("process-same"), &p.ShowSame, md3e.SwitchOptions{Label: s.T("desktop.proc.showSame")})
+					theme.LiquidGlassSwitch(c.Key("process-all-toggle"), &p.ShowAllClasses, md3e.SwitchOptions{Label: s.T("desktop.proc.showAll")})
 				})
 			})
 
 			// 搜索 + 下拉快速选班
 			ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 				theme.TextInput(c, "process-filter", &p.Filter, theme.TextInputOptions{
-					Placeholder: "搜索班级名称，如 计科、软件、23…",
+					Placeholder: s.T("desktop.proc.searchClassPh"),
 					LeadingIcon: symbols.Search.Draw,
 				}).Width(260)
 
@@ -691,7 +691,7 @@ func buildProcessClassesCard(
 					choices = append(choices, md3e.SelectChoice[string]{Value: cls.Name, Label: cls.Name})
 				}
 				md3e.Select(c.Key("process-class"), &p.ClassName, choices, md3e.SelectOptions[string]{
-					Label:    "选择班级",
+					Label:    s.T("desktop.proc.selectClass"),
 					Disabled: len(choices) == 0,
 					Variant:  md3e.TextFieldOutlined,
 					OnChanged: func(v string) {
@@ -713,7 +713,7 @@ func buildProcessClassesCard(
 						Padding(12).
 						Gap(8).
 						Children(func() {
-							md3e.LabelText(c, fmt.Sprintf("与「%s」同进度的班级（%d 个）", selected.Name, len(group.Classes)), md3e.TextOptions{
+							md3e.LabelText(c, s.T("desktop.proc.sameAsSelected", "cls", selected.Name, "n", fmt.Sprintf("%d", len(group.Classes))), md3e.TextOptions{
 								Role:       tokens.LabelMedium,
 								Emphasized: true,
 								Color:      colors.OnSurface,
@@ -743,7 +743,7 @@ func buildProcessClassesCard(
 			if p.ShowAllClasses {
 				groups := academic.GroupClassesByPattern(filteredClasses, p.Data.Patterns, p.ClassName)
 				if len(groups) == 0 {
-					emptyHint(c, colors, "没有匹配的班级，请尝试更短的关键词")
+					emptyHint(c, colors, s.T("desktop.proc.noClassMatch"))
 				} else {
 					for gi, group := range groups {
 						ui.Column(c.Key(fmt.Sprintf("proc-grp-%d", gi))).
@@ -754,12 +754,12 @@ func buildProcessClassesCard(
 							Gap(8).
 							Children(func() {
 								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-									md3e.LabelText(c, fmt.Sprintf("进程分组 #%d", gi+1), md3e.TextOptions{
+									md3e.LabelText(c, s.T("desktop.proc.groupNum", "n", fmt.Sprintf("%d", gi+1)), md3e.TextOptions{
 										Role:       tokens.LabelLarge,
 										Emphasized: true,
 										Color:      colors.OnSurface,
 									})
-									theme.MetricPill(c, fmt.Sprintf("%d 个班", len(group.Classes)), theme.MetricPillOptions{
+									theme.MetricPill(c, s.T("desktop.proc.classCount", "n", fmt.Sprintf("%d", len(group.Classes))), theme.MetricPillOptions{
 										ContainerColor: colors.SurfaceContainerHigh,
 										ContentColor:   colors.OnSurfaceVariant,
 										Radius:         theme.RadiusBentoTag,
@@ -784,7 +784,7 @@ func buildProcessClassesCard(
 										}
 									}
 									if len(group.Classes) > limit {
-										theme.MetricPill(c, fmt.Sprintf("+%d 个班", len(group.Classes)-limit), theme.MetricPillOptions{
+										theme.MetricPill(c, s.T("desktop.proc.moreClasses", "n", fmt.Sprintf("%d", len(group.Classes)-limit)), theme.MetricPillOptions{
 											ContainerColor: colors.SurfaceContainerHigh,
 											ContentColor:   colors.OnSurfaceVariant,
 										})
@@ -807,11 +807,11 @@ func buildProcessLegendCard(c *ui.Context, s *app.State, th *md3e.Theme) {
 	theme.TonalSurfaceCard(c.Key("process-legend-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
-				md3e.TitleText(c, "彩色阶段图例与符号说明", md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.proc.legendTitle"), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 				})
-				md3e.LabelText(c, "颜色按教学阶段语义分类，「/」表示单周内跨两个阶段", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.proc.legendDesc"), md3e.TextOptions{
 					Role:  tokens.LabelSmall,
 					Color: colors.OnSurfaceVariant,
 				})
@@ -857,8 +857,8 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 	r := &s.Resources
 
 	pageContainer(c, &s.ResourcesScroll, func() {
-		theme.SectionHeader(c, "资料查找", "教务处公开资料离线索引，原文与附件直接跳转学校官网打开", func() {
-			if md3e.Button(c.Key("resources-open-official"), "教务处资料下载原站", md3e.ButtonOptions{
+		theme.SectionHeader(c, s.T("desktop.res.title"), s.T("desktop.res.subtitle"), func() {
+			if md3e.Button(c.Key("resources-open-official"), s.T("desktop.res.openOfficial"), md3e.ButtonOptions{
 				Variant:      md3e.ButtonText,
 				Size:         tokens.SizeXS,
 				TrailingIcon: symbols.OpenInNew.Draw,
@@ -868,11 +868,11 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 		})
 
 		if r.Error != "" {
-			theme.FeedbackBanner(c, "resources-load-err", theme.StatusDanger, "资料索引读取失败", r.Error)
+			theme.FeedbackBanner(c, "resources-load-err", theme.StatusDanger, s.T("desktop.res.loadErr"), r.Error)
 			return
 		}
 
-		labels := []string{"全部"}
+		labels := []string{s.T("desktop.common.all")}
 		for _, group := range r.Catalog.Categories {
 			labels = append(labels, group.Name)
 		}
@@ -890,18 +890,18 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
 					theme.TextInput(c, "resources-keyword", &r.Keyword, theme.TextInputOptions{
-						Placeholder: "搜文章标题或附件名",
+						Placeholder: s.T("desktop.res.searchPh"),
 						LeadingIcon: symbols.Search.Draw,
 						OnChanged:   func(string) { r.Page = 0 },
 					}).Grow(1).MinWidth(260)
 
-					countText := fmt.Sprintf("共 %d 条结果", len(items))
+					countText := s.T("desktop.res.countFmt", "n", fmt.Sprintf("%d", len(items)))
 					if r.Catalog.UpdatedAt != "" {
 						upd := r.Catalog.UpdatedAt
 						if len(upd) > 10 {
 							upd = upd[:10]
 						}
-						countText += " · 索引更新 " + upd
+						countText += s.T("desktop.res.updatedSuffix", "date", upd)
 					}
 					theme.MetricPill(c, countText, theme.MetricPillOptions{
 						ContainerColor: colors.SurfaceContainerHigh,
@@ -933,9 +933,9 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 
 		if len(items) == 0 {
 			if r.Category != 0 {
-				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, "当前分类没有匹配资料", "也可以在其他分类查找这个文件。", "搜索全部分类", func() { r.Category, r.Page = 0, 0 })
+				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, s.T("desktop.res.catEmptyTitle"), s.T("desktop.res.catEmptyDesc"), s.T("desktop.res.searchAllCat"), func() { r.Category, r.Page = 0, 0 })
 			} else {
-				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, "没找到这份资料", "试试文章标题、附件名，或只输文件名的一部分。", "清除搜索词", func() { r.Keyword, r.Page = "", 0 })
+				theme.EmptyStateCard(c, "resources-empty", symbols.FolderOpen.Draw, s.T("desktop.res.emptyTitle"), s.T("desktop.res.emptyDesc"), s.T("desktop.res.clearSearch"), func() { r.Keyword, r.Page = "", 0 })
 			}
 			return
 		}
@@ -969,7 +969,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 								}
 							})
 							if len(itemCopy.Attachments) > 0 {
-								theme.MetricPill(c, fmt.Sprintf("%d 个附件", len(itemCopy.Attachments)), theme.MetricPillOptions{
+								theme.MetricPill(c, s.T("desktop.res.attCount", "n", fmt.Sprintf("%d", len(itemCopy.Attachments))), theme.MetricPillOptions{
 									ContainerColor: colors.SecondaryContainer,
 									ContentColor:   colors.OnSecondaryContainer,
 									Icon:           symbols.AttachFile.Draw,
@@ -987,7 +987,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 
 						ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 							if itemCopy.URL != "" {
-								if md3e.Button(c.Key(fmt.Sprintf("res-open-%d", start+i)), "查看原文", md3e.ButtonOptions{
+								if md3e.Button(c.Key(fmt.Sprintf("res-open-%d", start+i)), s.T("desktop.res.viewArticle"), md3e.ButtonOptions{
 									Variant:      md3e.ButtonTonal,
 									Size:         tokens.SizeXS,
 									TrailingIcon: symbols.OpenInNew.Draw,
@@ -997,7 +997,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 							}
 							for ai, file := range itemCopy.Attachments {
 								fileCopy := file
-								attTitle := nonEmptyText(fileCopy.Title, "下载附件")
+								attTitle := nonEmptyText(fileCopy.Title, s.T("desktop.res.downloadAtt"))
 								if md3e.Button(c.Key(fmt.Sprintf("res-att-%d-%d", start+i, ai)), attTitle, md3e.ButtonOptions{
 									Variant:     md3e.ButtonOutlined,
 									Size:        tokens.SizeXS,
@@ -1022,19 +1022,19 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 		// 分页与原站按钮
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				if md3e.Button(c.Key("resource-prev"), "上一页", md3e.ButtonOptions{
+				if md3e.Button(c.Key("resource-prev"), s.T("desktop.common.prev"), md3e.ButtonOptions{
 					Variant:  md3e.ButtonOutlined,
 					Size:     tokens.SizeXS,
 					Disabled: r.Page == 0,
 				}).Clicked() {
 					r.Page--
 				}
-				md3e.LabelText(c, fmt.Sprintf("第 %d / %d 页（共 %d 项）", r.Page+1, pages, len(items)), md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.res.pageFmt", "page", fmt.Sprintf("%d", r.Page+1), "pages", fmt.Sprintf("%d", pages), "total", fmt.Sprintf("%d", len(items))), md3e.TextOptions{
 					Role:        tokens.LabelMedium,
 					Color:       colors.OnSurfaceVariant,
 					TabularNums: true,
 				})
-				if md3e.Button(c.Key("resource-next"), "下一页", md3e.ButtonOptions{
+				if md3e.Button(c.Key("resource-next"), s.T("desktop.common.next"), md3e.ButtonOptions{
 					Variant:  md3e.ButtonOutlined,
 					Size:     tokens.SizeXS,
 					Disabled: r.Page+1 >= pages,
@@ -1043,7 +1043,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 				}
 			})
 
-			if md3e.Button(c.Key("resources-bottom-official"), "打开教务处资料下载原站", md3e.ButtonOptions{
+			if md3e.Button(c.Key("resources-bottom-official"), s.T("desktop.res.bottomOfficial"), md3e.ButtonOptions{
 				Variant:      md3e.ButtonText,
 				Size:         tokens.SizeXS,
 				TrailingIcon: symbols.OpenInNew.Draw,
@@ -1060,7 +1060,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 			Width:          600,
 			Content: func() ui.Element {
 				return ui.Column(c).FillWidth().Gap(10).Children(func() {
-					if md3e.Button(c.Key("resource-article"), "浏览器打开正文", md3e.ButtonOptions{
+					if md3e.Button(c.Key("resource-article"), s.T("desktop.res.openInBrowser"), md3e.ButtonOptions{
 						Variant:      md3e.ButtonFilled,
 						Size:         tokens.SizeS,
 						TrailingIcon: symbols.OpenInNew.Draw,
@@ -1069,14 +1069,14 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 						s.OpenExternal(r.Selected.URL)
 					}
 					if len(r.Selected.Attachments) > 0 {
-						md3e.LabelText(c, "附件列表", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.res.attList"), md3e.TextOptions{
 							Role:       tokens.LabelMedium,
 							Emphasized: true,
 							Color:      colors.OnSurfaceVariant,
 						})
 						for i, file := range r.Selected.Attachments {
 							fileCopy := file
-							if md3e.Button(c.Key(fmt.Sprintf("resource-attachment-%d", i)), nonEmptyText(fileCopy.Title, "下载附件"), md3e.ButtonOptions{
+							if md3e.Button(c.Key(fmt.Sprintf("resource-attachment-%d", i)), nonEmptyText(fileCopy.Title, s.T("desktop.res.downloadAtt")), md3e.ButtonOptions{
 								Variant:     md3e.ButtonTonal,
 								Size:        tokens.SizeXS,
 								LeadingIcon: symbols.Download.Draw,
@@ -1087,7 +1087,7 @@ func buildResourcesView(c *ui.Context, s *app.State) {
 					}
 				})
 			},
-			Confirm: &md3e.DialogAction{Label: "关闭"},
+			Confirm: &md3e.DialogAction{Label: s.T("desktop.common.close")},
 		})
 	})
 }

@@ -19,14 +19,15 @@ func buildLoginView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.LoginScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
 			ui.Column(c).MaxWidth(560).FillWidth().MinWidth(0).Gap(14).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
 					if bmp := assets.AppLogoBitmap(); bmp != nil {
 						md3e.Image(c.Key("login-brand-logo"), bmp, md3e.ImageOptions{Width: 48, Height: 48, Fit: ui.Contain, Label: "BetterHRBUST"})
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						md3e.HeadlineText(c, "登录教务在线", md3e.TextOptions{Role: tokens.HeadlineSmall, Emphasized: true, Color: cs.OnSurface})
+						md3e.HeadlineText(c, s.T("desktop.login.title"), md3e.TextOptions{Role: tokens.HeadlineSmall, Emphasized: true, Color: cs.OnSurface})
 						md3e.BodyText(c, "BetterHRBUST", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
 					})
+					buildLanguageSelector(c, s, "login-language-select", languageSelectorOptions{Compact: true, MinWidth: 196})
 				})
 
 				buildLoginConnection(c, s)
@@ -35,13 +36,13 @@ func buildLoginView(c *ui.Context, s *app.State) {
 					theme.TonalSurfaceCard(c.Key("login-academic-step"), func() {
 						ui.Column(c).FillWidth().Gap(12).Children(func() {
 							if s.Login.SyncingAfter || s.Login.SyncRetry {
-								md3e.TitleText(c, "同步教务数据", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								md3e.TitleText(c, s.T("desktop.login.syncTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 								buildLoginSyncStatus(c, s, "login")
 							} else if s.Login.Submitting {
-								md3e.TitleText(c, "验证教务账号", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								md3e.TitleText(c, s.T("desktop.login.verifyTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 								buildLoginSyncStatus(c, s, "login")
 							} else {
-								md3e.TitleText(c, "教务账号", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+								md3e.TitleText(c, s.T("desktop.login.accountTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 								buildLoginAcademicFields(c, s, "login")
 								buildLoginPrimaryAction(c, s, "login")
 							}
@@ -52,11 +53,11 @@ func buildLoginView(c *ui.Context, s *app.State) {
 				if !s.Login.Submitting && !s.Login.SyncRetry {
 					ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 						if s.Snapshot.HasData() {
-							if md3e.Button(c.Key("login-offline-btn"), "离线浏览缓存", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeS}).Clicked() {
+							if md3e.Button(c.Key("login-offline-btn"), s.T("desktop.login.offlineBrowse"), md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeS}).Clicked() {
 								s.Navigate("dashboard")
 							}
 						}
-						if md3e.Button(c.Key("login-open-official"), "浏览器访问教务网", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
+						if md3e.Button(c.Key("login-open-official"), s.T("desktop.login.openOfficial"), md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, TrailingIcon: symbols.OpenInNew.Draw}).Clicked() {
 							s.OpenExternal(s.Config.EffectiveAcademicBase())
 						}
 					})
@@ -72,12 +73,12 @@ func buildLoginView(c *ui.Context, s *app.State) {
 func buildLoginConnection(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 	mode := s.ConnectionMode()
-	label := "校园网直连"
+	label := s.T("desktop.login.direct")
 	icon := symbols.Lan.Draw
 	if s.Config.UsingATrust() {
 		label, icon = "aTrust", symbols.VpnKey.Draw
 	} else if mode == config.ConnectionModeCustom || s.Login.PendingCustomBase {
-		label, icon = "自定义教务地址", symbols.Tune.Draw
+		label, icon = s.T("desktop.login.customBase"), symbols.Tune.Draw
 	}
 	activeATrust := s.Config.UsingATrust() && !s.Login.PendingCustomBase
 	needsGateway := activeATrust && !s.LoginTransportReady()
@@ -88,20 +89,20 @@ func buildLoginConnection(c *ui.Context, s *app.State) {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					md3e.TitleText(c, label, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
 					if activeATrust && s.ATrust.Checking {
-						md3e.LabelText(c, "正在检查连接…", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.login.checkingConn"), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
 					} else if activeATrust && s.LoginTransportReady() {
-						md3e.LabelText(c, "已连接", md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
+						md3e.LabelText(c, s.T("desktop.login.connected"), md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
 					} else if activeATrust && s.ATrust.HasPortal {
-						md3e.LabelText(c, "等待完成连接", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.login.awaitingConn"), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
 					} else if !activeATrust && s.Login.CaptchaLoading {
-						md3e.LabelText(c, "正在访问教务…", md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.login.checkingPortal"), md3e.TextOptions{Role: tokens.LabelSmall, Color: cs.OnSurfaceVariant})
 					} else if !activeATrust && s.LoginCaptchaReady() {
-						md3e.LabelText(c, "教务可访问", md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
+						md3e.LabelText(c, s.T("desktop.login.portalReachable"), md3e.TextOptions{Role: tokens.LabelSmall, Color: theme.SuccessColorsFor(md3e.CurrentTheme(c)).Accent})
 					}
 				})
-				action := "连接选项"
+				action := s.T("desktop.login.connOptions")
 				if s.Login.ShowConnectionDetails {
-					action = "收起选项"
+					action = s.T("desktop.login.collapseOptions")
 				}
 				if md3e.Button(c.Key("login-connection-details"), action, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
 					s.Login.ShowConnectionDetails = !s.Login.ShowConnectionDetails

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.model.ExamItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
@@ -121,11 +122,11 @@ fun ExamsScreen(
         clipIndicatorAtTopPadding = embedded
     ) {
         GuideHint(GuidePage.EXAMS, when {
-            refreshing -> "正在同步考试安排…"
-            readingCache -> "正在读取考试日程…"
-            reason.isNotBlank() -> "考试日程读取失败，可重试。"
-            examList.isEmpty() -> "目前没有待考安排。"
-            upcoming.isEmpty() -> "本机没有待考记录，可查看全部考试。"
+            refreshing -> L("正在同步考试安排…", "Syncing exam schedule…")
+            readingCache -> L("正在读取考试日程…", "Loading exam schedule…")
+            reason.isNotBlank() -> L("考试日程读取失败，可重试。", "Failed to load exams. Pull to retry.")
+            examList.isEmpty() -> L("目前没有待考安排。", "No upcoming exams.")
+            upcoming.isEmpty() -> L("本机没有待考记录，可查看全部考试。", "No upcoming exams cached. View All Exams.")
             else -> null
         })
         LazyVerticalGrid(
@@ -140,7 +141,7 @@ fun ExamsScreen(
         ) {
             if (!embedded) {
                 item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    PageHeaderTitle("考试日程", modifier = Modifier.animateItem(), emphasized = true)
+                    PageHeaderTitle(L("考试日程", "Exams"), modifier = Modifier.animateItem(), emphasized = true)
                 }
             }
 
@@ -160,7 +161,7 @@ fun ExamsScreen(
                 item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.animateItem()) {
                         Text(
-                            text = if (refreshing) "正在同步教务数据" else "正在读取本机考试日程",
+                            text = if (refreshing) L("正在同步教务数据", "Syncing academic data") else L("正在读取本机考试日程", "Loading cached exams"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -171,12 +172,12 @@ fun ExamsScreen(
                 item(key = "sync-result", span = { GridItemSpan(maxLineSpan) }) {
                     ExamResultNotice(
                         title = when {
-                            agenda.isEmpty() -> "考试日程尚未同步"
-                            upcoming.isEmpty() -> "考试同步未完成"
-                            else -> "显示本机考试安排"
+                            agenda.isEmpty() -> L("考试日程尚未同步", "Exams not synced yet")
+                            upcoming.isEmpty() -> L("考试同步未完成", "Exam sync incomplete")
+                            else -> L("显示本机考试安排", "Showing cached exams")
                         },
                         detail = if (agenda.isNotEmpty() && upcoming.isEmpty())
-                            "本机暂无待考记录。\n$reason" else reason,
+                            L("本机暂无待考记录。\n$reason", "No upcoming exams cached.\n$reason") else reason,
                         onRetry = { refreshAll() },
                         modifier = Modifier.animateItem()
                     )
@@ -199,8 +200,8 @@ fun ExamsScreen(
             } else if (agenda.isEmpty() && !refreshing && !readingCache && reason.isBlank()) {
                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                     ExamResultNotice(
-                        title = if (account.isNullOrBlank()) "登录后查看考试日程" else "暂无考试安排",
-                        detail = if (account.isNullOrBlank()) "" else "教务暂未公布考试安排",
+                        title = if (account.isNullOrBlank()) L("登录后查看考试日程", "Sign in to view exams") else L("暂无考试安排", "No exams scheduled"),
+                        detail = if (account.isNullOrBlank()) "" else L("教务暂未公布考试安排", "No exam schedule published yet"),
                         onRetry = if (!account.isNullOrBlank()) ({ refreshAll() }) else null,
                         modifier = Modifier.animateItem()
                     )
@@ -235,7 +236,7 @@ private fun ExamOverviewHeader(
                 modifier = historyModifier
             ) { titleModifier ->
                 TextButton(onClick = onOpenHistory, modifier = if (upcomingCount == 0) Modifier.guideHighlight(GuidePage.EXAMS) else Modifier) {
-                    Text("全部考试 ($allCount)", modifier = titleModifier)
+                    Text(L("全部考试 ($allCount)", "All Exams ($allCount)"), modifier = titleModifier)
                 }
             }
         }
@@ -277,9 +278,9 @@ private fun ExamResultNotice(
             }
             if (detail.length > 45 || onRetry != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (onRetry != null) TextButton(onClick = onRetry) { Text("重试同步") }
+                    if (onRetry != null) TextButton(onClick = onRetry) { Text(L("重试同步", "Retry Sync")) }
                     if (detail.length > 45) TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "收起" else "详细原因")
+                        Text(if (expanded) L("收起", "Collapse") else L("详细原因", "Details"))
                     }
                 }
             }

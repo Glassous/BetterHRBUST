@@ -8,7 +8,7 @@
       <UiLoadingIndicator
         v-if="state === 'refreshing'"
         size="sm"
-        label="正在刷新"
+        :label="t('common.refreshing')"
       />
       <svg
         v-else
@@ -41,6 +41,9 @@
 <script setup>
 import { computed } from 'vue';
 import UiLoadingIndicator from './UiLoadingIndicator.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 /**
  * M3E 下拉刷新指示器

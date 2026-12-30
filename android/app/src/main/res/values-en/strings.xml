@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name">BetterHRBUST</string>
+
+    <!-- ================= Desktop Timetable Widgets ================= -->
+    <string name="widget_week_name">Timetable · Week View</string>
+    <string name="widget_week_description">4×4 weekly timetable showing the current teaching week (auto-hides empty periods and days)</string>
+    <string name="widget_day_narrow_name">Timetable · Day View (Compact)</string>
+    <string name="widget_day_narrow_description">2×3 daily schedule showing today\'s remaining classes and times</string>
+    <string name="widget_day_wide_name">Timetable · Day View (Wide)</string>
+    <string name="widget_day_wide_description">4×4 daily schedule showing today\'s classes, locations, and teachers</string>
+    <string name="widget_lesson_name">Timetable · Class Card</string>
+    <string name="widget_lesson_description">2×2 / 4×2 adaptive card showing the ongoing or next class with quick navigation</string>
+    <string name="widget_watchface_name">Timetable · Vector Watchface</string>
+    <string name="widget_watchface_description">2×2 circular pure-black dial with bold vector numerals and compact class status</string>
+
+    <string name="widget_week_vivo_description">Current week timetable with empty rows and columns hidden</string>
+    <string name="widget_day_narrow_vivo_description">Compact list of today\'s remaining classes</string>
+    <string name="widget_day_wide_vivo_description">Today\'s classes, rooms, and instructors</string>
+
+    <!-- Titles -->
+    <string name="widget_week_title">Week %1$d</string>
+    <string name="widget_day_title">Today · %1$s</string>
+
+    <!-- Class blocks & empty states -->
+    <string name="widget_not_current_week">Other wk</string>
+    <string name="widget_week_empty">No classes this week</string>
+    <string name="widget_day_empty">No classes today</string>
+    <string name="widget_day_finished">Done for today</string>
+    <string name="widget_no_session_title">No timetable data</string>
+    <string name="widget_no_session_hint">Tap to open app and sync</string>
+
+    <!-- Footer progress -->
+    <string name="widget_done_progress">%1$d/%2$d done today</string>
+    <string name="widget_done_progress_short">%1$d/%2$d</string>
+
+    <!-- Dual-day widget (widget_strings.xml) -->
+    <string name="widget_label">Dual-Day Timetable</string>
+    <string name="widget_today_tomorrow_label">Dual-Day (Today &amp; Tomorrow)</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+
+    <!-- Class Alert Notification -->
+    <string name="notify_class_channel_name">Class Alert</string>
+    <string name="notify_class_channel_desc">Remind you of upcoming classes and rooms 20 minutes before start</string>
+</resources>

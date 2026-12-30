@@ -65,6 +65,9 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.feature.profile.rememberStudentProfileUi
 import com.glassous.betterhrbust.feature.profile.studentProfileIdentity
 import com.glassous.betterhrbust.core.model.PortalListItem
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.LocalAppLanguage
+import com.glassous.betterhrbust.core.i18n.languageDisplayLabel
 import com.glassous.betterhrbust.core.model.UpdateState
 import com.glassous.betterhrbust.core.notify.ClassReminderTicker
 import com.glassous.betterhrbust.core.notify.HyperIslandSupport
@@ -120,6 +123,7 @@ internal fun MineScreen(
     onFeedback: () -> Unit = {},
     onOpenSource: () -> Unit = {},
     onAppearance: () -> Unit = {},
+    onLanguage: () -> Unit = {},
     onWidgetStyle: () -> Unit = {},
     onLogout: () -> Unit,
     onReLogin: () -> Unit,
@@ -593,7 +597,7 @@ internal fun MineScreen(
                 // 帮助与配置入口靠前，方便首次使用后的再次发现。
                 item(key = MineSection.HELP.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("帮助与导览")
+                        MineSectionLabel(L("帮助与导览", "Help & Guide"))
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -601,16 +605,16 @@ internal fun MineScreen(
                         ) {
                             MineActionRow(
                                 icon = Icons.Outlined.LibraryBooks,
-                                title = "功能导览",
-                                subtitle = "快速了解应用主要功能",
+                                title = L("功能导览", "Feature Guide"),
+                                subtitle = L("快速了解应用主要功能", "Quick tour of key features"),
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 onClick = onOpenFirstRunGuide
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.Feedback,
-                                title = "意见反馈",
-                                subtitle = "提交使用中遇到的问题、建议或数据偏差",
+                                title = L("意见反馈", "Feedback"),
+                                subtitle = L("提交使用中遇到的问题、建议或数据偏差", "Report bugs, ideas, or data mismatches"),
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
@@ -622,7 +626,7 @@ internal fun MineScreen(
 
                 item(key = MineSection.AI.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("AI 学业助手")
+                        MineSectionLabel(L("AI 学业助手", "AI Assistant"))
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -630,11 +634,17 @@ internal fun MineScreen(
                         ) {
                             MineActionRow(
                                 icon = Icons.Default.AutoAwesome,
-                                title = "AI 模型设置",
+                                title = L("AI 模型设置", "AI Model Settings"),
                                 subtitle = if (aiSettings.apiKeyConfigured) {
-                                    "已配置 ${aiSettings.model} · 接口、密钥、连接测试"
+                                    L(
+                                        "已配置 ${aiSettings.model} · 接口、密钥、连接测试",
+                                        "Configured ${aiSettings.model} · Endpoint, key & test"
+                                    )
                                 } else {
-                                    "未配置 · DeepSeek 或兼容接口、密钥与连接测试"
+                                    L(
+                                        "未配置 · DeepSeek 或兼容接口、密钥与连接测试",
+                                        "Not configured · DeepSeek or compatible API"
+                                    )
                                 },
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -768,7 +778,7 @@ internal fun MineScreen(
                 // 3. 教务与学习工具
                 item(key = MineSection.TOOLS.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("教务工具")
+                        MineSectionLabel(L("教务工具", "Academic Tools"))
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -776,8 +786,8 @@ internal fun MineScreen(
                         ) {
                             MineActionRow(
                                 icon = Icons.Outlined.RateReview,
-                                title = "教学评价助手",
-                                subtitle = "一键完成期末教学质量评价",
+                                title = L("教学评价助手", "Course Evaluation"),
+                                subtitle = L("一键完成期末教学质量评价", "Complete end-of-term evaluations"),
                                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_EVALUATION,
@@ -787,8 +797,8 @@ internal fun MineScreen(
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.LibraryAddCheck,
-                                title = "选课中心",
-                                subtitle = "选课查询、余量刷新与状态提醒",
+                                title = L("选课中心", "Course Enrollment"),
+                                subtitle = L("选课查询、余量刷新与状态提醒", "Enrollment lookup, seats & alerts"),
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_ELECTIVE,
@@ -796,8 +806,8 @@ internal fun MineScreen(
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.FolderOpen,
-                                title = "资料查找",
-                                subtitle = "检索历年试卷与课程学习资料",
+                                title = L("资料查找", "Study Resources"),
+                                subtitle = L("检索历年试卷与课程学习资料", "Search past papers & course materials"),
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_RESOURCES,
@@ -805,8 +815,8 @@ internal fun MineScreen(
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.LibraryBooks,
-                                title = "教务资料",
-                                subtitle = "资料下载、常用资料与机构制度",
+                                title = L("教务资料", "Portal Files"),
+                                subtitle = L("资料下载、常用资料与机构制度", "Downloads, forms & policies"),
                                 iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 iconTint = MaterialTheme.colorScheme.primary,
                                 sharedOrigin = AppSharedOrigin.MINE_PORTAL_FILES,
@@ -814,8 +824,8 @@ internal fun MineScreen(
                             )
                             MineActionRow(
                                 icon = Icons.Outlined.Public,
-                                title = "教务源站",
-                                subtitle = "完整进入教务在线原站，已登录时自动同步登录态",
+                                title = L("教务源站", "Academic Portal Web"),
+                                subtitle = L("完整进入教务在线原站，已登录时自动同步登录态", "Open the official Academic Portal with synced session"),
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_SOURCE_SITE,
@@ -837,7 +847,7 @@ internal fun MineScreen(
                 // 4. 外观与提醒
                 item(key = MineSection.APPEARANCE.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("外观与提醒")
+                        MineSectionLabel(L("外观与提醒", "Appearance & Alerts"))
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -849,7 +859,7 @@ internal fun MineScreen(
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
                                 Text(
-                                    text = "深浅色主题",
+                                    text = L("深浅色主题", "Theme"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -877,12 +887,22 @@ internal fun MineScreen(
 
                             MineActionRow(
                                 icon = Icons.Outlined.Palette,
-                                title = "界面设置",
-                                subtitle = "字号、圆角与节能模式",
+                                title = L("界面设置", "Interface Settings"),
+                                subtitle = L("字号、圆角与节能模式", "Font scale, corners & power saving"),
                                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_APPEARANCE,
                                 onClick = onAppearance
+                            )
+
+                            MineActionRow(
+                                icon = Icons.Outlined.Language,
+                                title = L("语言", "Language"),
+                                subtitle = languageDisplayLabel(LocalAppLanguage.current),
+                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                sharedOrigin = AppSharedOrigin.MINE_LANGUAGE,
+                                onClick = onLanguage
                             )
 
                             Row(
@@ -893,13 +913,16 @@ internal fun MineScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "上课提示",
+                                        text = L("上课提示", "Class Alert"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "课前 20 分钟提醒课程与教室，上课后自动收起",
+                                        text = L(
+                                            "课前 20 分钟提醒课程与教室，上课后自动收起",
+                                            "Remind 20 min before class and dismiss at start"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1019,7 +1042,7 @@ internal fun MineScreen(
                 // 桌面组件与系统权限独立于账号、缓存。
                 item(key = MineSection.WIDGETS.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("桌面小组件")
+                        MineSectionLabel(L("桌面小组件", "Home Screen Widgets"))
                         TonalSurfaceCard(
                             shape = AppShapes.Card,
                             containerColor = surfaceCardColor,
@@ -1096,7 +1119,7 @@ internal fun MineScreen(
                 // 5. 账号与数据
                 item(key = MineSection.ACCOUNT.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("账号与数据")
+                        MineSectionLabel(L("账号与数据", "Account & Data"))
                         // The privacy step is informational. Keep the spotlight on an
                         // always available read-only card, rather than a destructive action.
                         TonalSurfaceCard(
@@ -1131,21 +1154,24 @@ internal fun MineScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 MineActionRow(
                                     icon = Icons.Default.DeleteOutline,
-                                    title = "清理离线缓存",
-                                    subtitle = "删除本机教务缓存；清理后需联网重新同步",
+                                    title = L("清理离线缓存", "Clear Offline Cache"),
+                                    subtitle = L("删除本机教务缓存；清理后需联网重新同步", "Remove local academic cache; re-sync online after clearing"),
                                     onClick = { showClearCacheDialog = true }
                                 )
                                 MineActionRow(
                                     icon = Icons.Default.VpnLock,
-                                    title = "校外访问（aTrust）",
+                                    title = L("校外访问（aTrust）", "Off-Campus aTrust VPN"),
                                     subtitle = when (prefs?.connectionMode) {
                                         "atrust" -> if (atrustStatus.connected) {
-                                            "校外 aTrust · 已连接${atrustStatus.username.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}"
+                                            L(
+                                                "校外 aTrust · 已连接${atrustStatus.username.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}",
+                                                "aTrust · Connected${atrustStatus.username.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                                            )
                                         } else {
-                                            "校外 aTrust · 未连接，点击建立网关通道"
+                                            L("校外 aTrust · 未连接，点击建立网关通道", "aTrust · Disconnected, tap to connect")
                                         }
-                                        "custom" -> "自定义教务地址 · ${prefs?.academicBaseUrl.orEmpty()}"
-                                        else -> "校园网直连 · 校外可切换免客户端 aTrust"
+                                        "custom" -> L("自定义教务地址 · ${prefs?.academicBaseUrl.orEmpty()}", "Custom URL · ${prefs?.academicBaseUrl.orEmpty()}")
+                                        else -> L("校园网直连 · 校外可切换免客户端 aTrust", "Campus Direct · Switch to aTrust off-campus")
                                     },
                                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1153,14 +1179,14 @@ internal fun MineScreen(
                                 )
                                 MineActionRow(
                                     icon = Icons.Default.Refresh,
-                                    title = "重新登录",
-                                    subtitle = "重新认证教务会话",
+                                    title = L("重新登录", "Sign In Again"),
+                                    subtitle = L("重新认证教务会话", "Re-authenticate Academic Portal session"),
                                     onClick = onReLogin
                                 )
                                 MineActionRow(
                                     icon = Icons.AutoMirrored.Filled.Logout,
-                                    title = "退出登录",
-                                    subtitle = "清除会话并返回登录页",
+                                    title = L("退出登录", "Sign Out"),
+                                    subtitle = L("清除会话并返回登录页", "Clear session and return to sign-in"),
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = { showLogoutDialog = true }
                                 )
@@ -1172,7 +1198,7 @@ internal fun MineScreen(
                 // 6. 关于与更新
                 item(key = MineSection.ABOUT.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel("关于与更新")
+                        MineSectionLabel(L("关于与更新", "About & Updates"))
                         val available = updateState as? UpdateState.Available
                         val errorState = updateState as? UpdateState.Error
 

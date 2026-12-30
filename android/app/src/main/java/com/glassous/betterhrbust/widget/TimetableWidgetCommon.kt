@@ -344,7 +344,11 @@ internal fun widgetText(
  * 小部件文案：在 [TimetableWidgetLoader] 之后、组合之前一次性解析，
  * 避免 Glance 组合期反复访问 Context。
  */
-internal class WidgetStrings(private val context: Context) {
+internal class WidgetStrings(baseContext: Context) {
+    private val context: Context = com.glassous.betterhrbust.core.i18n.AppLocale.wrapContextForTag(
+        baseContext,
+        com.glassous.betterhrbust.core.i18n.AppLocale.resolveCurrentLocale(baseContext)
+    )
     fun weekTitle(week: Int): String = context.getString(R.string.widget_week_title, week)
 
     fun dayTitle(dayLabel: String): String = context.getString(R.string.widget_day_title, dayLabel)

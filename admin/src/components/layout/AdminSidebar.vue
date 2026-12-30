@@ -25,14 +25,14 @@
             <div class="font-bold text-base text-zinc-900 dark:text-zinc-100 tracking-tight truncate">
               BetterHRBUST
             </div>
-            <div class="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">意见反馈管理端</div>
+            <div class="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">{{ t('common.adminSubtitle') }}</div>
           </div>
         </div>
 
         <button
           type="button"
           class="lg:hidden p-2 -mr-1 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/80 cursor-pointer transition-colors shrink-0"
-          title="关闭侧边栏"
+          :title="t('sidebar.closeSidebar')"
           @click="$emit('close')"
         >
           <Icon name="x" customClass="w-5 h-5" />
@@ -41,7 +41,7 @@
     </div>
 
     <nav class="flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-2 space-y-4">
-      <div v-for="group in navGroups" :key="group.title">
+      <div v-for="group in navGroups" :key="group.key">
         <div class="h-5 flex items-center px-2 mb-1.5 overflow-hidden select-none">
           <span
             v-if="!isCollapsedState"
@@ -97,7 +97,7 @@
         </div>
         <div v-if="!isCollapsedState" class="min-w-0 flex-1 leading-tight">
           <div class="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-            {{ currentUser?.nickname || currentUser?.username || '未登录' }}
+            {{ currentUser?.nickname || currentUser?.username || t('common.notSignedIn') }}
           </div>
           <div class="text-xs text-zinc-400 truncate mt-0.5">
             {{ roleLabel }}
@@ -107,7 +107,7 @@
           v-if="!isCollapsedState"
           type="button"
           class="p-2 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-500/10 dark:hover:text-rose-400 cursor-pointer transition-colors shrink-0"
-          title="退出登录"
+          :title="t('sidebar.logout')"
           @click="$emit('logout')"
         >
           <Icon name="logout" customClass="w-4 h-4" />
@@ -123,6 +123,7 @@ import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/BetterHRBUST.png';
 import { useAuth } from '@/composables/useAuth.js';
 import { useFeedbackStats } from '@/composables/useFeedbackStats.js';
+import { useI18n } from '@/composables/useI18n.js';
 
 const props = defineProps({
   activeTab: {
@@ -143,6 +144,7 @@ defineEmits(['update:activeTab', 'close', 'logout']);
 
 const { currentUser, isSuperAdmin } = useAuth();
 const { unreadCount } = useFeedbackStats();
+const { t } = useI18n();
 
 const isMobile = ref(false);
 function checkMobile() {
@@ -162,26 +164,29 @@ const avatarText = computed(() => {
 });
 
 const roleLabel = computed(() =>
-  isSuperAdmin.value ? '超级管理员 · 全部权限' : '管理员 · 反馈阅读'
+  isSuperAdmin.value ? t('sidebar.roleSuper') : t('sidebar.roleAdmin')
 );
 
 const navGroups = computed(() => [
   {
-    title: '反馈',
-    items: [{ id: 'feedback', label: '意见反馈阅读', icon: 'inbox' }]
+    key: 'feedback',
+    title: t('sidebar.groupFeedback'),
+    items: [{ id: 'feedback', label: t('sidebar.navFeedback'), icon: 'inbox' }]
   },
   {
-    title: '系统',
+    key: 'system',
+    title: t('sidebar.groupSystem'),
     items: [
-      { id: 'oauth', label: 'OAuth 可信来源', icon: 'lock' },
-      { id: 'release', label: '版本与 COS 转存', icon: 'refresh' }
+      { id: 'oauth', label: t('sidebar.navOauth'), icon: 'lock' },
+      { id: 'release', label: t('sidebar.navRelease'), icon: 'refresh' }
     ]
   },
   {
-    title: '账号',
+    key: 'account',
+    title: t('sidebar.groupAccount'),
     items: [
-      ...(isSuperAdmin.value ? [{ id: 'admins', label: '管理员管理', icon: 'users' }] : []),
-      { id: 'password', label: '账号安全', icon: 'lock' }
+      ...(isSuperAdmin.value ? [{ id: 'admins', label: t('sidebar.navAdmins'), icon: 'users' }] : []),
+      { id: 'password', label: t('sidebar.navPassword'), icon: 'lock' }
     ]
   }
 ]);

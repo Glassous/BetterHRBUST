@@ -1,11 +1,14 @@
 <template>
   <div :class="[embedded ? '' : 'p-7 sm:p-8 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--app-color-card-surface)] border border-[var(--app-color-outline-hairline)] shadow-[var(--md-sys-elevation-level3)]']">
+    <div class="flex justify-end mb-3">
+      <LanguageSwitch size="sm" :show-icon="true" min-width="min-w-[140px]" />
+    </div>
     <div class="mb-6 text-center">
       <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl overflow-hidden border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] p-1 mb-3.5 mx-auto">
         <img :src="logoUrl" alt="HRBUST" class="w-full h-full object-cover rounded-xl" />
       </div>
-      <h2 class="text-xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">哈理工教务在线登录</h2>
-      <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1.5">连接 {{ academicBase }} · 真实账号数据直达</p>
+      <h2 class="text-xl font-semibold text-[var(--md-sys-color-on-surface)] tracking-tight">{{ t('auth.cardTitle') }}</h2>
+      <p class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1.5">{{ t('auth.cardSubtitle', { base: academicBase }) }}</p>
     </div>
 
     <!-- Current Session Notice if already logged in -->
@@ -16,10 +19,10 @@
       <div class="flex items-center gap-2.5 min-w-0">
         <span class="w-2 h-2 rounded-full bg-[var(--app-color-success)] shrink-0" />
         <span class="truncate font-medium text-[var(--md-sys-color-on-surface)] num-tabular">
-          当前用户：{{ userProfile.realName || studentNumber }} ({{ studentNumber }})
+          {{ t('auth.currentUser', { name: userProfile.realName || studentNumber, id: studentNumber }) }}
         </span>
       </div>
-      <span class="text-xs text-[var(--app-color-on-surface-muted)] shrink-0">重新认证或换号</span>
+      <span class="text-xs text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('auth.reauthOrSwitch') }}</span>
     </div>
 
     <!-- Session Expired Notice -->
@@ -29,9 +32,9 @@
     >
       <span class="w-2 h-2 rounded-full bg-[var(--app-color-warning)] shrink-0 mt-1.5" />
       <div class="min-w-0">
-        <div class="font-semibold">登录状态已失效</div>
+        <div class="font-semibold">{{ t('auth.sessionExpiredTitle') }}</div>
         <div class="text-xs text-[var(--app-color-warning)] mt-0.5 leading-relaxed">
-          本地缓存数据仍可离线查看，重新登录后即可手动刷新。
+          {{ t('auth.sessionExpiredBody') }}
         </div>
       </div>
     </div>
@@ -59,7 +62,7 @@
     <form @submit.prevent="handleLoginSubmit" novalidate class="space-y-4.5">
       <!-- Username -->
       <div>
-        <label :for="usernameId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">学号</label>
+        <label :for="usernameId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">{{ t('auth.studentId') }}</label>
         <UiInput
           :id="usernameId"
           ref="usernameInputRef"
@@ -72,7 +75,7 @@
           inputmode="numeric"
           enterkeyhint="next"
           @blur="prepareAccount"
-          placeholder="请输入教务学号 (如 2401234567)"
+          :placeholder="t('auth.studentIdPlaceholder')"
           autocomplete="username"
           clearable
           :disabled="isLoggingIn"
@@ -85,7 +88,7 @@
 
       <!-- Password -->
       <div>
-        <label :for="passwordId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">密码</label>
+        <label :for="passwordId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">{{ t('auth.password') }}</label>
         <div class="relative">
           <UiInput
             :id="passwordId"
@@ -95,7 +98,7 @@
             required
             enterkeyhint="next"
             :type="showPassword ? 'text' : 'password'"
-            placeholder="请输入教务在线密码"
+            :placeholder="t('auth.passwordPlaceholder')"
             autocomplete="current-password"
             :disabled="isLoggingIn"
           >
@@ -106,7 +109,7 @@
               <button
                 type="button"
                 class="p-1 text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer transition-colors"
-                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
               >
@@ -119,7 +122,7 @@
 
       <!-- Captcha -->
       <div>
-        <label :for="captchaId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">验证码</label>
+        <label :for="captchaId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1.5">{{ t('auth.captcha') }}</label>
         <div class="flex items-center gap-3">
           <div class="flex-1">
             <UiInput
@@ -132,7 +135,7 @@
               autocorrect="off"
               autocapitalize="none"
               enterkeyhint="done"
-              placeholder="4 位验证码"
+              :placeholder="t('auth.captchaShortPlaceholder')"
               maxlength="4"
               :disabled="isLoggingIn"
             >
@@ -145,15 +148,15 @@
           <!-- Captcha image container -->
           <button
             type="button"
-            aria-label="刷新验证码"
+            :aria-label="t('auth.refreshCaptcha')"
             class="relative h-[42px] w-30 bg-[var(--md-sys-color-surface-container-low)] rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] hover:border-[var(--md-sys-color-outline-variant)] overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors p-0"
-            title="点击更换验证码"
+            :title="t('auth.refreshCaptchaHint')"
             @click="refreshCaptcha"
           >
             <img
               v-if="captchaImgUrl"
               :src="captchaImgUrl"
-              alt="登录验证码"
+              :alt="t('auth.captchaAlt')"
               class="w-full h-full object-cover transition-opacity"
               :class="{ 'opacity-40': captchaLoading }"
               @load="captchaLoading = false"
@@ -169,7 +172,7 @@
               v-if="captchaError"
               class="text-xs text-[var(--app-color-danger)] font-medium px-1 text-center"
             >
-              加载失败点击重试
+              {{ t('auth.captchaLoadFailedRetry') }}
             </div>
           </button>
         </div>
@@ -182,11 +185,11 @@
       <div class="flex items-center justify-between text-[13px] pt-1">
         <UiCheckbox
           v-model="rememberMe"
-          title="密码混淆后仅保存在本机，下次登录自动填入"
+          :title="t('auth.rememberHint')"
         >
-          记住密码
+          {{ t('auth.rememberPassword') }}
         </UiCheckbox>
-        <span class="text-xs text-[var(--app-color-on-surface-muted)]">校园网 / VPN 环境直连</span>
+        <span class="text-xs text-[var(--app-color-on-surface-muted)]">{{ t('auth.directEnvHint') }}</span>
       </div>
 
       <!-- Submit button -->
@@ -199,14 +202,14 @@
           :loading="isLoggingIn"
           :disabled="isLoggingIn"
         >
-          {{ isLoggingIn ? '正在验证身份...' : (isLoggedIn ? '重新认证 / 切换登录' : '登录教务在线') }}
+          {{ isLoggingIn ? t('auth.verifyingIdentity') : (isLoggedIn ? t('auth.reauthLoginShort') : t('auth.login')) }}
         </UiButton>
       </div>
     </form>
 
     <!-- Footer Security Notice -->
     <div class="mt-6 pt-4 border-t border-[var(--app-color-outline-hairline)] text-xs text-[var(--app-color-on-surface-muted)] text-center leading-relaxed">
-      登录信息仅发送至上方的教务站点（经本地代理或扩展通道），会话 Cookie 仅存储于本机，无模拟假数据，无云端中转。
+      {{ t('auth.footerNotice') }}
     </div>
   </div>
 </template>
@@ -219,10 +222,14 @@ import UiButton from '@/components/ui/UiButton.vue';
 import UiCheckbox from '@/components/ui/UiCheckbox.vue';
 import Icon from '@/components/icons/Icon.vue';
 import ATrustPanel from '@/components/auth/ATrustPanel.vue';
+import LanguageSwitch from '@/components/common/LanguageSwitch.vue';
 import logoUrl from '@/assets/HRBUST.png';
 import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicBase } from '@/composables/useAcademicBase.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 import { academicApi } from '@/services/academic/api.js';
 import { readSavedCredential, clearCredential } from '@/services/savedCredential.js';
 import { useCaptchaAutoFill } from '@/composables/useCaptchaAutoFill.js';
@@ -306,7 +313,7 @@ async function refreshCaptcha() {
       if (captchaImgUrl.value.startsWith('blob:')) captchaObjectUrl = captchaImgUrl.value;
     }
   } catch (error) {
-    errorMessage.value = error.message || '无法准备新账号的验证码，请重试';
+    errorMessage.value = error.message || t('auth.errPrepareCaptcha');
     captchaLoading.value = false;
     captchaError.value = true;
   }
@@ -321,22 +328,22 @@ async function handleLoginSubmit() {
   cancelAutoFill();
   if (isLoggingIn.value) return;
   if (!form.username.trim()) {
-    errorMessage.value = '请输入教务学号';
+    errorMessage.value = t('auth.errUsername');
     usernameInputRef.value?.focus();
     return;
   }
   if (!form.password.trim()) {
-    errorMessage.value = '请输入教务在线密码';
+    errorMessage.value = t('auth.errPassword');
     passwordInputRef.value?.focus();
     return;
   }
   if (form.captcha.trim().length !== 4) {
-    errorMessage.value = '请输入 4 位验证码';
+    errorMessage.value = t('auth.errCaptcha');
     captchaInputRef.value?.focus();
     return;
   }
   if (isPreparingAccount.value || captchaLoading.value || captchaError.value) {
-    errorMessage.value = captchaError.value ? '验证码加载失败，请点击刷新后重试' : '验证码正在加载，请稍候再试';
+    errorMessage.value = captchaError.value ? t('auth.errCaptchaFailed') : t('auth.errCaptchaLoading');
     return;
   }
   errorMessage.value = '';
@@ -351,7 +358,7 @@ async function handleLoginSubmit() {
   if (res.success) {
     emit('success');
   } else {
-    errorMessage.value = res.message || '登录失败，请检查账号密码及验证码';
+    errorMessage.value = res.message || t('auth.errLoginFailed');
     refreshCaptcha();
   }
 }
@@ -369,7 +376,7 @@ const { autoFillHint, cancelAutoFill, initCaptchaWithAutoFill } = useCaptchaAuto
     captchaLoading.value = loading;
   },
   onError: (err) => {
-    errorMessage.value = err?.message || '无法准备新账号的验证码，请重试';
+    errorMessage.value = err?.message || t('auth.errPrepareCaptcha');
     captchaError.value = true;
   }
 });

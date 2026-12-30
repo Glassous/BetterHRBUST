@@ -172,11 +172,16 @@ import com.glassous.betterhrbust.feature.profile.ProfileScreen
 import com.glassous.betterhrbust.feature.program.ProgramScreen
 import com.glassous.betterhrbust.feature.settings.MineScreen
 import com.glassous.betterhrbust.feature.settings.AppearanceScreen
+import com.glassous.betterhrbust.feature.settings.LanguageScreen
 import com.glassous.betterhrbust.feature.settings.LocalAssistantAvatar
 import com.glassous.betterhrbust.feature.settings.rememberAssistantAvatar
 import com.glassous.betterhrbust.feature.settings.assistantDockImage
 import com.glassous.betterhrbust.core.datastore.InterfacePalette
 import com.glassous.betterhrbust.core.datastore.Landscape
+import com.glassous.betterhrbust.core.i18n.AppLanguage
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.LocalAppLanguage
+import com.glassous.betterhrbust.core.i18n.LocalResolvedLocale
 import com.glassous.betterhrbust.feature.settings.OpenSourceLicensesScreen
 import com.glassous.betterhrbust.feature.settings.WidgetStyleSettingsScreen
 import com.glassous.betterhrbust.feature.teachingprocess.TeachingProcessScreen
@@ -191,6 +196,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val pref = AppLocale.getCachedPreference(newBase)
+        super.attachBaseContext(AppLocale.wrapContext(newBase, pref))
+    }
+
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -265,6 +275,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val appLanguage = AppLanguage.fromCode(prefs?.appLanguage ?: AppLocale.getCachedPreference(context))
+            val resolvedLocale = AppLocale.resolveLocale(appLanguage.code, context)
+            val localizedContext = remember(context, resolvedLocale) {
+                AppLocale.wrapContextForTag(context, resolvedLocale)
+            }
+
             val liquidGlassEnabled = !(prefs?.powerSavingMode ?: false)
             BetterHRBUSTTheme(
                 darkTheme = useDarkTheme,
@@ -281,6 +297,12 @@ class MainActivity : ComponentActivity() {
                 val dialogHostState = rememberLiquidGlassDialogHostState()
 
                 CompositionLocalProvider(
+                    LocalAppLanguage provides appLanguage,
+                    LocalResolvedLocale provides resolvedLocale,
+                    LocalContext provides localizedContext,
+                    androidx.activity.compose.LocalActivityResultRegistryOwner provides this@MainActivity,
+                    androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                    androidx.activity.compose.LocalActivity provides this@MainActivity,
                     LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                     LocalAssistantAvatar provides rememberAssistantAvatar(prefs),
                     LocalScenicStatusBar provides scenicStatusBar,
@@ -900,6 +922,7 @@ private enum class SecondaryPageId {
     FEEDBACK,
     OPEN_SOURCE_LICENSES,
     APPEARANCE,
+    LANGUAGE,
     WIDGET_STYLE,
     CAMPUS_SERVICES,
     WEB_CONTAINER
@@ -986,6 +1009,7 @@ private fun routeToSecondaryPageId(route: Any): SecondaryPageId? = when (route) 
     is FeedbackRoute, FeedbackRoute -> SecondaryPageId.FEEDBACK
     is OpenSourceLicensesRoute, OpenSourceLicensesRoute -> SecondaryPageId.OPEN_SOURCE_LICENSES
     is AppearanceRoute, AppearanceRoute -> SecondaryPageId.APPEARANCE
+    is LanguageSettingsRoute, LanguageSettingsRoute -> SecondaryPageId.LANGUAGE
     is WidgetStyleRoute, WidgetStyleRoute -> SecondaryPageId.WIDGET_STYLE
     is CampusServicesRoute, CampusServicesRoute -> SecondaryPageId.CAMPUS_SERVICES
     is WebContainerRoute -> SecondaryPageId.WEB_CONTAINER
@@ -1274,6 +1298,7 @@ private fun MainPagerWithSecondaryHost(
     val canSplit = guidePage == null && useVerticalDock() && windowWidth >= 1000.dp
     fun isPane(page: SecondaryDestination?): Boolean = canSplit && when (page?.id) {
         SecondaryPageId.PROFILE, SecondaryPageId.APPEARANCE,
+        SecondaryPageId.LANGUAGE,
         SecondaryPageId.WIDGET_STYLE, SecondaryPageId.OPEN_SOURCE_LICENSES -> true
         else -> false
     }
@@ -1536,6 +1561,7 @@ private fun MainPagerWithSecondaryHost(
                             onBack = { closeSecondary() }
                         )
                         SecondaryPageId.APPEARANCE -> AppearanceScreen(onBack = { closeSecondary() })
+                        SecondaryPageId.LANGUAGE -> LanguageScreen(onBack = { closeSecondary() })
                         SecondaryPageId.WIDGET_STYLE -> WidgetStyleSettingsScreen(
                             onBack = { closeSecondary() }
                         )
@@ -1909,9 +1935,13 @@ internal fun MainPagerScreen(
         }
     }
 
-    val dockDestinations = remember {
+    val english = com.glassous.betterhrbust.core.i18n.isEnglish()
+    val dockDestinations = remember(english) {
         TopLevelDestination.entries.map {
-            NavigationDockDestination(glyph = it.selectedIcon, label = it.label)
+            NavigationDockDestination(
+                glyph = it.selectedIcon,
+                label = if (english) it.labelEn else it.label
+            )
         }
     }
 
@@ -2054,6 +2084,7 @@ internal fun MainPagerScreen(
     val onMineFeedback = remember { { latestOnOpenSecondary(FeedbackRoute, AppSharedOrigin.MINE_FEEDBACK) } }
     val onMineOpenSource = remember { { latestOnOpenSecondary(OpenSourceLicensesRoute, AppSharedOrigin.MINE_OPEN_SOURCE) } }
     val onMineAppearance = remember { { latestOnOpenSecondary(AppearanceRoute, AppSharedOrigin.MINE_APPEARANCE) } }
+    val onMineLanguage = remember { { latestOnOpenSecondary(LanguageSettingsRoute, AppSharedOrigin.MINE_LANGUAGE) } }
     val onMineWidgetStyle = remember { { latestOnOpenSecondary(WidgetStyleRoute, AppSharedOrigin.MINE_WIDGET_STYLE) } }
     val closePane by rememberUpdatedState(onChangePaneTab)
     val onDockSelected = remember(pagerState, coroutineScope, entryTab) {
@@ -2199,6 +2230,7 @@ internal fun MainPagerScreen(
                         onFeedback = onMineFeedback,
                         onOpenSource = onMineOpenSource,
                         onAppearance = onMineAppearance,
+                        onLanguage = onMineLanguage,
                         onWidgetStyle = onMineWidgetStyle,
                         onLogout = onLogout,
                         onReLogin = onReLogin

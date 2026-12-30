@@ -7,7 +7,6 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/campus"
-	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/egoist/mygo/ui"
 	md3e "github.com/imicola/mygo-md3e"
 	"github.com/imicola/mygo-md3e/symbols"
@@ -45,7 +44,7 @@ func selectNumber(c *ui.Context, key, label string, value *int, first, last int,
 	}).MinWidth(105)
 }
 
-func loadStatus[T any](c *ui.Context, key, loading string, state *app.LoadState[T]) {
+func loadStatus[T any](c *ui.Context, s *app.State, key, loading string, state *app.LoadState[T]) {
 	cs := md3e.CurrentTheme(c).Colors
 	if state.Busy {
 		ui.Column(c.Key(key + "-busy")).FillWidth().Gap(6).Children(func() {
@@ -54,10 +53,10 @@ func loadStatus[T any](c *ui.Context, key, loading string, state *app.LoadState[
 		})
 	}
 	if state.Error != "" {
-		theme.FeedbackBanner(c, key+"-err", theme.StatusDanger, "请求未完成", state.Error)
+		theme.FeedbackBanner(c, key+"-err", theme.StatusDanger, s.T("desktop.tools.reqFailed"), state.Error)
 	}
 	if state.Stale && !state.Busy {
-		theme.FeedbackBanner(c, key+"-stale", theme.StatusWarning, "离线缓存", "当前展示的是上次成功加载的数据，点击刷新即可更新。")
+		theme.FeedbackBanner(c, key+"-stale", theme.StatusWarning, s.T("desktop.tools.offlineCache"), s.T("desktop.tools.offlineHint"))
 	}
 }
 
@@ -72,9 +71,9 @@ func campusLoginRequired(c *ui.Context, s *app.State, key string) bool {
 		c,
 		key+"-card",
 		symbols.Lock.Draw,
-		"未登录教务系统",
-		"此功能需要有效的哈尔滨理工大学教务在线登录会话，登录后即可实时查询或提交。",
-		"立即登录",
+		s.T("desktop.tools.notLoggedIn"),
+		s.T("desktop.tools.loginNeedDesc"),
+		s.T("desktop.common.signIn"),
 		func() { s.OpenQuickLogin() },
 	)
 	buildQuickLoginDialog(c, s)
@@ -117,12 +116,12 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 	cs := &s.Classroom
 
 	pageContainer(c, &s.ClassroomScroll, func() {
-		theme.SectionHeader(c, "空教室查询", "按校区、教学楼、教学周与连堂节数实时查看教室时间占用矩阵")
+		theme.SectionHeader(c, s.T("desktop.room.title"), s.T("desktop.room.subtitle"))
 		if !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() {
 			if !cs.QuickLoginPrompted {
 				s.OpenClassroomQuickLogin()
 			}
-			theme.EmptyStateCard(c, "classrooms-login", symbols.Lock.Draw, "未登录教务系统", "查询教学区、教学楼与实时空教室占用需要先登录教务在线。", "立即登录", func() {
+			theme.EmptyStateCard(c, "classrooms-login", symbols.Lock.Draw, s.T("desktop.tools.notLoggedIn"), s.T("desktop.room.loginDesc"), s.T("desktop.common.signIn"), func() {
 				s.OpenClassroomQuickLogin()
 			})
 			buildClassroomQuickLoginDialog(c, s)
@@ -148,7 +147,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 			}
 			weeks = make([]string, len(options.Weeks))
 			for i, w := range options.Weeks {
-				weeks[i] = fmt.Sprintf("第 %d 周", w.ID)
+				weeks[i] = s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", w.ID))
 			}
 			if cs.Building >= 0 && cs.Building < len(buildings) {
 				currentBuildingID = buildings[cs.Building].ID
@@ -211,17 +210,17 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				if cs.Options.Ready {
 					ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-						selectIndex(c, "classroom-area", "教学区", &cs.Area, areas, cs.Options.Busy, s.FetchClassroomBuildings)
+						selectIndex(c, "classroom-area", s.T("desktop.room.area"), &cs.Area, areas, cs.Options.Busy, s.FetchClassroomBuildings)
 
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							selectIndex(c, "classroom-building", "教学楼", &cs.Building, buildingNames, !cs.Buildings.Ready, func(int) { s.FetchClassroomWeek() })
+							selectIndex(c, "classroom-building", s.T("desktop.room.building"), &cs.Building, buildingNames, !cs.Buildings.Ready, func(int) { s.FetchClassroomWeek() })
 							starIcon := symbols.StarBorder.Draw
 							starVariant := md3e.IconButtonTonal
 							if isDefaultBuilding {
 								starIcon = symbols.Star.Draw
 								starVariant = md3e.IconButtonFilled
 							}
-							if md3e.IconButton(c.Key("classroom-default"), "设为默认教学楼", starIcon, md3e.IconButtonOptions{
+							if md3e.IconButton(c.Key("classroom-default"), s.T("desktop.room.setDefault"), starIcon, md3e.IconButtonOptions{
 								Variant:  starVariant,
 								Size:     tokens.SizeS,
 								Disabled: !cs.Buildings.Ready || len(buildings) == 0,
@@ -230,16 +229,21 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 							}
 						})
 
-						selectIndex(c, "classroom-week", "教学周", &cs.Week, weeks, !cs.Buildings.Ready, func(int) { s.FetchClassroomWeek() })
-						selectIndex(c, "classroom-day", "日期范围", &cs.Day, []string{"整周", "周一", "周二", "周三", "周四", "周五", "周六", "周日"}, !cs.Schedule.Ready, nil)
-						selectNumber(c, "classroom-span", "最少连堂节数", &cs.MinSpan, 1, 12, !cs.Schedule.Ready)
+						selectIndex(c, "classroom-week", s.T("desktop.room.week"), &cs.Week, weeks, !cs.Buildings.Ready, func(int) { s.FetchClassroomWeek() })
+						dayOpts := make([]string, 8)
+						dayOpts[0] = s.T("desktop.room.wholeWeek")
+						for d := 1; d <= 7; d++ {
+							dayOpts[d] = app.WeekdayShort(s.Locale(), d)
+						}
+						selectIndex(c, "classroom-day", s.T("desktop.room.dayRange"), &cs.Day, dayOpts, !cs.Schedule.Ready, nil)
+						selectNumber(c, "classroom-span", s.T("desktop.room.minSpan"), &cs.MinSpan, 1, 12, !cs.Schedule.Ready)
 					})
 				}
 
 				// 操作按钮组：查询 / 今天 / 加载校区和教学楼
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-						if md3e.Button(c.Key("classroom-query-btn"), "查询", md3e.ButtonOptions{
+						if md3e.Button(c.Key("classroom-query-btn"), s.T("desktop.common.search"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonFilled,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.Search.Draw,
@@ -251,7 +255,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 								s.FetchClassroomWeek()
 							}
 						}
-						if md3e.Button(c.Key("classroom-today-btn"), "今天", md3e.ButtonOptions{
+						if md3e.Button(c.Key("classroom-today-btn"), s.T("desktop.room.today"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonOutlined,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.Schedule.Draw,
@@ -268,7 +272,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 							cs.Day = s.Clock.Today.Weekday()
 							s.FetchClassroomWeek()
 						}
-						if md3e.Button(c.Key("classrooms-load"), "加载校区和教学楼", md3e.ButtonOptions{
+						if md3e.Button(c.Key("classrooms-load"), s.T("desktop.room.loadBuildings"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.Refresh.Draw,
@@ -279,7 +283,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					})
 
 					if cs.Options.Ready {
-						if md3e.Button(c.Key("classroom-refresh"), "整周加载", md3e.ButtonOptions{
+						if md3e.Button(c.Key("classroom-refresh"), s.T("desktop.room.loadWeek"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonOutlined,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.CalendarToday.Draw,
@@ -302,23 +306,23 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 								Radius:         theme.RadiusBentoTag,
 							})
 							if isDefaultBuilding {
-								theme.StatusPill(c, "默认楼", theme.StatusWarning, theme.StatusPillOptions{
+								theme.StatusPill(c, s.T("desktop.room.defaultTag"), theme.StatusWarning, theme.StatusPillOptions{
 									Icon:   symbols.Star.Draw,
 									Radius: theme.RadiusBentoTag,
 								})
 							}
 						}
 						if currentWeekNum > 0 {
-							theme.MetricPill(c, fmt.Sprintf("第 %d 周", currentWeekNum), theme.MetricPillOptions{
+							theme.MetricPill(c, s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", currentWeekNum)), theme.MetricPillOptions{
 								ContainerColor: colors.SecondaryContainer,
 								ContentColor:   colors.OnSecondaryContainer,
 								Radius:         theme.RadiusBentoTag,
 								TabularNums:    true,
 							})
 						}
-						dayText := "整周"
+						dayText := s.T("desktop.room.wholeWeek")
 						if cs.Day >= 1 && cs.Day <= 7 {
-							dayText = query.WeekdayNames[cs.Day]
+							dayText = app.WeekdayShort(s.Locale(), cs.Day)
 						}
 						theme.MetricPill(c, dayText, theme.MetricPillOptions{
 							ContainerColor: colors.SurfaceContainerHigh,
@@ -328,14 +332,14 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					})
 
 					if cs.Schedule.Ready {
-						md3e.LabelText(c, fmt.Sprintf("共 %d 间 · 整日无课 %d · 可自习 %d", len(summaries), allDayFreeCount, freeRoomCount), md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.room.statsFmt", "total", fmt.Sprintf("%d", len(summaries)), "allDay", fmt.Sprintf("%d", allDayFreeCount), "free", fmt.Sprintf("%d", freeRoomCount)), md3e.TextOptions{
 							Role:        tokens.LabelMedium,
 							Emphasized:  true,
 							Color:       colors.OnSurfaceVariant,
 							TabularNums: true,
 						})
 					} else {
-						md3e.LabelText(c, "数据来自教务「教室时间占用」实时排课", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.room.sourceHint"), md3e.TextOptions{
 							Role:  tokens.LabelSmall,
 							Color: colors.OnSurfaceVariant,
 						})
@@ -348,9 +352,9 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 		})
 		guideAnchor(c, s, "room", guideArea)
 
-		loadStatus(c, "classroom-options-progress", "正在加载校区选项", &cs.Options)
-		loadStatus(c, "classroom-buildings-progress", "正在加载教学楼列表", &cs.Buildings)
-		loadStatus(c, "classroom-week-progress", "正在查询整周教室占用", &cs.Schedule)
+		loadStatus(c, s, "classroom-options-progress", s.T("desktop.room.loadingAreas"), &cs.Options)
+		loadStatus(c, s, "classroom-buildings-progress", s.T("desktop.room.loadingBuildings"), &cs.Buildings)
+		loadStatus(c, s, "classroom-week-progress", s.T("desktop.room.loadingWeek"), &cs.Schedule)
 
 		if !cs.Schedule.Ready {
 			if !cs.Options.Busy && !cs.Buildings.Busy && !cs.Schedule.Busy {
@@ -358,9 +362,9 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					c,
 					"classroom-init-empty",
 					symbols.Explore.Draw,
-					"选择教学区与教学楼查询空闲教室",
-					"点击「查询」或「加载校区和教学楼」即可拉取当前教学楼的 12 小节实时排课占用矩阵。",
-					"立即查询",
+					s.T("desktop.room.initTitle"),
+					s.T("desktop.room.initDesc"),
+					s.T("desktop.room.queryNow"),
 					func() {
 						if !cs.Options.Ready {
 							s.FetchClassroomOptions()
@@ -376,13 +380,13 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 		if len(week.FailedDays) > 0 {
 			var failed []string
 			for _, day := range week.FailedDays {
-				failed = append(failed, query.WeekdayNames[day])
+				failed = append(failed, app.WeekdayShort(s.Locale(), day))
 			}
-			theme.FeedbackBanner(c, "classroom-failed-days", theme.StatusWarning, "部分日期未返回数据", "未查到 "+strings.Join(failed, "、")+" 的占用数据，对应格子标记为未查。")
+			theme.FeedbackBanner(c, "classroom-failed-days", theme.StatusWarning, s.T("desktop.room.partialTitle"), s.T("desktop.room.partialDesc", "days", strings.Join(failed, "、")))
 		}
 
 		if cs.Day != 0 && !known[cs.Day] {
-			theme.EmptyStateCard(c, "classroom-day-missing", symbols.Warning.Draw, "所选日期暂无占用数据", "教务系统未返回该日排课信息，请尝试切换其他日期或重新查询。", "", nil)
+			theme.EmptyStateCard(c, "classroom-day-missing", symbols.Warning.Draw, s.T("desktop.room.dayMissingTitle"), s.T("desktop.room.dayMissingDesc"), "", nil)
 			return
 		}
 
@@ -425,43 +429,43 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 				// 矩阵头部：标题 + 图例 + 搜索 + 仅看有空教室
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 					ui.Column(c).Gap(4).Children(func() {
-						matrixTitle := "教室占用矩阵"
+						matrixTitle := s.T("desktop.room.matrixTitle")
 						if cs.Day == 0 && previewDay > 0 {
-							matrixTitle = fmt.Sprintf("教室占用矩阵（%s预览 · 点击行看整周 7×12）", query.WeekdayNames[previewDay])
+							matrixTitle = s.T("desktop.room.matrixPreview", "day", app.WeekdayShort(s.Locale(), previewDay))
 						} else if cs.Day > 0 {
-							matrixTitle = fmt.Sprintf("教室占用矩阵（%s · 1–12 节）", query.WeekdayNames[cs.Day])
+							matrixTitle = s.T("desktop.room.matrixDay", "day", app.WeekdayShort(s.Locale(), cs.Day))
 						}
 						md3e.TitleText(c, matrixTitle, md3e.TextOptions{
 							Role:       tokens.TitleMedium,
 							Emphasized: true,
 						})
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Wrap().Children(func() {
-							occupancyLegendSwatch(c, "课程", "course", th.Dark)
-							occupancyLegendSwatch(c, "考试", "exam", th.Dark)
-							occupancyLegendSwatch(c, "其它", "other", th.Dark)
-							occupancyLegendSwatch(c, "空闲", "", th.Dark)
-							occupancyLegendSwatch(c, "未查", "unknown", th.Dark)
+							occupancyLegendSwatch(c, s.T("desktop.room.legendCourse"), "course", th.Dark)
+							occupancyLegendSwatch(c, s.T("desktop.room.legendExam"), "exam", th.Dark)
+							occupancyLegendSwatch(c, s.T("desktop.room.legendOther"), "other", th.Dark)
+							occupancyLegendSwatch(c, s.T("desktop.room.legendFree"), "", th.Dark)
+							occupancyLegendSwatch(c, s.T("desktop.room.legendUnknown"), "unknown", th.Dark)
 						})
 					})
 
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 						theme.TextInput(c, "classroom-room-search", &cs.RoomQuery, theme.TextInputOptions{
-							Placeholder: "搜索教室名称或类型…",
+							Placeholder: s.T("desktop.room.searchPh"),
 							LeadingIcon: symbols.Search.Draw,
 						}).Width(210)
-						md3e.FilterChip(c.Key("classroom-free-only"), &cs.FreeOnly, "仅看有空教室")
+						md3e.FilterChip(c.Key("classroom-free-only"), &cs.FreeOnly, s.T("desktop.room.freeOnly"))
 					})
 				})
 
 				if len(filtered) == 0 {
-					emptyHint(c, colors, "没有符合当前筛选条件的教室")
+					emptyHint(c, colors, s.T("desktop.room.noMatch"))
 					return
 				}
 
 				// 12 小节表头（第 1-4 节 | 午休留白 | 第 5-8 节 | 晚间留白 | 第 9-12 节）
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(4, 10, 4, 10).Children(func() {
 					ui.Box(c).Width(156).Shrink(0).Children(func() {
-						md3e.LabelText(c, "教室 / 座位", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.room.colRoomSeats"), md3e.TextOptions{
 							Role:       tokens.LabelSmall,
 							Emphasized: true,
 							Color:      colors.OnSurfaceVariant,
@@ -483,7 +487,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 						}
 					})
 					ui.Box(c).Width(74).Shrink(0).AlignItems(ui.End).Children(func() {
-						md3e.LabelText(c, "连堂空闲", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.room.colFreeSpan"), md3e.TextOptions{
 							Role:       tokens.LabelSmall,
 							Emphasized: true,
 							Color:      colors.OnSurfaceVariant,
@@ -516,7 +520,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 									Color:      colors.OnSurface,
 									MaxLines:   1,
 								})
-								meta := fmt.Sprintf("%d 座", roomCopy.Seats)
+								meta := s.T("desktop.room.seatsFmt", "n", fmt.Sprintf("%d", roomCopy.Seats))
 								if roomCopy.RoomType != "" {
 									meta = roomCopy.RoomType + " · " + meta
 								}
@@ -561,10 +565,10 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 							// 右侧空闲小节徽章
 							ui.Box(c).Width(74).Shrink(0).AlignItems(ui.End).Children(func() {
 								tone := theme.StatusNeutral
-								label := "无连堂"
+								label := s.T("desktop.room.noSpan")
 								if roomCopy.FreeSpan > 0 {
 									tone = theme.StatusSuccess
-									label = fmt.Sprintf("%d 节空", roomCopy.FreeSpan)
+									label = s.T("desktop.room.freeSpanFmt", "n", fmt.Sprintf("%d", roomCopy.FreeSpan))
 								}
 								theme.StatusPill(c, label, tone, theme.StatusPillOptions{
 									Radius:      theme.RadiusBentoTag,
@@ -574,7 +578,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 						})
 
 						if len(roomCopy.FreeSlotLabels) > 0 {
-							md3e.LabelText(c, "可自习时段："+strings.Join(roomCopy.FreeSlotLabels, " · "), md3e.TextOptions{
+							md3e.LabelText(c, s.T("desktop.room.freeSlotsPrefix", "slots", strings.Join(roomCopy.FreeSlotLabels, " · ")), md3e.TextOptions{
 								Role:        tokens.LabelSmall,
 								Color:       colors.OnSurfaceVariant,
 								TabularNums: true,
@@ -587,7 +591,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 					Segmented: true,
 					RowHeight: 74,
 					Gap:       6,
-					Label:     "空教室列表",
+					Label:     s.T("desktop.room.listLabel"),
 					ItemKey: func(idx int) any {
 						return filtered[idx].ID
 					},
@@ -609,7 +613,7 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 			Radius:  theme.RadiusCard,
 		})
 
-		buildClassroomGrid(c, cs, known)
+		buildClassroomGrid(c, s, cs, known)
 		buildClassroomQuickLoginDialog(c, s)
 	})
 }
@@ -627,12 +631,12 @@ func buildQuickLoginDialog(c *ui.Context, s *app.State) {
 	}
 	s.EnsureLoginCaptcha()
 	theme.AlertDialog(c.Key("classroom-quick-login-dialog"), &s.QuickLoginOpen, md3e.AlertDialogOptions{
-		Headline: "登录教务在线", Width: 440, DismissOnScrim: !s.Login.Submitting,
+		Headline: s.T("desktop.login.title"), Width: 440, DismissOnScrim: !s.Login.Submitting,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if !s.LoginTransportReady() {
-					md3e.BodyText(c, "先完成校园网接入。", md3e.TextOptions{Role: tokens.BodyMedium})
-					if md3e.Button(c.Key("quick-login-connection"), "前往登录页", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS}).Clicked() {
+					md3e.BodyText(c, s.T("desktop.room.quickConnHint"), md3e.TextOptions{Role: tokens.BodyMedium})
+					if md3e.Button(c.Key("quick-login-connection"), s.T("desktop.common.goLogin"), md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS}).Clicked() {
 						s.QuickLoginOpen = false
 						s.Classroom.QuickLoginOpen = false
 						s.Navigate("login")
@@ -645,7 +649,7 @@ func buildQuickLoginDialog(c *ui.Context, s *app.State) {
 				}
 			})
 		},
-		Dismiss: &md3e.DialogAction{Label: "关闭", OnClick: func() {
+		Dismiss: &md3e.DialogAction{Label: s.T("desktop.common.close"), OnClick: func() {
 			if s.Login.Submitting {
 				s.CancelLoginOperation()
 			}
@@ -659,7 +663,7 @@ func buildQuickLoginDialog(c *ui.Context, s *app.State) {
 
 // Keep the detail's single-period preview local. Project each observed day's
 // own room through the same summary as the main list; a missing day is not free.
-func classroomSlotDayLines(state *app.ClassroomState, minimum int) (int, int, []string) {
+func classroomSlotDayLines(s *app.State, state *app.ClassroomState, minimum int) (int, int, []string) {
 	var lines []string
 	total, confirmed := 0, 0
 	for day := 1; day <= academic.ClassroomDayCount; day++ {
@@ -683,14 +687,14 @@ func classroomSlotDayLines(state *app.ClassroomState, minimum int) (int, int, []
 				periods := make([]string, 0, len(summary.FreeSlots))
 				for _, slot := range summary.FreeSlots {
 					if slot.Start == slot.End {
-						periods = append(periods, fmt.Sprintf("%d 节", slot.Start))
+						periods = append(periods, s.T("desktop.room.singlePeriod", "p", fmt.Sprintf("%d", slot.Start)))
 					} else {
-						periods = append(periods, fmt.Sprintf("%d–%d 节", slot.Start, slot.End))
+						periods = append(periods, s.T("desktop.room.rangePeriod", "s", fmt.Sprintf("%d", slot.Start), "e", fmt.Sprintf("%d", slot.End)))
 					}
 				}
 				if len(periods) > 0 {
 					total += len(periods)
-					lines = append(lines, query.WeekdayNames[day]+" "+strings.Join(periods, " · "))
+					lines = append(lines, app.WeekdayShort(s.Locale(), day)+" "+strings.Join(periods, " · "))
 				}
 				break
 			}
@@ -700,47 +704,47 @@ func classroomSlotDayLines(state *app.ClassroomState, minimum int) (int, int, []
 	return total, confirmed, lines
 }
 
-func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]bool) {
+func buildClassroomGrid(c *ui.Context, s *app.State, state *app.ClassroomState, known map[int]bool) {
 	th := md3e.CurrentTheme(c)
 	colors := th.Colors
 	occMap := buildRoomOccupancyMap(state.Selected.Occupancy)
 
-	subtitle := fmt.Sprintf("%d 个座位", state.Selected.Seats)
+	subtitle := s.T("desktop.room.seatsLong", "n", fmt.Sprintf("%d", state.Selected.Seats))
 	if state.Selected.RoomType != "" {
 		subtitle = state.Selected.RoomType + " · " + subtitle
 	}
 
 	theme.AlertDialog(c.Key("room-grid"), &state.DetailOpen, md3e.AlertDialogOptions{
-		Headline:       state.Selected.Name + " · 整周占用",
+		Headline:       s.T("desktop.room.detailTitle", "name", state.Selected.Name),
 		SupportingText: subtitle,
 		DismissOnScrim: true,
 		Width:          660,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				theme.GlassSegmentedTabs(c.Key("room-detail-tabs"), []md3e.TabItem{
-					{Key: "matrix", Label: "占用矩阵"},
-					{Key: "slots", Label: "空闲时段"},
-				}, md3e.PillTabsOptions{Selected: &state.DetailTab, Label: "教室详情视图"})
+					{Key: "matrix", Label: s.T("desktop.room.tabMatrix")},
+					{Key: "slots", Label: s.T("desktop.room.tabSlots")},
+				}, md3e.PillTabsOptions{Selected: &state.DetailTab, Label: s.T("desktop.room.detailViewLabel")})
 				if state.DetailTab == 1 {
 					minimum := state.MinSpan
 					if state.DetailSingle || minimum < 1 {
 						minimum = 1
 					}
-					total, confirmed, days := classroomSlotDayLines(state, minimum)
+					total, confirmed, days := classroomSlotDayLines(s, state, minimum)
 					if confirmed == 0 {
-						md3e.LabelText(c, "这间教室在所选日期还没有可确认的占用记录", md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.room.noConfirmed"), md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
 						return
 					}
 					if state.Day == 0 && confirmed < academic.ClassroomDayCount {
-						md3e.LabelText(c, fmt.Sprintf("仅统计有记录的 %d 天，其他日期未查", confirmed), md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.room.confirmedDays", "n", fmt.Sprintf("%d", confirmed)), md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurfaceVariant})
 					}
-					md3e.LabelText(c, fmt.Sprintf("连续至少 %d 节 · %d 段", minimum, total), md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.room.spanSummary", "min", fmt.Sprintf("%d", minimum), "total", fmt.Sprintf("%d", total)), md3e.TextOptions{
 						Role: tokens.TitleSmall, Color: colors.OnSurface,
 					})
 					if total == 0 {
-						md3e.LabelText(c, "所查时段没有符合条件的空档", md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
+						md3e.LabelText(c, s.T("desktop.room.noSlotMatch"), md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
 						if minimum > 1 {
-							if md3e.Button(c.Key("room-detail-single"), "查看单节空档", md3e.ButtonOptions{
+							if md3e.Button(c.Key("room-detail-single"), s.T("desktop.room.viewSingleSlots"), md3e.ButtonOptions{
 								Variant: md3e.ButtonTonal,
 							}).Clicked() {
 								state.DetailSingle = true
@@ -756,11 +760,11 @@ func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]
 
 				// 图例
 				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-					occupancyLegendSwatch(c, "课程", "course", th.Dark)
-					occupancyLegendSwatch(c, "考试", "exam", th.Dark)
-					occupancyLegendSwatch(c, "其它", "other", th.Dark)
-					occupancyLegendSwatch(c, "空闲", "", th.Dark)
-					occupancyLegendSwatch(c, "未查", "unknown", th.Dark)
+					occupancyLegendSwatch(c, s.T("desktop.room.legendCourse"), "course", th.Dark)
+					occupancyLegendSwatch(c, s.T("desktop.room.legendExam"), "exam", th.Dark)
+					occupancyLegendSwatch(c, s.T("desktop.room.legendOther"), "other", th.Dark)
+					occupancyLegendSwatch(c, s.T("desktop.room.legendFree"), "", th.Dark)
+					occupancyLegendSwatch(c, s.T("desktop.room.legendUnknown"), "unknown", th.Dark)
 				})
 
 				// 表头：1..12 小节
@@ -785,7 +789,7 @@ func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]
 				for day := 1; day <= 7; day++ {
 					ui.Row(c.Key(fmt.Sprintf("room-grid-day-%d", day))).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Width(42).Shrink(0).Children(func() {
-							md3e.LabelText(c, query.WeekdayNames[day], md3e.TextOptions{
+							md3e.LabelText(c, app.WeekdayShort(s.Locale(), day), md3e.TextOptions{
 								Role:       tokens.LabelSmall,
 								Emphasized: true,
 								Color:      colors.OnSurface,
@@ -821,7 +825,7 @@ func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]
 				}
 			})
 		},
-		Confirm: &md3e.DialogAction{Label: "关闭"},
+		Confirm: &md3e.DialogAction{Label: s.T("desktop.common.close")},
 	})
 }
 
@@ -831,7 +835,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 	e := &s.Evaluation
 
 	pageContainer(c, &s.EvaluationScroll, func() {
-		theme.SectionHeader(c, "教学评教", "按你设置的选项和评语处理所选课程，逐门核对学校返回的完成状态")
+		theme.SectionHeader(c, s.T("desktop.eval.title"), s.T("desktop.eval.subtitle"))
 		if campusLoginRequired(c, s, "evaluations-login") {
 			return
 		}
@@ -856,7 +860,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-						if md3e.Button(c.Key("eval-refresh"), "刷新评教任务", md3e.ButtonOptions{
+						if md3e.Button(c.Key("eval-refresh"), s.T("desktop.eval.refresh"), md3e.ButtonOptions{
 							Variant:     md3e.ButtonTonal,
 							Size:        tokens.SizeS,
 							LeadingIcon: symbols.Refresh.Draw,
@@ -865,7 +869,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 							s.FetchEvaluations()
 						}
 						if len(pendingTasks) > 0 && !e.ShowCompleted {
-							if md3e.Button(c.Key("eval-quick"), "一键评教", md3e.ButtonOptions{
+							if md3e.Button(c.Key("eval-quick"), s.T("desktop.eval.quickEval"), md3e.ButtonOptions{
 								Variant:  md3e.ButtonFilled,
 								Size:     tokens.SizeS,
 								Disabled: !canQuickEvaluate || e.Tasks.Busy || e.Form.Busy || e.Submission.Busy,
@@ -873,9 +877,9 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 								s.PrepareQuickEvaluations()
 							}
 							allSelected := len(selectedTasks) == len(pendingTasks)
-							selLabel := "全选待评"
+							selLabel := s.T("desktop.eval.selectAll")
 							if allSelected {
-								selLabel = "取消全选"
+								selLabel = s.T("desktop.eval.clearSelect")
 							}
 							if md3e.Button(c.Key("eval-select-all"), selLabel, md3e.ButtonOptions{
 								Variant:  md3e.ButtonOutlined,
@@ -891,7 +895,7 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 							}
 						}
 						if e.Submission.Busy && !e.StopRequested.Load() {
-							if md3e.Button(c.Key("eval-stop"), "处理完当前课程后停止", md3e.ButtonOptions{
+							if md3e.Button(c.Key("eval-stop"), s.T("desktop.eval.stopAfterCur"), md3e.ButtonOptions{
 								Variant:  md3e.ButtonText,
 								Size:     tokens.SizeS,
 								Disabled: e.StopRequested.Load(),
@@ -903,25 +907,25 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 
 					if e.Tasks.Ready {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							theme.StatusPill(c, fmt.Sprintf("待评 %d", len(pendingTasks)), theme.StatusWarning, theme.StatusPillOptions{TabularNums: true})
-							theme.StatusPill(c, fmt.Sprintf("已评 %d", len(completedTasks)), theme.StatusSuccess, theme.StatusPillOptions{TabularNums: true})
+							theme.StatusPill(c, s.T("desktop.eval.pendingCount", "n", fmt.Sprintf("%d", len(pendingTasks))), theme.StatusWarning, theme.StatusPillOptions{TabularNums: true})
+							theme.StatusPill(c, s.T("desktop.eval.doneCount", "n", fmt.Sprintf("%d", len(completedTasks))), theme.StatusSuccess, theme.StatusPillOptions{TabularNums: true})
 						})
 					}
 				})
 
-				loadStatus(c, "eval-tasks-state", "正在加载评教任务列表", &e.Tasks)
-				loadStatus(c, "eval-form-state", "正在提取评教问卷", &e.Form)
-				loadStatus(c, "eval-submitting", "正在逐门提交评教问卷", &e.Submission)
+				loadStatus(c, s, "eval-tasks-state", s.T("desktop.eval.loadingTasks"), &e.Tasks)
+				loadStatus(c, s, "eval-form-state", s.T("desktop.eval.loadingForm"), &e.Form)
+				loadStatus(c, s, "eval-submitting", s.T("desktop.eval.submitting"), &e.Submission)
 
 				if e.Progress != "" {
 					tone := theme.StatusPrimary
 					if strings.HasPrefix(e.Progress, "已完成") {
 						tone = theme.StatusSuccess
 					}
-					theme.FeedbackBanner(c, "eval-progress-banner", tone, "提交状态", e.Progress)
+					theme.FeedbackBanner(c, "eval-progress-banner", tone, s.T("desktop.eval.submitStatus"), e.Progress)
 				}
 				if e.Message != "" {
-					theme.FeedbackBanner(c, "eval-msg-banner", theme.StatusDanger, "提交前校验未通过", e.Message)
+					theme.FeedbackBanner(c, "eval-msg-banner", theme.StatusDanger, s.T("desktop.eval.validFailed"), e.Message)
 				}
 			})
 		}, theme.TonalSurfaceCardOptions{
@@ -936,11 +940,11 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 			tabIdx = 1
 		}
 		theme.GlassSegmentedTabs(c.Key("eval-mode-tabs"), []md3e.TabItem{
-			{Key: "pending", Label: fmt.Sprintf("待评课程 (%d)", len(pendingTasks)), Icon: symbols.Pending.Draw},
-			{Key: "completed", Label: fmt.Sprintf("已评课程 (%d)", len(completedTasks)), Icon: symbols.TaskAlt.Draw},
+			{Key: "pending", Label: s.T("desktop.eval.tabPending", "n", fmt.Sprintf("%d", len(pendingTasks))), Icon: symbols.Pending.Draw},
+			{Key: "completed", Label: s.T("desktop.eval.tabDone", "n", fmt.Sprintf("%d", len(completedTasks))), Icon: symbols.TaskAlt.Draw},
 		}, md3e.PillTabsOptions{
 			Selected: &tabIdx,
-			Label:    "评教列表视图切换",
+			Label:    s.T("desktop.eval.tabSwitchLabel"),
 			Changed: func(i int) {
 				e.ShowCompleted = i == 1
 			},
@@ -952,22 +956,22 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 				c,
 				"eval-init-empty",
 				symbols.Star.Draw,
-				"尚未加载评教列表",
-				"点击「刷新评教任务」从教务在线获取当前学期的教学评价课程。",
-				"刷新评教任务",
+				s.T("desktop.eval.notLoadedTitle"),
+				s.T("desktop.eval.notLoadedDesc"),
+				s.T("desktop.eval.refresh"),
 				s.FetchEvaluations,
 			)
 		} else if e.Tasks.Ready {
 			md3e.AnimatedContent(c.Key("eval-tab-content"), tabIdx, func() {
 				if !e.ShowCompleted {
 					if len(pendingTasks) == 0 {
-						theme.EmptyStateCard(c, "eval-pending-empty", symbols.TaskAlt.Draw, "暂无待评课程", "当前没有需要提交的评教任务，或不在评教开放窗口期。", "", nil)
+						theme.EmptyStateCard(c, "eval-pending-empty", symbols.TaskAlt.Draw, s.T("desktop.eval.noPendingTitle"), s.T("desktop.eval.noPendingDesc"), "", nil)
 					} else {
 						theme.TonalSurfaceCard(c.Key("eval-pending-list-card"), func() {
 							ui.Column(c).FillWidth().Gap(10).Children(func() {
 								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-									md3e.TitleText(c, "待评课程队列", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
-									md3e.LabelText(c, fmt.Sprintf("已勾选 %d / %d 门", len(selectedTasks), len(pendingTasks)), md3e.TextOptions{
+									md3e.TitleText(c, s.T("desktop.eval.pendingQueue"), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+									md3e.LabelText(c, s.T("desktop.eval.checkedFmt", "sel", fmt.Sprintf("%d", len(selectedTasks)), "total", fmt.Sprintf("%d", len(pendingTasks))), md3e.TextOptions{
 										Role:        tokens.LabelSmall,
 										Color:       colors.OnSurfaceVariant,
 										TabularNums: true,
@@ -1005,14 +1009,14 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 													Color:      colors.OnSurface,
 													MaxLines:   1,
 												})
-												md3e.LabelText(c, "任课教师："+nonEmptyText(taskCopy.Teacher, "未注明"), md3e.TextOptions{
+												md3e.LabelText(c, s.T("desktop.eval.teacherPrefix", "name", nonEmptyText(taskCopy.Teacher, s.T("desktop.eval.unspecified"))), md3e.TextOptions{
 													Role:     tokens.LabelSmall,
 													Color:    colors.OnSurfaceVariant,
 													MaxLines: 1,
 												})
 											})
-											theme.StatusPill(c, nonEmptyText(taskCopy.Status, "未评价"), theme.StatusWarning, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
-											if md3e.Button(c.Key("eval-form-"+taskCopy.Key), "加载问卷", md3e.ButtonOptions{
+											theme.StatusPill(c, nonEmptyText(taskCopy.Status, s.T("desktop.eval.unevaluated")), theme.StatusWarning, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+											if md3e.Button(c.Key("eval-form-"+taskCopy.Key), s.T("desktop.eval.loadSurvey"), md3e.ButtonOptions{
 												Variant:  md3e.ButtonTonal,
 												Size:     tokens.SizeXS,
 												Disabled: taskCopy.URL == "" || e.Form.Busy || e.Submission.Busy,
@@ -1026,11 +1030,11 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 					}
 				} else {
 					if len(completedTasks) == 0 {
-						theme.EmptyStateCard(c, "eval-completed-empty", symbols.Checklist.Draw, "暂无已评课程", "完成提交后的评教课程将归档展示在这里。", "", nil)
+						theme.EmptyStateCard(c, "eval-completed-empty", symbols.Checklist.Draw, s.T("desktop.eval.noDoneTitle"), s.T("desktop.eval.noDoneDesc"), "", nil)
 					} else {
 						theme.TonalSurfaceCard(c.Key("eval-completed-list-card"), func() {
 							ui.Column(c).FillWidth().Gap(10).Children(func() {
-								md3e.TitleText(c, fmt.Sprintf("已完成评教（%d 门）", len(completedTasks)), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+								md3e.TitleText(c, s.T("desktop.eval.doneQueue", "n", fmt.Sprintf("%d", len(completedTasks))), md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
 								for _, task := range completedTasks {
 									taskCopy := task
 									ui.Row(c.Key("eval-"+taskCopy.Key)).
@@ -1049,14 +1053,14 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 													Color:      colors.OnSurface,
 													MaxLines:   1,
 												})
-												md3e.LabelText(c, "任课教师："+nonEmptyText(taskCopy.Teacher, "未注明"), md3e.TextOptions{
+												md3e.LabelText(c, s.T("desktop.eval.teacherPrefix", "name", nonEmptyText(taskCopy.Teacher, s.T("desktop.eval.unspecified"))), md3e.TextOptions{
 													Role:     tokens.LabelSmall,
 													Color:    colors.OnSurfaceVariant,
 													MaxLines: 1,
 												})
 											})
-											theme.StatusPill(c, nonEmptyText(taskCopy.Status, "已评价"), theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
-											if md3e.Button(c.Key("eval-result-"+taskCopy.Key), "查看评教结果", md3e.ButtonOptions{
+											theme.StatusPill(c, nonEmptyText(taskCopy.Status, s.T("desktop.eval.evaluated")), theme.StatusSuccess, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+											if md3e.Button(c.Key("eval-result-"+taskCopy.Key), s.T("desktop.eval.viewResult"), md3e.ButtonOptions{
 												Variant:  md3e.ButtonOutlined,
 												Size:     tokens.SizeXS,
 												Disabled: taskCopy.ResultURL == "" || e.Result.Busy,
@@ -1082,18 +1086,18 @@ func buildEvaluationView(c *ui.Context, s *app.State) {
 
 		// 6. 已评结果弹窗
 		theme.AlertDialog(c.Key("eval-result-dialog"), &e.ResultOpen, md3e.AlertDialogOptions{
-			Headline:       "评教结果",
+			Headline:       s.T("desktop.eval.resultTitle"),
 			DismissOnScrim: true,
 			Width:          680,
 			Content: func() ui.Element {
 				return ui.Column(c).FillWidth().Gap(10).Children(func() {
-					loadStatus(c, "eval-results-load", "正在加载评教结果", &e.Result)
+					loadStatus(c, s, "eval-results-load", s.T("desktop.eval.loadingResult"), &e.Result)
 					if e.Result.Ready {
-						resultTable(c, "eval-result-table", e.Result.Value.Headers, e.Result.Value.Rows)
+						resultTable(c, s, "eval-result-table", e.Result.Value.Headers, e.Result.Value.Rows)
 					}
 				})
 			},
-			Confirm: &md3e.DialogAction{Label: "关闭"},
+			Confirm: &md3e.DialogAction{Label: s.T("desktop.common.close")},
 		})
 		buildQuickLoginDialog(c, s)
 	})
@@ -1117,13 +1121,13 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
-					md3e.TitleText(c, "问卷模板", md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
-					md3e.BodyText(c, "以下配置将用于本次勾选的所有待评课程；若遇到问卷结构不一致的课程会自动中止。", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.eval.templateTitle"), md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
+					md3e.BodyText(c, s.T("desktop.eval.templateDesc"), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: colors.OnSurfaceVariant,
 					})
 				})
-				theme.StatusPill(c, fmt.Sprintf("已选 %d 个待评任务", len(s.SelectedEvaluations())), theme.StatusPrimary, theme.StatusPillOptions{TabularNums: true})
+				theme.StatusPill(c, s.T("desktop.eval.selectedTasks", "n", fmt.Sprintf("%d", len(s.SelectedEvaluations()))), theme.StatusPrimary, theme.StatusPillOptions{TabularNums: true})
 			})
 
 			// 批量快捷配置区（统一评分档位显示问卷真实文字标签！）
@@ -1135,7 +1139,7 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 					Padding(14).
 					Gap(10).
 					Children(func() {
-						md3e.LabelText(c, "批量快捷填充", md3e.TextOptions{
+						md3e.LabelText(c, s.T("desktop.eval.batchFill"), md3e.TextOptions{
 							Role:       tokens.LabelLarge,
 							Emphasized: true,
 							Color:      colors.OnSurface,
@@ -1144,7 +1148,7 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 							if commonRanks > 0 {
 								ratingChoices := make([]md3e.SelectChoice[int], 0, commonRanks)
 								for rank := 1; rank <= commonRanks; rank++ {
-									label := fmt.Sprintf("第 %d 档", rank)
+									label := s.T("desktop.eval.rankFmt", "n", fmt.Sprintf("%d", rank))
 									if len(form.Groups) > 0 && rank-1 < len(form.Groups[0].Options) {
 										if optLabel := strings.TrimSpace(form.Groups[0].Options[rank-1].Label); optLabel != "" {
 											label = optLabel
@@ -1156,12 +1160,12 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 									})
 								}
 								md3e.Select(c.Key("eval-rating"), &e.Rating, ratingChoices, md3e.SelectOptions[int]{
-									Label:    "统一评分档位",
+									Label:    s.T("desktop.eval.uniformRank"),
 									Variant:  md3e.TextFieldOutlined,
 									Disabled: e.Submission.Busy,
 								}).MinWidth(170)
 
-								if md3e.Button(c.Key("eval-rating-apply"), "应用档位", md3e.ButtonOptions{
+								if md3e.Button(c.Key("eval-rating-apply"), s.T("desktop.eval.applyRank"), md3e.ButtonOptions{
 									Variant:  md3e.ButtonTonal,
 									Size:     tokens.SizeS,
 									Disabled: e.Rating < 1 || e.Submission.Busy,
@@ -1175,11 +1179,11 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 							}
 							if len(form.Comments) > 0 {
 								theme.TextInput(c, "eval-comment-all", &e.Comment, theme.TextInputOptions{
-									Label:       "统一评语",
-									Placeholder: "输入简体中文评语（不支持 Emoji）",
+									Label:       s.T("desktop.eval.uniformComment"),
+									Placeholder: s.T("desktop.eval.commentPh"),
 									Disabled:    e.Submission.Busy,
 								}).Width(240)
-								if md3e.Button(c.Key("eval-comment-apply"), "应用评语", md3e.ButtonOptions{
+								if md3e.Button(c.Key("eval-comment-apply"), s.T("desktop.eval.applyComment"), md3e.ButtonOptions{
 									Variant:  md3e.ButtonTonal,
 									Size:     tokens.SizeS,
 									Disabled: e.Submission.Busy,
@@ -1215,13 +1219,13 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 										Radius:         theme.RadiusBentoTag,
 										TabularNums:    true,
 									})
-									md3e.TitleText(c, nonEmptyText(group.Question, fmt.Sprintf("评价项目 %d", i+1)), md3e.TextOptions{
+									md3e.TitleText(c, nonEmptyText(group.Question, s.T("desktop.eval.itemFmt", "n", fmt.Sprintf("%d", i+1))), md3e.TextOptions{
 										Role:       tokens.TitleSmall,
 										Emphasized: true,
 										Color:      colors.OnSurface,
 									})
 								})
-								selectIndex(c, fmt.Sprintf("eval-question-%d", i), "选择评分档位", &e.Settings.Ratings[i], labels, e.Submission.Busy, nil).FillWidth()
+								selectIndex(c, fmt.Sprintf("eval-question-%d", i), s.T("desktop.eval.pickRank"), &e.Settings.Ratings[i], labels, e.Submission.Busy, nil).FillWidth()
 							})
 					}
 				})
@@ -1230,8 +1234,8 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 			// 评语输入区
 			for i, comment := range form.Comments {
 				theme.TextArea(c, fmt.Sprintf("eval-comment-%d", i), &e.Settings.Comments[i], theme.TextInputOptions{
-					Label:          nonEmptyText(comment.Question, fmt.Sprintf("文字评价 %d", i+1)),
-					SupportingText: "教务接口使用 GBK 编码，请勿输入 Emoji 或生僻特殊符号",
+					Label:          nonEmptyText(comment.Question, s.T("desktop.eval.textEvalFmt", "n", fmt.Sprintf("%d", i+1))),
+					SupportingText: s.T("desktop.eval.gbkNote"),
 					Height:         88,
 					Disabled:       e.Submission.Busy,
 				}).FillWidth()
@@ -1239,7 +1243,7 @@ func buildEvaluationForm(c *ui.Context, s *app.State) {
 
 			// 底部主操作栏
 			ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(10).Children(func() {
-				if md3e.Button(c.Key("eval-review"), "核对并提交评教", md3e.ButtonOptions{
+				if md3e.Button(c.Key("eval-review"), s.T("desktop.eval.reviewSubmit"), md3e.ButtonOptions{
 					Variant:     md3e.ButtonFilled,
 					Size:        tokens.SizeS,
 					LeadingIcon: symbols.Send.Draw,
@@ -1262,15 +1266,15 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 	selected := s.SelectedEvaluations()
 
 	theme.AlertDialog(c.Key("eval-confirm"), &e.ConfirmOpen, md3e.AlertDialogOptions{
-		Headline:       "确认提交评教",
-		SupportingText: fmt.Sprintf("将使用以下问卷配置逐门提交 %d 项评教。提交后由教务直接落库，无法在此撤回。", len(selected)),
+		Headline:       s.T("desktop.eval.confirmTitle"),
+		SupportingText: s.T("desktop.eval.confirmDesc", "n", fmt.Sprintf("%d", len(selected))),
 		Width:          560,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
 				if len(form.Groups) > 0 {
 					ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(12).Gap(6).Children(func() {
 						for i, group := range form.Groups {
-							chosenLabel := "未选择"
+							chosenLabel := s.T("desktop.eval.unselected")
 							if i < len(e.Settings.Ratings) {
 								idx := e.Settings.Ratings[i]
 								if idx >= 0 && idx < len(group.Options) {
@@ -1278,7 +1282,7 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 								}
 							}
 							ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-								md3e.BodyText(c, nonEmptyText(group.Question, fmt.Sprintf("评价项 %d", i+1)), md3e.TextOptions{
+								md3e.BodyText(c, nonEmptyText(group.Question, s.T("desktop.eval.evalItemFmt", "n", fmt.Sprintf("%d", i+1))), md3e.TextOptions{
 									Role:     tokens.BodySmall,
 									Color:    colors.OnSurfaceVariant,
 									MaxLines: 1,
@@ -1295,24 +1299,24 @@ func buildEvaluationConfirmDialog(c *ui.Context, s *app.State) {
 					}
 					if text != "" {
 						ui.Column(c).FillWidth().Background(colors.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(10, 12, 10, 12).Gap(3).Children(func() {
-							md3e.LabelText(c, nonEmptyText(comment.Question, "文字评价"), md3e.TextOptions{Color: colors.OnSurfaceVariant})
+							md3e.LabelText(c, nonEmptyText(comment.Question, s.T("desktop.eval.textEval")), md3e.TextOptions{Color: colors.OnSurfaceVariant})
 							md3e.BodyText(c, text, md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurface})
 						})
 					}
 				}
 			})
 		},
-		Dismiss: &md3e.DialogAction{Label: "返回核对"},
+		Dismiss: &md3e.DialogAction{Label: s.T("desktop.eval.backReview")},
 		Confirm: &md3e.DialogAction{
-			Label:   "确认提交",
+			Label:   s.T("desktop.eval.confirmSubmit"),
 			OnClick: s.SubmitEvaluations,
 		},
 	})
 }
 
-func resultTable(c *ui.Context, key string, headers []string, rows [][]string) {
+func resultTable(c *ui.Context, s *app.State, key string, headers []string, rows [][]string) {
 	if len(rows) == 0 {
-		emptyHint(c, md3e.CurrentTheme(c).Colors, "暂无记录")
+		emptyHint(c, md3e.CurrentTheme(c).Colors, s.T("desktop.eval.noRecords"))
 		return
 	}
 	columns := make([]md3e.DataTableColumn, len(headers))

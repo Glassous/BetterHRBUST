@@ -24,18 +24,18 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 	if tip == app.NoMascotTip {
 		return
 	}
-	text, action, label := "设置里可以换配色哦！", "去设置", "从理工娘提示打开配色设置"
+	text, action, label := s.T("desktop.mascot.paletteText"), s.T("desktop.mascot.paletteAction"), s.T("desktop.mascot.paletteLabel")
 	if tip == app.MascotTipExamRoom {
-		text, action, label = "今明两天有场考试，日程里还没写考场。出发前记得再看一眼。", "看考试日程", "从理工娘提示打开考试日程"
+		text, action, label = s.T("desktop.mascot.roomText"), s.T("desktop.mascot.roomAction"), s.T("desktop.mascot.roomLabel")
 	}
 	if tip == app.MascotTipExamOverlap {
-		text, action, label = s.MascotExamOverlapLabel(), "核对考试日程", "从理工娘提示核对考试时间"
+		text, action, label = s.MascotExamOverlapLabel(), s.T("desktop.mascot.overlapAction"), s.T("desktop.mascot.overlapLabel")
 	}
 	if tip == app.MascotTipAI {
 		if s.CanUseAI() {
-			text, action, label = "有调课通知？交给我，确认后再改课表。", "打开 AI", "从理工娘提示打开 AI 助手"
+			text, action, label = s.T("desktop.mascot.aiReadyText"), s.T("desktop.mascot.aiReadyAction"), s.T("desktop.mascot.aiReadyLabel")
 		} else {
-			text, action, label = "要调课？配好 AI，我帮你整理通知。", "配置 AI", "从理工娘提示打开 AI 设置"
+			text, action, label = s.T("desktop.mascot.aiSetupText"), s.T("desktop.mascot.aiSetupAction"), s.T("desktop.mascot.aiSetupLabel")
 		}
 	}
 	cs := md3e.CurrentTheme(c).Colors
@@ -47,7 +47,7 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 	width = min(width, w-20)
 	ui.Overlay(c, func() {
 		bubble := ui.Column(c.Key("mascot-speech-bubble")).Width(width).MaxWidth(w - 20).
-			Role(ui.RoleGroup).Label("理工娘的小提示").AttachEdgeMargin(8)
+			Role(ui.RoleGroup).Label(s.T("desktop.mascot.bubbleLabel")).AttachEdgeMargin(8)
 		if above {
 			bubble.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight)
 		} else {
@@ -80,7 +80,7 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 				Background(bg).Radius(18).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(2).Children(func() {
 					md3e.BodyText(c, text, md3e.TextOptions{Role: tokens.BodyMedium, Color: fg}).Grow(1).MinWidth(0)
-					if md3e.IconButton(c.Key("tip-dismiss"), "关闭本条理工娘提示", symbols.Close.Draw, md3e.IconButtonOptions{Variant: md3e.IconButtonStandard, Size: tokens.SizeS}).Clicked() {
+					if md3e.IconButton(c.Key("tip-dismiss"), s.T("desktop.mascot.dismissLabel"), symbols.Close.Draw, md3e.IconButtonOptions{Variant: md3e.IconButtonStandard, Size: tokens.SizeS}).Clicked() {
 						s.DismissMascotTip()
 					}
 				})
@@ -88,7 +88,7 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 					if md3e.Button(c.Key("tip-action"), action, md3e.ButtonOptions{Variant: md3e.ButtonTonal, Size: tokens.SizeS, Label: label}).Clicked() {
 						s.OpenMascotTip(tip)
 					}
-					if md3e.Button(c.Key("tip-disable"), "不再提示", md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS, Label: "关闭所有理工娘提示"}).Clicked() {
+					if md3e.Button(c.Key("tip-disable"), s.T("desktop.mascot.disable"), md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeS, Label: s.T("desktop.mascot.disableLabel")}).Clicked() {
 						s.SetMascotTipsEnabled(false)
 					}
 				})
@@ -104,7 +104,7 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 }
 
 func buildMascotTipsPreference(c *ui.Context, s *app.State) {
-	const label = "理工娘偶尔提示"
+	label := s.T("desktop.mascot.prefLabel")
 	enabled := s.MascotTipsEnabled()
 	before := enabled
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {

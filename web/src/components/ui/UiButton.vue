@@ -19,7 +19,7 @@
     <UiLoadingIndicator
       v-if="loading"
       :size="sizeSpec.loader"
-      :label="loadingLabel"
+      :label="loadingLabel || t('common.processing')"
       customClass="shrink-0"
     />
     <slot name="prefix" />
@@ -31,6 +31,9 @@
 <script setup>
 import { computed } from 'vue';
 import UiLoadingIndicator from './UiLoadingIndicator.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 /**
  * M3E 按钮
@@ -67,7 +70,7 @@ const props = defineProps({
   },
   loadingLabel: {
     type: String,
-    default: '处理中'
+    default: ''
   },
   customClass: {
     type: String,

@@ -93,12 +93,12 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 				MediumColumns:   2,
 				ExpandedColumns: 3,
 				Gap:             14,
-				Label:           "学业核心指标网格",
+				Label:           s.T("desktop.dash.metricsGrid"),
 			})
 
 			// 4. 快捷入口矩阵（对齐 Web compactTools + 高频教务工具）
-			theme.SectionHeader(c, "常用学业与校园工具", "高频教务入口与离线查询工具", func() {
-				if md3e.Button(c.Key("dash-open-jwzx"), "打开教务官网", md3e.ButtonOptions{
+			theme.SectionHeader(c, s.T("desktop.dash.toolsTitle"), s.T("desktop.dash.toolsSubtitle"), func() {
+				if md3e.Button(c.Key("dash-open-jwzx"), s.T("desktop.dash.openOfficial"), md3e.ButtonOptions{
 					Variant:      md3e.ButtonText,
 					Size:         tokens.SizeXS,
 					TrailingIcon: symbols.OpenInNew.Draw,
@@ -117,14 +117,14 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 				tone     int // 0=primary, 1=secondary, 2=tertiary
 			}
 			tiles := []quickTile{
-				{id: "classrooms", title: "空教室查询", subtitle: "实时查找空闲自习室", icon: symbols.Explore.Draw, organic: theme.OrganicArch, route: "classrooms", tone: 0},
-				{id: "process", title: "教学进程", subtitle: "周次、实习、考试与放假", icon: symbols.Schedule.Draw, organic: theme.OrganicCookie9Sided, route: "process", tone: 2},
-				{id: "evaluation", title: "教学评教", subtitle: "问卷配置与批量核对", icon: symbols.Star.Draw, organic: theme.OrganicSoftBurst, route: "evaluation", tone: 1},
-				{id: "resources", title: "资料查找", subtitle: "教务公开文档与附件", icon: symbols.FolderOpen.Draw, organic: theme.OrganicClover4Leaf, route: "resources", tone: 0},
-				{id: "plan", title: "培养方案", subtitle: "毕业学分与课组进度", icon: symbols.Checklist.Draw, organic: theme.OrganicArch, route: "plan", tone: 1},
-				{id: "courses", title: "我的课程", subtitle: "本学期名录与全校课库", icon: symbols.Bookmark.Draw, organic: theme.OrganicCookie9Sided, route: "courses", tone: 2},
-				{id: "portal", title: "教务门户", subtitle: "通知新闻与原站入口", icon: symbols.Public.Draw, organic: theme.OrganicSoftBurst, route: "portal", tone: 0},
-				{id: "course-lib", title: "全校开课查询", subtitle: "按课程名或课程号检索", icon: symbols.Search.Draw, organic: theme.OrganicClover4Leaf, route: "course-lib", tone: 1},
+				{id: "classrooms", title: s.T("desktop.dash.sc.classrooms.t"), subtitle: s.T("desktop.dash.sc.classrooms.s"), icon: symbols.Explore.Draw, organic: theme.OrganicArch, route: "classrooms", tone: 0},
+				{id: "process", title: s.T("desktop.dash.sc.process.t"), subtitle: s.T("desktop.dash.sc.process.s"), icon: symbols.Schedule.Draw, organic: theme.OrganicCookie9Sided, route: "process", tone: 2},
+				{id: "evaluation", title: s.T("desktop.dash.sc.evaluation.t"), subtitle: s.T("desktop.dash.sc.evaluation.s"), icon: symbols.Star.Draw, organic: theme.OrganicSoftBurst, route: "evaluation", tone: 1},
+				{id: "resources", title: s.T("desktop.dash.sc.resources.t"), subtitle: s.T("desktop.dash.sc.resources.s"), icon: symbols.FolderOpen.Draw, organic: theme.OrganicClover4Leaf, route: "resources", tone: 0},
+				{id: "plan", title: s.T("desktop.dash.sc.plan.t"), subtitle: s.T("desktop.dash.sc.plan.s"), icon: symbols.Checklist.Draw, organic: theme.OrganicArch, route: "plan", tone: 1},
+				{id: "courses", title: s.T("desktop.dash.sc.courses.t"), subtitle: s.T("desktop.dash.sc.courses.s"), icon: symbols.Bookmark.Draw, organic: theme.OrganicCookie9Sided, route: "courses", tone: 2},
+				{id: "portal", title: s.T("desktop.dash.sc.portal.t"), subtitle: s.T("desktop.dash.sc.portal.s"), icon: symbols.Public.Draw, organic: theme.OrganicSoftBurst, route: "portal", tone: 0},
+				{id: "course-lib", title: s.T("desktop.dash.sc.courselib.t"), subtitle: s.T("desktop.dash.sc.courselib.s"), icon: symbols.Search.Draw, organic: theme.OrganicClover4Leaf, route: "course-lib", tone: 1},
 			}
 
 			md3e.BentoGrid(c.Key("dash-quick-matrix"), func() {
@@ -179,7 +179,7 @@ func buildDashboardView(c *ui.Context, s *app.State) {
 				MediumColumns:   2,
 				ExpandedColumns: 4,
 				Gap:             12,
-				Label:           "快捷入口矩阵",
+				Label:           s.T("desktop.dash.shortcutsLabel"),
 			})
 
 			// GPA 计算口径说明弹窗
@@ -215,19 +215,19 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 	theme.BentoAccentCard(c.Key("dash-gpa-card"), func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
-				md3e.TitleText(c, "总 GPA（五分制）", md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.dashCust.card.gpa"), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 					Color:      cs.OnPrimaryContainer,
 				})
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					theme.MetricPill(c, "均分 "+academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), theme.MetricPillOptions{
+					theme.MetricPill(c, s.T("desktop.dash.avgPrefix", "val", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1)), theme.MetricPillOptions{
 						ContainerColor: cs.OnPrimaryContainer.Alpha(0.11),
 						ContentColor:   cs.OnPrimaryContainer,
 						Radius:         theme.RadiusBentoTag,
 						TabularNums:    true,
 					})
-					if md3e.IconButton(c.Key("dash-gpa-help-btn"), "GPA 计算口径说明", symbols.HelpOutline.Draw, md3e.IconButtonOptions{
+					if md3e.IconButton(c.Key("dash-gpa-help-btn"), s.T("desktop.dash.gpaHelp"), symbols.HelpOutline.Draw, md3e.IconButtonOptions{
 						Variant: md3e.IconButtonStandard,
 						Size:    tokens.SizeXS,
 					}).Clicked() {
@@ -252,14 +252,14 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 
 			if stats.GPAAvailable {
 				md3e.LinearWavyProgress(c.Key("dash-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
-					Label:     "GPA 进度",
+					Label:     s.T("desktop.dash.gpaProgress"),
 					Thickness: 5,
 				})
 			} else {
-				md3e.LabelText(c, "暂无已出分必修课", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnPrimaryContainer})
+				md3e.LabelText(c, s.T("desktop.dash.noGradedReq"), md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnPrimaryContainer})
 			}
 
-			md3e.LabelText(c, fmt.Sprintf("已出分 %s 学分 · %d/%d 门必修", app.FormatCredits(stats.GradedCredits), stats.GradedCourseCount, stats.CourseCount), md3e.TextOptions{
+			md3e.LabelText(c, s.T("desktop.dash.gradedSummary", "credits", app.FormatCredits(stats.GradedCredits), "graded", fmt.Sprintf("%d", stats.GradedCourseCount), "total", fmt.Sprintf("%d", stats.CourseCount)), md3e.TextOptions{
 				Role:        tokens.LabelSmall,
 				Color:       cs.OnPrimaryContainer.Alpha(0.78),
 				TabularNums: true,
@@ -273,7 +273,7 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 		Corner:         shape.CornerBottomRight,
 		ShapeScale:     0.82,
 		Radius:         theme.RadiusBentoCard,
-		Label:          "总 GPA（五分制），点击查看成绩单",
+		Label:          s.T("desktop.dash.gpaCardLabel"),
 		OnClick: func() {
 			if !interactive {
 				return
@@ -286,12 +286,12 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 
 func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorScheme, summary query.SummaryData, curWeek, totalWeeks int, interactive bool) {
 	progress := 0.0
-	headline := "假期中"
-	subText := fmt.Sprintf("本学期共 %d 教学周", totalWeeks)
+	headline := s.T("desktop.dash.inHoliday")
+	subText := s.T("desktop.dash.termWeeks", "n", fmt.Sprintf("%d", totalWeeks))
 	if !summary.Semester.Holiday && curWeek > 0 {
 		progress = clamp01(float64(curWeek) / float64(totalWeeks))
-		headline = fmt.Sprintf("第 %d 周", curWeek)
-		subText = fmt.Sprintf("共 %d 教学周 · %.0f%%", totalWeeks, math.Round(progress*100))
+		headline = s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", curWeek))
+		subText = s.T("desktop.dash.weekProgress", "total", fmt.Sprintf("%d", totalWeeks), "pct", fmt.Sprintf("%.0f", math.Round(progress*100)))
 	}
 
 	theme.BentoAccentCard(c.Key("dash-semester-card"), func() {
@@ -302,7 +302,7 @@ func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorSche
 					ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 						symbols.Schedule.Draw(p, r, col)
 					})
-					md3e.TitleText(c, "学期进度", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.dashCust.card.semester"), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 						Color:      cs.OnSecondaryContainer,
@@ -332,17 +332,17 @@ func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorSche
 			})
 
 			md3e.LinearWavyProgress(c.Key("dash-semester-progress"), progress, md3e.ProgressOptions{
-				Label:     "学期周次进度",
+				Label:     s.T("desktop.dash.termProgressBar"),
 				Thickness: 5,
 			})
 
 			ui.Box(c).FillWidth().Height(1).Background(cs.OnSecondaryContainer.Alpha(0.14))
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				md3e.LabelText(c, "今日剩余课程", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.dash.todayRemain"), md3e.TextOptions{
 					Role:  tokens.LabelMedium,
 					Color: cs.OnSecondaryContainer.Alpha(0.82),
 				})
-				md3e.TitleText(c, fmt.Sprintf("%d 门待上", len(summary.TodayCourses)), md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.dash.remainCount", "n", fmt.Sprintf("%d", len(summary.TodayCourses))), md3e.TextOptions{
 					Role:        tokens.TitleSmall,
 					Emphasized:  true,
 					Color:       cs.OnSecondaryContainer,
@@ -357,7 +357,7 @@ func buildDashboardSemesterCard(c *ui.Context, s *app.State, cs tokens.ColorSche
 		Corner:         shape.CornerTopRight,
 		ShapeScale:     0.78,
 		Radius:         theme.RadiusBentoCard,
-		Label:          "学期进度，点击查看课程表",
+		Label:          s.T("desktop.dash.termCardLabel"),
 		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("timetable")
 		}),
@@ -382,12 +382,12 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 					})
 				})
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					md3e.TitleText(c, "近期考试倒计时", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.dashCust.card.exam"), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 						Color:      cs.OnSurface,
 					})
-					md3e.BodyText(c, "近期暂无待考科目，点击查看完整考试安排", md3e.TextOptions{
+					md3e.BodyText(c, s.T("desktop.dash.noUpcomingExam"), md3e.TextOptions{
 						Role:  tokens.BodySmall,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -396,7 +396,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 		}, theme.TonalSurfaceCardOptions{
 			Padding: 20,
 			Radius:  theme.RadiusBentoCard,
-			Label:   "查看考试日程",
+			Label:   s.T("desktop.dash.viewExams"),
 			OnClick: dashboardCardAction(interactive, func() {
 				s.Navigate("exams")
 			}),
@@ -412,17 +412,17 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 	urgent := ok && days >= 0 && days <= 3
 	bg, fg := cs.TertiaryContainer, cs.OnTertiaryContainer
 	pillBg, pillFg := cs.OnTertiaryContainer.Alpha(0.12), cs.OnTertiaryContainer
-	pillText := fmt.Sprintf("共 %d 场", len(upcoming))
+	pillText := s.T("desktop.dash.examCount", "n", fmt.Sprintf("%d", len(upcoming)))
 	if urgent {
 		bg, fg = cs.ErrorContainer, cs.OnErrorContainer
 		pillBg, pillFg = cs.Error, cs.OnError
-		pillText = "临近"
+		pillText = s.T("desktop.dash.examSoon")
 	}
 
 	theme.BentoAccentCard(c.Key("dash-exams-card"), func() {
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				md3e.TitleText(c, "近期考试倒计时", md3e.TextOptions{
+				md3e.TitleText(c, s.T("desktop.dashCust.card.exam"), md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 					Color:      fg,
@@ -439,10 +439,10 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 				unitText := ""
 				if ok {
 					if days <= 0 {
-						bigText = "今天"
+						bigText = s.T("desktop.dash.today")
 					} else {
 						bigText = fmt.Sprintf("%d", days)
-						unitText = "天后"
+						unitText = s.T("desktop.dash.daysLater")
 					}
 				}
 				md3e.DisplayText(c, bigText, md3e.TextOptions{
@@ -466,7 +466,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 					Color:      fg,
 					MaxLines:   2,
 				})
-				meta := nonEmptyText(first.Exam.Location, nonEmptyText(first.Exam.Time, "考场待定"))
+				meta := nonEmptyText(first.Exam.Location, nonEmptyText(first.Exam.Time, s.T("desktop.dash.roomTBD")))
 				if first.Exam.Location != "" && first.Exam.Time != "" {
 					meta = first.Exam.Time + " · " + first.Exam.Location
 				}
@@ -485,7 +485,7 @@ func buildDashboardExamCard(c *ui.Context, s *app.State, th *md3e.Theme, summary
 		Corner:         shape.CornerBottomRight,
 		ShapeScale:     0.80,
 		Radius:         theme.RadiusBentoCard,
-		Label:          "查看考试日程",
+		Label:          s.T("desktop.dash.viewExams"),
 		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("exams")
 		}),
@@ -515,7 +515,7 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 			})
 
 			ui.Column(c).FillWidth().Gap(3).Children(func() {
-				md3e.LabelText(c, "培养方案学分", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.dashCust.card.plan"), md3e.TextOptions{
 					Role:       tokens.LabelLarge,
 					Emphasized: true,
 					Color:      cs.OnSurfaceVariant,
@@ -527,7 +527,7 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 						Color:       cs.OnSurface,
 						TabularNums: true,
 					})
-					reqLabel := "/ 待同步"
+					reqLabel := s.T("desktop.dash.planReqPending")
 					if hasPlanTotal {
 						reqLabel = "/ " + app.FormatCredits(prog.RequiredTotal)
 					}
@@ -540,18 +540,18 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 			})
 
 			md3e.LinearWavyProgress(c.Key("dash-plan-credit-progress"), ratio, md3e.ProgressOptions{
-				Label:     "培养方案学分进度",
+				Label:     s.T("desktop.dash.planProgressBar"),
 				Thickness: 5,
 			})
 
 			if hasPlanTotal {
-				md3e.LabelText(c, fmt.Sprintf("已完成 %d%% · 毕业培养方案总学分", prog.CompletionPercent), md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.dash.planDoneFmt", "pct", fmt.Sprintf("%d", prog.CompletionPercent)), md3e.TextOptions{
 					Role:        tokens.LabelSmall,
 					Color:       cs.OnSurfaceVariant,
 					TabularNums: true,
 				})
 			} else {
-				md3e.LabelText(c, "同步培养方案后计算毕业学分进度", md3e.TextOptions{
+				md3e.LabelText(c, s.T("desktop.dash.planSyncHint"), md3e.TextOptions{
 					Role:  tokens.LabelSmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -560,7 +560,7 @@ func buildDashboardPlanCreditsCard(c *ui.Context, s *app.State, cs tokens.ColorS
 	}, theme.TonalSurfaceCardOptions{
 		Padding: 20,
 		Radius:  theme.RadiusBentoCard,
-		Label:   "培养方案学分，点击查看培养方案",
+		Label:   s.T("desktop.dash.planCardLabel"),
 		OnClick: dashboardCardAction(interactive, func() {
 			s.Navigate("plan")
 		}),
@@ -574,7 +574,7 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	dangerPal := theme.DangerColorsFor(th)
 
 	riskTone := theme.StatusNeutral
-	riskLabel := "待同步成绩"
+	riskLabel := s.T("desktop.dash.riskPending")
 	if stats.CourseCount > 0 {
 		riskLabel = stats.Risk.Label
 		switch stats.Risk.Level {
@@ -616,12 +616,12 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					md3e.TitleText(c, "学业口径核对", md3e.TextOptions{
+					md3e.TitleText(c, s.T("desktop.dashCust.card.audit"), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 						Color:      cs.OnSurface,
 					})
-					md3e.LabelText(c, "与成绩分析共用同一去重规则", md3e.TextOptions{
+					md3e.LabelText(c, s.T("desktop.dash.auditSub"), md3e.TextOptions{
 						Role:  tokens.LabelSmall,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -630,15 +630,15 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 			})
 
 			ui.Grid(c.Key("dash-audit-grid")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(8).Children(func() {
-				auditSubTile(c, cs, "学位绩点", academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), degCol)
-				auditSubTile(c, cs, "补考/重修", stats.Recommend.RetakeText(), retakeCol)
-				auditSubTile(c, cs, "挂科学分", app.FormatCredits(stats.Risk.FailedCredits), failCol)
+				auditSubTile(c, cs, s.T("desktop.dash.degreeGPA"), academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), degCol)
+				auditSubTile(c, cs, s.T("desktop.dash.makeupRetake"), stats.Recommend.RetakeText(), retakeCol)
+				auditSubTile(c, cs, s.T("desktop.dash.failedCredits"), app.FormatCredits(stats.Risk.FailedCredits), failCol)
 			})
 		})
 	}, theme.TonalSurfaceCardOptions{
 		Padding: 20,
 		Radius:  theme.RadiusBentoCard,
-		Label:   "学业口径核对，点击进入成绩分析",
+		Label:   s.T("desktop.dash.auditCardLabel"),
 		OnClick: dashboardCardAction(interactive, func() {
 			s.Academic.SubTab = 0
 			s.Navigate("academic")
@@ -672,12 +672,12 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 	theme.TonalSurfaceCard(c.Key("dash-notices-card"), func() {
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-				theme.StatusPill(c, "教务通知", theme.StatusPrimary, theme.StatusPillOptions{
+				theme.StatusPill(c, s.T("desktop.dash.noticesPill"), theme.StatusPrimary, theme.StatusPillOptions{
 					Icon: symbols.Notifications.Draw,
 				})
-				moreLabel := "全部 →"
+				moreLabel := s.T("desktop.dash.allArrow")
 				if len(data.Notices) > 0 {
-					moreLabel = fmt.Sprintf("全部 (%d) →", len(data.Notices))
+					moreLabel = s.T("desktop.dash.allCountArrow", "n", fmt.Sprintf("%d", len(data.Notices)))
 				}
 				if interactive {
 					if md3e.Button(c.Key("dash-notices-all"), moreLabel, md3e.ButtonOptions{
@@ -695,7 +695,7 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 			})
 
 			if len(data.Notices) == 0 {
-				md3e.BodyText(c, "本周暂无发布的教学运行新公告", md3e.TextOptions{
+				md3e.BodyText(c, s.T("desktop.dash.noWeekNotices"), md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurfaceVariant,
 				})
@@ -705,7 +705,7 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 					nCopy := data.Notices[i]
 					md3e.Card(c.Key(fmt.Sprintf("dash-notice-item-%d", i)), func() {
 						ui.Column(c).FillWidth().Gap(2).Children(func() {
-							md3e.BodyText(c, nonEmptyText(nCopy.Title, "教学公告"), md3e.TextOptions{
+							md3e.BodyText(c, nonEmptyText(nCopy.Title, s.T("desktop.dash.noticeDefault")), md3e.TextOptions{
 								Role:       tokens.BodySmall,
 								Emphasized: true,
 								Color:      cs.OnSurface,
@@ -744,17 +744,17 @@ func buildDashboardNoticesCard(c *ui.Context, s *app.State, cs tokens.ColorSchem
 func buildDashboardGPAHelpDialog(c *ui.Context, s *app.State) {
 	cs := md3e.CurrentTheme(c).Colors
 	theme.AlertDialog(c.Key("dash-gpa-help-dialog"), &s.DashboardGpaHelpOpen, md3e.AlertDialogOptions{
-		Headline:       "哈理工 GPA 与学分计算口径",
+		Headline:       s.T("desktop.dash.gpaRuleTitle"),
 		DismissOnScrim: true,
 		Width:          480,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(8).Children(func() {
-				md3e.BodyText(c, "• 五分制绩点：60 分 = 1.0，每增加 1 分 +0.1（100 分 = 5.0）；不及格计 0。", md3e.TextOptions{Color: cs.OnSurface})
-				md3e.BodyText(c, "• 总 GPA 口径：仅纳入必修课（同课程重修/补考去重后取最高有效成绩），按学分加权平均。", md3e.TextOptions{Color: cs.OnSurface})
-				md3e.BodyText(c, "• 培养方案学分：来源于教务培养方案总学分要求，未同步培养方案时不以已出分必修学分冒充 100%。", md3e.TextOptions{Color: cs.OnSurface})
-				md3e.LabelText(c, "以上结果供日常核对参考，正式评定请以学校教务处当期文件为准。", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+				md3e.BodyText(c, s.T("desktop.dash.gpaRule1"), md3e.TextOptions{Color: cs.OnSurface})
+				md3e.BodyText(c, s.T("desktop.dash.gpaRule2"), md3e.TextOptions{Color: cs.OnSurface})
+				md3e.BodyText(c, s.T("desktop.dash.gpaRule3"), md3e.TextOptions{Color: cs.OnSurface})
+				md3e.LabelText(c, s.T("desktop.dash.gpaRuleNote"), md3e.TextOptions{Color: cs.OnSurfaceVariant})
 			})
 		},
-		Confirm: &md3e.DialogAction{Label: "知道了"},
+		Confirm: &md3e.DialogAction{Label: s.T("desktop.common.gotIt")},
 	})
 }

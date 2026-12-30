@@ -9,6 +9,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/query"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -48,19 +49,25 @@ type Exams struct {
 	}
 }
 
+func (s *Exams) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("考试日程", "Exams")
+	s.keys.Toggle = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", t("全部/近期", "All/Upcoming")))
+	s.keys.Days = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", t("时间窗口", "Window")))
+	s.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", t("导出ICS", "Export ICS")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("聚焦详情", "Details")))
+}
+
 // NewExams 构造考试页。
 func NewExams(deps ui.Deps) ui.Screen {
 	screen := &Exams{deps: deps, days: 7}
 	screen.ScreenID = ui.ScreenExams
-	screen.ScreenTitle = "考试日程"
 	screen.state = components.State{Loading: true}
 	screen.focus = components.NewFocus(int(examsPaneCount))
-	screen.keys.Toggle = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "全部/近期"))
-	screen.keys.Days = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "时间窗口"))
-	screen.keys.Export = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "导出ICS"))
-	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦详情"))
+	screen.applyLocale()
 	return screen
 }
 
@@ -79,6 +86,10 @@ func (s *Exams) load() tea.Cmd {
 // Update 处理消息。
 func (s *Exams) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case ui.DataMsg:
 		if typed.Screen != ui.ScreenExams {
 			return s, nil
@@ -91,7 +102,7 @@ func (s *Exams) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.state.Err = nil
 		s.data, _ = typed.Data.(query.ExamsData)
 		s.state.Empty = len(s.data.Exams) == 0
-		s.state.EmptyText = "暂无考试安排：可以按 a 查看全部，或到图形界面刷新"
+		s.state.EmptyText = i18n.Text(s.deps.Locale(), "暂无考试安排：可以按 a 查看全部，或到图形界面刷新", "No exams in this window. Press a to view all, or sync to refresh.")
 		s.win.Clamp(len(s.data.Exams))
 		return s, nil
 	case tea.KeyPressMsg:
@@ -157,7 +168,7 @@ func (s *Exams) exportICS() tea.Cmd {
 	}
 	if len(events) == 0 {
 		return func() tea.Msg {
-			return ui.ToastMsg{Text: "当前列表没有可导出到日历的考试时间", Level: "warn"}
+			return ui.ToastMsg{Text: i18n.Text(s.deps.Locale(), "当前列表没有可导出到日历的考试时间", "No exportable exam times in current list"), Level: "warn"}
 		}
 	}
 	content := academic.BuildIcsCalendar(events, "-//BetterHRBUST//Exams//ZH", clockTimestamp(s.deps.Clock))
@@ -167,7 +178,7 @@ func (s *Exams) exportICS() tea.Cmd {
 // View 渲染考试页。
 func (s *Exams) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取考试安排…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, i18n.Text(s.deps.Locale(), "正在读取考试安排…", "Loading exams…")); handled {
 		return content
 	}
 
@@ -184,28 +195,30 @@ func (s *Exams) View() string {
 
 // renderList 渲染考试列表。
 func (s *Exams) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	innerWidth := maxInt(16, width-4)
-	scope := fmt.Sprintf("未来 + 过去 %d 天", s.data.Days)
+	scope := i18n.Textf(locale, "未来 + 过去 %d 天", "±%d days", s.data.Days)
 	if s.data.All {
-		scope = "全部考试"
+		scope = t("全部考试", "All Exams")
 	}
 	if len(s.data.Exams) == 0 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Exams, Title: "考试安排", Subtitle: scope,
+			Icon: th.Glyphs.Icons.Exams, Title: t("考试安排", "Exams"), Subtitle: scope,
 			Body: th.SubtleStyle().Render(s.state.EmptyText), Width: width, Height: height,
 		}.Render(th)
 	}
 
 	columns := []components.Column{
-		{Title: "状态", Min: 10, Max: 11},
-		{Title: "课程", Flex: true},
-		{Title: "时间", Max: 17},
-		{Title: "考场", Max: 12},
+		{Title: t("状态", "Status"), Min: 10, Max: 11},
+		{Title: t("课程", "Course"), Flex: true},
+		{Title: t("时间", "Time"), Max: 17},
+		{Title: t("考场", "Room"), Max: 12},
 	}
 	rows := make([][]string, 0, len(s.data.Exams))
 	for _, item := range s.data.Exams {
 		rows = append(rows, []string{
-			item.Status,
+			i18n.ExamStatusLabel(locale, item.Status),
 			item.Exam.CourseName,
 			compactExamTime(item.Exam.Time),
 			orDefault(item.Exam.Location, "—"),
@@ -227,10 +240,10 @@ func (s *Exams) renderList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Exams,
-		Title:    "考试安排",
+		Title:    t("考试安排", "Exams"),
 		Subtitle: scope,
 		Body:     body,
-		Footer:   fmt.Sprintf("基准日 %s · 共 %d 场", s.data.Date, len(s.data.Exams)),
+		Footer:   i18n.Textf(locale, "基准日 %s · 共 %d 场", "Ref %s · %d exams", s.data.Date, len(s.data.Exams)),
 		Focused:  s.focus.Is(int(paneExamList)),
 		Width:    width,
 		Height:   height,
@@ -250,6 +263,8 @@ func compactExamTime(raw string) string {
 
 // renderRight 渲染右侧：详情 + 学期分布。
 func (s *Exams) renderRight(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	detailHeight := minInt(height, 11)
 	if detailHeight < 8 {
 		detailHeight = minInt(height, 8)
@@ -261,8 +276,8 @@ func (s *Exams) renderRight(th theme.Theme, width, height int) string {
 	if rest >= 6 {
 		parts = append(parts, components.Part{Width: rest, Content: components.Card{
 			Icon:     th.Glyphs.Icons.Trend,
-			Title:    "按周分布",
-			Subtitle: "考试密集程度",
+			Title:    t("按周分布", "Weekly Distribution"),
+			Subtitle: t("考试密集程度", "Exam density"),
 			Body:     s.renderDistribution(th, width-4),
 			Width:    width,
 			Height:   rest,
@@ -273,10 +288,12 @@ func (s *Exams) renderRight(th theme.Theme, width, height int) string {
 
 // renderDetail 渲染选中考试详情。
 func (s *Exams) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor >= len(s.data.Exams) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Clock, Title: "考试详情",
-			Body:    th.SubtleStyle().Render("在左侧选择一场考试"),
+			Icon: th.Glyphs.Icons.Clock, Title: t("考试详情", "Exam Details"),
+			Body:    th.SubtleStyle().Render(t("在左侧选择一场考试", "Select an exam on the left")),
 			Focused: s.focus.Is(int(paneExamDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -286,20 +303,22 @@ func (s *Exams) renderDetail(th theme.Theme, width, height int) string {
 		return th.SubtleStyle().Render(components.PadRight(label, 6)) +
 			th.Body().Render(components.Truncate(value, maxInt(4, inner-7)))
 	}
+	notRec := t("未记录", "Not recorded")
+	statusLabel := i18n.ExamStatusLabel(locale, item.Status)
 
 	lines := []string{
 		th.Heading().Render(components.Truncate(item.Exam.CourseName, inner)),
 		"",
-		line("状态", item.Status),
-		line("时间", orDefault(item.Exam.Time, "未记录")),
-		line("考场", orDefault(item.Exam.Location, "未记录")),
-		line("属性", orDefault(item.Exam.Property, "未记录")),
+		line(t("状态", "Status"), statusLabel),
+		line(t("时间", "Time"), orDefault(item.Exam.Time, notRec)),
+		line(t("考场", "Room"), orDefault(item.Exam.Location, notRec)),
+		line(t("属性", "Type"), i18n.CourseAttrLabel(locale, orDefault(item.Exam.Property, notRec))),
 	}
 	level := examLevel(item.Status)
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Clock,
-		Title:    "考试详情",
-		Subtitle: item.Status,
+		Title:    t("考试详情", "Exam Details"),
+		Subtitle: statusLabel,
 		Body:     strings.Join(lines, "\n"),
 		Level:    level,
 		Focused:  s.focus.Is(int(paneExamDetail)),
@@ -310,6 +329,7 @@ func (s *Exams) renderDetail(th theme.Theme, width, height int) string {
 
 // renderDistribution 按周统计考试数量。
 func (s *Exams) renderDistribution(th theme.Theme, width int) string {
+	locale := s.deps.Locale()
 	type bucket struct {
 		label string
 		count int
@@ -322,7 +342,7 @@ func (s *Exams) renderDistribution(th theme.Theme, width int) string {
 			continue
 		}
 		// 以"周"为单位：取该日期所在教学周，没有校历就按 ISO 周聚。
-		label := fmt.Sprintf("%d/%02d 周", parsed.Date.Month, parsed.Date.Day)
+		label := i18n.Textf(locale, "%d/%02d 周", "%02d-%02d wk", parsed.Date.Month, parsed.Date.Day)
 		if index, exists := seen[label]; exists {
 			buckets[index].count++
 			continue
@@ -331,7 +351,7 @@ func (s *Exams) renderDistribution(th theme.Theme, width int) string {
 		buckets = append(buckets, bucket{label: label, count: 1})
 	}
 	if len(buckets) == 0 {
-		return th.SubtleStyle().Render("考试时间无法解析，无法统计分布")
+		return th.SubtleStyle().Render(i18n.Text(locale, "考试时间无法解析，无法统计分布", "Exam times cannot be parsed for distribution"))
 	}
 	items := make([]components.Distribution, 0, len(buckets))
 	for _, item := range buckets {

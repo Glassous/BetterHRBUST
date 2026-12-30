@@ -4,14 +4,14 @@
     class="mascot-speech-layout relative shrink-0"
     :class="mobile ? 'mascot-speech--mobile mx-4 mb-2' : 'mascot-speech--desktop mx-3'"
     role="region"
-    aria-label="理工娘小提示"
+    :aria-label="t('mascot.hintTitle')"
     :style="{ '--tail-x': tailX, '--tail-height': tailHeight + 'px' }"
     @keydown.escape.stop.prevent="$emit('dismiss')"
   >
     <div class="mascot-speech bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
       <div class="flex items-start gap-1">
         <p class="min-w-0 flex-1 text-[13px] font-medium leading-relaxed" role="status">{{ hint.text }}</p>
-        <UiIconButton variant="standard" size="xsmall" aria-label="关闭本条提示" customClass="!text-[var(--md-sys-color-on-secondary-container)] -mt-1 -mr-1" @click="$emit('dismiss')">
+        <UiIconButton variant="standard" size="xsmall" :aria-label="t('mascot.dismissHint')" customClass="!text-[var(--md-sys-color-on-secondary-container)] -mt-1 -mr-1" @click="$emit('dismiss')">
           <Icon name="x" customClass="w-4 h-4" />
         </UiIconButton>
       </div>
@@ -36,6 +36,9 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiIconButton from '@/components/ui/UiIconButton.vue';
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props=defineProps({ hint: { type: Object, required: true }, mobile: Boolean });
 defineEmits(['dismiss', 'action']);

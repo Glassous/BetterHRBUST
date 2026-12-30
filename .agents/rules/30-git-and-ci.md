@@ -17,6 +17,7 @@ description: 代码修改验证命令与 Git 提交规范
 - **Android (`android/`)**：`.\gradlew.bat :app:testDebugUnitTest`（涉及 UI/依赖/资源时加 `.\gradlew.bat :app:assembleDebug`）
 - **Core / TUI / Desktop（Go）**：在对应模块目录运行 `go test ./...`（涉及跨端算法时重点确认 `shared/parity/` 测试通过）
 - **公开快照/文档索引**：改动快照数据后检查对应校验脚本（参考 `.github/workflows/validate-public-snapshots.yml`）
+- **多语言词典校验**：改动文案或词典后运行 `node tools/i18n/check.mjs`
 
 ## 3. 改动边界
 - 只改动与当前需求直接相关的文件，不顺手格式化无关代码。

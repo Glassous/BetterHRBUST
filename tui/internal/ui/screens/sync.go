@@ -14,6 +14,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/llm"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -72,20 +73,35 @@ type Sync struct {
 	notice      string
 	noticeLevel string
 	log         []string
+
+	// Full selectable language picker (f3 / alt+l) preserving typed inputs.
+	langPickerOpen   bool
+	langPickerCursor int
 }
 
 // NewSync 构造登录与同步页。
 func NewSync(deps ui.Deps) ui.Screen {
+	loc := deps.Locale()
 	screen := &Sync{deps: deps, remember: true, zoom: 1}
 	screen.ScreenID = ui.ScreenSync
-	screen.ScreenTitle = "登录与同步"
+	screen.ScreenTitle = i18n.Text(loc, "登录与同步", "Sign In / Sync")
 	screen.fields = []syncField{
-		{label: "学号"},
-		{label: "密码", secret: true},
-		{label: "验证码"},
+		{label: i18n.Text(loc, "学号", "Student ID")},
+		{label: i18n.Text(loc, "密码", "Password"), secret: true},
+		{label: i18n.Text(loc, "验证码", "Captcha")},
 	}
 	screen.refreshStatus()
 	return screen
+}
+
+func (s *Sync) refreshLabels() {
+	loc := s.deps.Locale()
+	s.ScreenTitle = i18n.Text(loc, "登录与同步", "Sign In / Sync")
+	if len(s.fields) >= 3 {
+		s.fields[0].label = i18n.Text(loc, "学号", "Student ID")
+		s.fields[1].label = i18n.Text(loc, "密码", "Password")
+		s.fields[2].label = i18n.Text(loc, "验证码", "Captcha")
+	}
 }
 
 // Init 载入会话状态、已保存的账号密码与验证码。
@@ -260,6 +276,11 @@ func (s *Sync) logoutCmd() tea.Cmd {
 // 进入"编辑模式"。这样用户打开页面直接敲学号就行，第一个数字不会被
 // 外壳当成"跳到第 N 页"。页面级动作因此全部改用 ctrl 组合键。
 func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
+	if changed, ok := msg.(ui.ConfigChangedMsg); ok {
+		s.deps.Config = changed.Config
+		s.refreshLabels()
+		return s, nil
+	}
 	if event, ok := msg.(atrustEventMsg); ok {
 		return s.handleATrustEvent(event)
 	}
@@ -270,21 +291,32 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		if s.busy != "" {
 			return s, nil
 		}
-		s.busy = "退出中"
+		s.busy = i18n.Text(s.deps.Locale(), "退出中", "Signing out")
 		return s, s.logoutCmd()
 	}
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return s, nil
 	}
+	// Handle full selectable language picker overlay first (preserves typed inputs).
+	if s.langPickerOpen {
+		return s.handleLangPicker(keyMsg)
+	}
 	// 图形界面可能刚刚登录（会话文件被它更新）：按键时顺手刷一次状态，
 	// 用户不必退出重进就能看到"会话可用"。
 	s.refreshStatus()
+
+	if keyMsg.String() == "f3" || keyMsg.String() == "alt+l" {
+		s.langPickerOpen = true
+		s.langPickerCursor = i18n.OptionIndex(s.deps.Config.UI.Language)
+		return s, nil
+	}
 
 	if s.atrustMode {
 		return s.handleATrustKey(keyMsg)
 	}
 
+	loc := s.deps.Locale()
 	switch name := keyMsg.String(); name {
 	case "f2":
 		return s.toggleATrustPanel()
@@ -300,22 +332,20 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.captchaHint = ""
 		return s, s.captchaCmd()
 	case "ctrl+o":
-		// 终端画不出图（无色主题 / 不认识半块字符）时的兜底：
-		// 把原始验证码存成文件，用系统看图器打开。
 		path, err := s.openCaptcha()
 		if err != nil {
-			s.setNotice("打开验证码失败："+err.Error(), "fail")
+			s.setNotice(i18n.Text(loc, "打开验证码失败：", "Failed to open captcha: ")+err.Error(), "fail")
 			return s, nil
 		}
-		s.setNotice("验证码已用系统看图器打开："+path, "info")
+		s.setNotice(i18n.Text(loc, "验证码已用系统看图器打开：", "Opened captcha in viewer: ")+path, "info")
 		return s, nil
 	case "ctrl+g":
 		s.zoom = s.zoom%3 + 1
-		s.setNotice(fmt.Sprintf("验证码缩放：%d×", s.zoom), "info")
+		s.setNotice(i18n.Textf(loc, "验证码缩放：%d×", "Captcha zoom: %d×", s.zoom), "info")
 		return s, nil
 	case "ctrl+m":
 		s.remember = !s.remember
-		s.setNotice("记住密码："+onOff(s.remember), "info")
+		s.setNotice(i18n.Text(loc, "记住密码：", "Remember password: ")+i18n.OnOff(loc, s.remember), "info")
 		return s, nil
 	case "ctrl+x":
 		if s.deps.Sync == nil {
@@ -348,6 +378,38 @@ func (s *Sync) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			text = " "
 		}
 		s.fields[s.focus].value += text
+	}
+	return s, nil
+}
+
+func (s *Sync) handleLangPicker(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	options := i18n.OptionsForLocale(s.deps.Locale())
+	switch msg.String() {
+	case "esc", "q", "f3", "alt+l":
+		s.langPickerOpen = false
+		return s, nil
+	case "up", "k":
+		s.langPickerCursor = (s.langPickerCursor - 1 + len(options)) % len(options)
+		return s, nil
+	case "down", "j":
+		s.langPickerCursor = (s.langPickerCursor + 1) % len(options)
+		return s, nil
+	case "enter", " ":
+		if s.langPickerCursor >= 0 && s.langPickerCursor < len(options) {
+			chosen := options[s.langPickerCursor]
+			updated := s.deps.Config
+			updated.UI.Language = chosen.Code
+			s.deps.Config = updated
+			s.refreshLabels()
+			s.langPickerOpen = false
+			loc := i18n.EffectiveLocale(chosen.Code)
+			toast := i18n.Text(loc, "语言已更新：", "Language updated: ") + i18n.PrefLabel(chosen.Code, loc)
+			return s, func() tea.Msg {
+				return ui.ApplyConfigMsg{Config: updated, Toast: toast}
+			}
+		}
+		s.langPickerOpen = false
+		return s, nil
 	}
 	return s, nil
 }
@@ -558,27 +620,38 @@ func (s *Sync) appendLog(line string) {
 
 // Keys 返回页面按键。
 //
-// 页面常驻输入态，所以动作键全部用 ctrl 组合：`l`/`s`/`c` 这些字母
+// 页面常驻输入态，所以动作键全部用 ctrl / fn 组合：`l`/`s`/`c` 这些字母
 // 必须留给输入框（密码里完全可能出现）。
 func (s *Sync) Keys() []key.Binding {
+	loc := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(loc, zh, en) }
+	if s.langPickerOpen {
+		return []key.Binding{
+			key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", t("选择", "Select"))),
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("应用", "Apply"))),
+			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", t("取消", "Cancel"))),
+		}
+	}
 	if s.atrustMode {
 		return []key.Binding{
-			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/认证")),
-			key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "发短信码")),
-			key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "原图")),
-			key.NewBinding(key.WithKeys("ctrl+k"), key.WithHelp("ctrl+k", "断开VPN")),
-			key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", "回教务登录")),
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("下一项/认证", "Next/Auth"))),
+			key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", t("发短信码", "Send SMS"))),
+			key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", t("原图", "Image"))),
+			key.NewBinding(key.WithKeys("ctrl+k"), key.WithHelp("ctrl+k", t("断开VPN", "Disconnect"))),
+			key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", t("回教务登录", "Portal Login"))),
+			key.NewBinding(key.WithKeys("f3"), key.WithHelp("f3", t("语言", "Language"))),
 		}
 	}
 	return []key.Binding{
-		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "下一项/登录")),
-		key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "登录并同步")),
-		key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "同步")),
-		key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", "校外aTrust")),
-		key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", "换验证码")),
-		key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "原图")),
-		key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "放大")),
-		key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", "退出登录")),
+		key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("下一项/登录", "Next/Sign In"))),
+		key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", t("登录并同步", "Sign In & Sync"))),
+		key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", t("同步", "Sync"))),
+		key.NewBinding(key.WithKeys("f2"), key.WithHelp("f2", t("校外aTrust", "aTrust"))),
+		key.NewBinding(key.WithKeys("f3"), key.WithHelp("f3", t("语言", "Language"))),
+		key.NewBinding(key.WithKeys("ctrl+n"), key.WithHelp("ctrl+n", t("换验证码", "Refresh Captcha"))),
+		key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", t("原图", "Image"))),
+		key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", t("放大", "Zoom"))),
+		key.NewBinding(key.WithKeys("ctrl+x"), key.WithHelp("ctrl+x", t("退出登录", "Sign Out"))),
 	}
 }
 
@@ -589,9 +662,13 @@ func (s *Sync) Keys() []key.Binding {
 // 1 像素 1 字符渲染，清晰度直接上一个档；还不够时 ctrl+g 放大。
 func (s *Sync) View() string {
 	th := s.deps.Themes.Get()
+	loc := s.deps.Locale()
+	if s.langPickerOpen {
+		return s.renderLangPicker(th)
+	}
 	if s.Width < 68 || s.Height < 18 {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Info, Title: "登录与同步",
+			Icon: th.Glyphs.Icons.Info, Title: i18n.Text(loc, "登录与同步", "Sign In / Sync"),
 			Body:  strings.Join(s.flatLines(th), "\n"),
 			Width: s.Width, Height: s.Height,
 		}.Render(th)
@@ -699,8 +776,43 @@ func (s *Sync) captchaText(th theme.Theme) string {
 	}
 }
 
+func (s *Sync) renderLangPicker(th theme.Theme) string {
+	loc := s.deps.Locale()
+	currentPref := i18n.NormalizePreference(s.deps.Config.UI.Language)
+	options := i18n.OptionsForLocale(loc)
+	lines := []string{
+		th.MutedStyle().Render(i18n.Text(loc,
+			"选择界面语言（已输入的账号密码会保留）：",
+			"Choose display language (typed credentials are preserved):")),
+		"",
+	}
+	for i, opt := range options {
+		marker := "  "
+		style := th.Body()
+		if i == s.langPickerCursor {
+			marker = th.Glyphs.Selected + " "
+			style = th.SelectedRow()
+		}
+		suffix := ""
+		if opt.Code == currentPref {
+			suffix = i18n.Text(loc, "  [当前]", "  [current]")
+		}
+		lines = append(lines, marker+style.Render(opt.NativeLabel)+th.SubtleStyle().Render(suffix))
+	}
+	return components.Card{
+		Icon:     th.Glyphs.Icons.Settings,
+		Title:    i18n.Text(loc, "语言", "Language"),
+		Subtitle: i18n.Text(loc, "即时生效，写入共享 config.json", "Takes effect immediately, saved to config.json"),
+		Body:     strings.Join(lines, "\n"),
+		Footer:   i18n.Text(loc, "↑/↓ 选择 · enter 应用 · esc 取消", "↑/↓ Select · enter Apply · esc Cancel"),
+		Width:    s.Width,
+		Height:   s.Height,
+	}.Render(th)
+}
+
 // renderForm 渲染左侧登录表单。
 func (s *Sync) renderForm(th theme.Theme, width, height int) string {
+	loc := s.deps.Locale()
 	body := strings.Join(s.formLines(th, width-4), "\n")
 
 	// 图像在页面底部整宽渲染；卡片里只放"为什么没图"的说明
@@ -711,14 +823,18 @@ func (s *Sync) renderForm(th theme.Theme, width, height int) string {
 		}
 	}
 
-	footer := "enter 下一项 · f2 校外 aTrust · ctrl+n 换图 · ctrl+g 放大"
+	footer := i18n.Text(loc,
+		"enter 下一项 · f2 校外 aTrust · f3 语言 · ctrl+n 换图",
+		"enter Next · f2 aTrust · f3 Language · ctrl+n Refresh")
 	if s.status.HasSession {
-		footer = "enter 登录 · ctrl+s 同步 · f2 校外 aTrust · ctrl+x 退出"
+		footer = i18n.Text(loc,
+			"enter 登录 · ctrl+s 同步 · f2 aTrust · f3 语言",
+			"enter Sign In · ctrl+s Sync · f2 aTrust · f3 Language")
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Profile,
-		Title:    "登录教务系统",
-		Subtitle: "登录后立即同步，无需图形界面",
+		Title:    i18n.Text(loc, "登录教务系统", "Sign In to Academic Portal"),
+		Subtitle: i18n.Text(loc, "登录后立即同步，无需图形界面", "Syncs immediately after sign-in"),
 		Level:    s.cardLevel(),
 		Body:     body,
 		Footer:   footer,
@@ -729,7 +845,12 @@ func (s *Sync) renderForm(th theme.Theme, width, height int) string {
 
 // formLines 渲染三行输入。
 func (s *Sync) formLines(th theme.Theme, width int) []string {
+	loc := s.deps.Locale()
 	lines := make([]string, 0, len(s.fields)+2)
+	labelW := 8
+	if i18n.IsEn(loc) {
+		labelW = 12
+	}
 	for index, field := range s.fields {
 		marker := "  "
 		style := th.Body()
@@ -748,32 +869,35 @@ func (s *Sync) formLines(th theme.Theme, width int) []string {
 		if value == "" {
 			value = " "
 		}
-		lines = append(lines, marker+th.SubtleStyle().Render(components.PadRight(field.label, 8))+
-			style.Render(components.Truncate(value, maxInt(6, width-12))))
+		lines = append(lines, marker+th.SubtleStyle().Render(components.PadRight(field.label, labelW))+
+			style.Render(components.Truncate(value, maxInt(6, width-labelW-4))))
 	}
-	lines = append(lines, "  "+th.SubtleStyle().Render(components.PadRight("记住密码", 8))+
-		th.Title().Render(onOff(s.remember))+"  "+th.MutedStyle().Render("ctrl+m 切换"))
+	lines = append(lines, "  "+th.SubtleStyle().Render(components.PadRight(i18n.Text(loc, "记住密码", "Remember"), labelW))+
+		th.Title().Render(i18n.OnOff(loc, s.remember))+"  "+th.MutedStyle().Render(i18n.Text(loc, "ctrl+m 切换", "ctrl+m Toggle")))
 	return lines
 }
 
 // renderStatus 渲染右侧状态与日志。
 func (s *Sync) renderStatus(th theme.Theme, width, height int) string {
+	loc := s.deps.Locale()
 	inner := maxInt(10, width-4)
 	lines := []string{
-		th.SubtleStyle().Render("会话") + "  " +
+		th.SubtleStyle().Render(i18n.Text(loc, "会话", "Session")) + "  " +
 			th.LevelColorStyle(s.sessionLevel()).Render(s.sessionLabel()),
-		th.SubtleStyle().Render("通道") + "  " +
-			th.MutedStyle().Render(components.Truncate(s.atrustStatusText(), inner-8)),
+		th.SubtleStyle().Render(i18n.Text(loc, "通道", "Channel")) + "  " +
+			th.MutedStyle().Render(components.Truncate(s.atrustStatusText(), inner-10)),
 	}
 	if s.status.StudentNumber != "" {
-		lines = append(lines, th.SubtleStyle().Render("学号")+"  "+th.Body().Render(s.status.StudentNumber))
+		lines = append(lines, th.SubtleStyle().Render(i18n.Text(loc, "学号", "ID"))+"  "+th.Body().Render(s.status.StudentNumber))
 	}
 	if !s.status.UpdatedAt.IsZero() {
-		lines = append(lines, th.SubtleStyle().Render("更新")+"  "+
+		lines = append(lines, th.SubtleStyle().Render(i18n.Text(loc, "更新", "Updated"))+"  "+
 			th.MutedStyle().Render(s.status.UpdatedAt.Format("2006-01-02 15:04")))
 	}
-	lines = append(lines, th.SubtleStyle().Render("缓存")+"  "+
-		th.MutedStyle().Render(components.Truncate(orDefault(s.deps.SyncText, "尚未同步"), inner-8)))
+	lines = append(lines, th.SubtleStyle().Render(i18n.Text(loc, "缓存", "Cache"))+"  "+
+		th.MutedStyle().Render(components.Truncate(i18n.SyncTextLabel(loc, orDefault(s.deps.SyncText, "尚未同步")), inner-10)))
+	lines = append(lines, th.SubtleStyle().Render(i18n.Text(loc, "语言", "Lang"))+"  "+
+		th.MutedStyle().Render(i18n.PrefLabel(s.deps.Config.UI.Language, loc)+"  "+i18n.Text(loc, "(f3 切换)", "(f3 change)")))
 
 	if s.notice != "" {
 		lines = append(lines, "", th.LevelColorStyle(s.noticeLevel).Render(
@@ -783,20 +907,20 @@ func (s *Sync) renderStatus(th theme.Theme, width, height int) string {
 		lines = append(lines, th.Title().Render(s.busy+"…"))
 	}
 	if len(s.log) > 0 {
-		lines = append(lines, "", th.SubtleStyle().Render("最近操作"))
+		lines = append(lines, "", th.SubtleStyle().Render(i18n.Text(loc, "最近操作", "Recent")))
 		for _, entry := range s.log {
 			lines = append(lines, "  "+th.MutedStyle().Render(components.Truncate(entry, inner-2)))
 		}
 	}
 
-	footer := "ctrl+l 登录并同步"
+	footer := i18n.Text(loc, "ctrl+l 登录并同步", "ctrl+l Sign In & Sync")
 	if s.status.HasSession {
-		footer = "ctrl+s 同步 · ctrl+x 退出"
+		footer = i18n.Text(loc, "ctrl+s 同步 · ctrl+x 退出", "ctrl+s Sync · ctrl+x Sign Out")
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Info,
-		Title:    "同步状态",
-		Subtitle: "与图形界面共用同一份缓存",
+		Title:    i18n.Text(loc, "同步状态", "Sync Status"),
+		Subtitle: i18n.Text(loc, "与图形界面共用同一份缓存", "Shared cache with Desktop"),
 		Level:    s.cardLevel(),
 		Body:     strings.Join(lines, "\n"),
 		Footer:   footer,
@@ -807,15 +931,16 @@ func (s *Sync) renderStatus(th theme.Theme, width, height int) string {
 
 // sessionLabel 返回会话状态短标签。
 func (s *Sync) sessionLabel() string {
+	loc := s.deps.Locale()
 	switch {
 	case s.deps.Sync == nil:
-		return "不可用"
+		return i18n.Text(loc, "不可用", "Unavailable")
 	case s.status.HasSession && s.status.Source == "gui":
-		return "可用（来自图形界面）"
+		return i18n.Text(loc, "可用（来自图形界面）", "Active (from Desktop)")
 	case s.status.HasSession:
-		return "可用"
+		return i18n.Text(loc, "可用", "Active")
 	default:
-		return "未登录"
+		return i18n.Text(loc, "未登录", "Not signed in")
 	}
 }
 

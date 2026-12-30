@@ -5,9 +5,9 @@
       <div class="w-14 h-14 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-4">
         <Icon name="timetable" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以同步您的个人专属课程表</p>
-      <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('common.notLoggedInTitle') }}</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">{{ t('timetable.loginPrompt') }}</p>
+      <UiButton variant="primary" size="sm" @click="openLoginModal">{{ t('common.loginNow') }}</UiButton>
     </UiCard>
 
     <UiCard v-else-if="isHolidayEgg && !showSemesterTimetable" class="py-10 px-6 text-center max-w-xl mx-auto">
@@ -16,10 +16,10 @@
         :alt="holidayEggSubtitle"
         class="w-64 sm:w-72 h-auto mx-auto mb-5 rounded-3xl object-contain"
       />
-      <h3 class="text-2xl font-bold text-[var(--md-sys-color-on-surface)] tracking-tight mb-1.5">假期快乐</h3>
+      <h3 class="text-2xl font-bold text-[var(--md-sys-color-on-surface)] tracking-tight mb-1.5">{{ t('dashboard.happyHoliday') }}</h3>
       <p class="text-[14px] text-[var(--md-sys-color-on-surface-variant)] mb-6">{{ holidayEggSubtitle }}</p>
       <UiButton variant="primary" size="md" @click="showSemesterTimetable = true">
-        查看本学期课程表
+        {{ t('timetable.viewTermTimetable') }}
       </UiButton>
     </UiCard>
 
@@ -32,7 +32,7 @@
             <div ref="weekPickerAnchorRef" class="relative flex items-center gap-1.5">
               <button
                 type="button"
-                aria-label="上一周"
+                :aria-label="t('timetable.prevWeek')"
                 :disabled="selectedWeek <= 1"
                 class="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] flex items-center justify-center transition-all duration-200 active:scale-95"
                 @click="prevWeek"
@@ -49,11 +49,11 @@
                 :aria-controls="weekPickerId"
                 :style="weekTriggerStyle"
                 class="h-9 px-4 rounded-full bg-[var(--app-color-card-surface)] hover:bg-[var(--md-sys-color-surface-container-low)] cursor-pointer min-w-[7.5rem] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98]"
-                title="点击选择教学周次"
+                :title="t('timetable.pickWeekTitle')"
                 @click="!supportsPopover && (showWeekPicker = !showWeekPicker)"
               >
                 <span class="text-[13px] sm:text-sm font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">
-                  第 {{ selectedWeek }} 周
+                  {{ formatWeek(selectedWeek) }}
                 </span>
                 <Icon
                   name="chevron-down"
@@ -64,7 +64,7 @@
 
               <button
                 type="button"
-                aria-label="下一周"
+                :aria-label="t('timetable.nextWeek')"
                 :disabled="selectedWeek >= semesterTeachingWeeks"
                 class="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-surface-container-highest)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] flex items-center justify-center transition-all duration-200 active:scale-95"
                 @click="nextWeek"
@@ -77,7 +77,7 @@
                 :id="weekPickerId"
                 ref="weekPickerRef"
                 :popover="supportsPopover ? 'auto' : undefined"
-                aria-label="选择教学周次"
+                :aria-label="t('timetable.pickWeekTitle')"
                 :style="weekPanelStyle"
                 :class="[
                   'week-picker-panel z-30 w-[min(320px,calc(100vw-2rem))] rounded-[var(--md-sys-shape-corner-extra-small)] bg-[var(--md-sys-color-surface-container)] p-4 shadow-[var(--md-sys-elevation-level2)] border-0',
@@ -86,9 +86,9 @@
                 @toggle="onWeekPickerToggle"
               >
                 <div class="flex items-center justify-between gap-2 mb-2.5">
-                  <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">选择教学周次</span>
+                  <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('timetable.pickWeekTitle') }}</span>
                   <span class="text-xs text-[var(--app-color-on-surface-muted)] num-tabular">
-                    {{ calendarWeekCountKnown ? `共 ${semesterTeachingWeeks} 周` : `暂列 ${semesterTeachingWeeks} 周` }}
+                    {{ calendarWeekCountKnown ? t('timetable.totalWeeksKnown', { n: semesterTeachingWeeks }) : t('timetable.totalWeeksTentative', { n: semesterTeachingWeeks }) }}
                   </span>
                 </div>
                 <div class="grid grid-cols-5 gap-1.5">
@@ -124,26 +124,26 @@
               ]"
               @click="toggleOnlyCurrentWeek"
             >
-              仅看本周课程
+              {{ t('timetable.onlyCurrentWeek') }}
             </button>
 
             <span
               v-if="scheduleAdvance.semesterCoursesFinished && !isSchoolHoliday"
               class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
-              本学期已结课 · 假期快乐
+              {{ t('timetable.termFinishedBanner') }}
             </span>
             <span
               v-else-if="mobileLayout === 'week' && scheduleAdvance.weekFinished && scheduleAdvance.hasNextWeek && selectedWeek === scheduleAdvance.nextWeek"
               class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
-              本周已结束 · 下周
+              {{ t('timetable.weekFinishedNext') }}
             </span>
             <span
               v-else-if="mobileLayout === 'day' && scheduleAdvance.todayFinished && scheduleAdvance.tomorrowWeek === selectedWeek && mobileSelectedDay === scheduleAdvance.tomorrowDay"
               class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] inline-flex items-center gap-1.5 select-none font-medium"
             >
-              今日已结束 · 明日
+              {{ t('timetable.todayFinishedTomorrow') }}
             </span>
 
             <span
@@ -151,7 +151,7 @@
               class="h-9 px-3.5 text-[13px] rounded-full bg-[var(--app-color-success-container)] text-[var(--app-color-success)] inline-flex items-center gap-1.5 select-none font-medium"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-success)]"></span>
-              {{ isSchoolHoliday ? '假期中' : '当前周' }}
+              {{ isSchoolHoliday ? t('week.holiday') : t('timetable.currentWeekBadge') }}
             </span>
             <button
               v-else
@@ -160,7 +160,7 @@
               @click="backToCurrentWeek"
             >
               <Icon name="refresh" customClass="w-3.5 h-3.5" />
-              回到本周
+              {{ t('timetable.backToCurrentWeek') }}
             </button>
           </div>
 
@@ -170,11 +170,11 @@
               <template #prefix>
                 <Icon name="plus" customClass="w-3.5 h-3.5" />
               </template>
-              添加实验/课程
+              {{ t('timetable.addLabOrCourse') }}
             </UiButton>
 
             <UiButton size="sm" variant="outline" @click="showNoticeImportModal = true">
-              AI 导入调课
+              {{ t('timetable.aiImportNotice') }}
             </UiButton>
 
             <UiButton
@@ -186,21 +186,21 @@
               <template #prefix>
                 <Icon name="swap" customClass="w-3.5 h-3.5" />
               </template>
-              {{ rescheduleMode ? '退出调课' : '调课模式' }}
+              {{ rescheduleMode ? t('timetable.exitReschedule') : t('timetable.rescheduleMode') }}
             </UiButton>
 
             <UiTabs
               :items="[
-                { label: '大节课表', value: 'combine' },
-                { label: '小节明细', value: 'base' }
+                { label: t('timetable.combineView'), value: 'combine' },
+                { label: t('timetable.baseView'), value: 'base' }
               ]"
               v-model="viewMode"
             />
 
             <UiTabs
               :items="[
-                { label: '整周', value: 'week' },
-                { label: '按日', value: 'day' }
+                { label: t('timetable.weekView'), value: 'week' },
+                { label: t('timetable.dayView'), value: 'day' }
               ]"
               v-model="layoutMode"
             />
@@ -216,14 +216,14 @@
               ]"
               @click="toggleHideEmptyWeekend"
             >
-              {{ hideEmptyWeekend ? '已隐周末' : '隐藏无课周末' }}
+              {{ hideEmptyWeekend ? t('timetable.weekendHidden') : t('timetable.hideEmptyWeekend') }}
             </button>
 
             <UiButton size="sm" variant="outline" @click="exportIcs">
               <template #prefix>
                 <Icon name="download" customClass="w-3.5 h-3.5" />
               </template>
-              导出 ICS
+              {{ t('timetable.exportIcsShort') }}
             </UiButton>
           </div>
         </div>
@@ -236,10 +236,10 @@
           <div class="flex items-center gap-2 min-w-0">
             <Icon name="swap" customClass="w-4 h-4 shrink-0" />
             <span v-if="!rescheduleSource">
-              调课模式（第 {{ selectedWeek }} 周）：点击或直接拖拽本周课程到目标格子调整位置与教室
+              {{ t('timetable.rescheduleBannerIdle', { week: formatWeek(selectedWeek) }) }}
             </span>
             <span v-else class="truncate">
-              已选「<strong>{{ rescheduleSource.courseName }}</strong>」（{{ rescheduleSourceLabel }}），请点击或拖拽至目标格子
+              {{ t('timetable.rescheduleBannerSelectedPrefix') }}<strong>{{ rescheduleSource.courseName }}</strong>{{ t('timetable.rescheduleBannerSelectedSuffix', { slot: rescheduleSourceLabel }) }}
             </span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -249,7 +249,7 @@
               variant="primary"
               @click="openRescheduleModalWithSource(rescheduleSource)"
             >
-              选择目标位置
+              {{ t('timetable.chooseTargetSlot') }}
             </UiButton>
             <UiButton
               v-if="rescheduleSource"
@@ -257,10 +257,10 @@
               variant="outline"
               @click="rescheduleSource = null"
             >
-              重选课程
+              {{ t('timetable.reselectCourse') }}
             </UiButton>
             <UiButton size="sm" variant="ghost" @click="exitRescheduleMode">
-              退出
+              {{ t('dashboard.exit') }}
             </UiButton>
           </div>
         </div>
@@ -274,7 +274,7 @@
         >
           <span class="flex flex-wrap items-center gap-2 text-[var(--md-sys-color-on-primary-container)]/80">
             <Icon name="process" customClass="w-3.5 h-3.5 text-[var(--md-sys-color-on-primary-container)]" />
-            <span>第 {{ selectedWeek }} 周教学阶段</span>
+            <span>{{ t('timetable.weekStageLabel', { week: formatWeek(selectedWeek) }) }}</span>
             <span class="inline-flex items-center gap-1.5 font-medium text-[var(--md-sys-color-on-primary-container)]">
               <span
                 v-for="part in stageHint.parts"
@@ -286,15 +286,15 @@
             </span>
           </span>
           <span class="inline-flex items-center gap-1 font-medium text-[var(--md-sys-color-on-primary-container)]">
-            查看教学进程
+            {{ t('timetable.viewProcessLink') }}
             <Icon name="chevron-right" customClass="w-3.5 h-3.5" />
           </span>
         </button>
 
         <div class="mt-3 pt-3 border-t border-[var(--app-color-outline-hairline)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--app-color-on-surface-muted)]">
-          <span>上次同步：<span class="num-tabular">{{ lastSyncText }}</span></span>
-          <span v-if="rescheduleMode">提示：仅针对第 {{ selectedWeek }} 周临时调课，支持单独修改教室</span>
-          <span v-else>点击课程块查看详情与调课 · 悬停或轻点网格「+」可快捷添加实验与课程</span>
+          <span>{{ t('dashboard.lastSync', { time: lastSyncText }) }}</span>
+          <span v-if="rescheduleMode">{{ t('timetable.rescheduleFooterHint', { week: formatWeek(selectedWeek) }) }}</span>
+          <span v-else>{{ t('timetable.defaultFooterHint') }}</span>
         </div>
         <LegacyLocalSchedules :records="legacyOverrides" :scope="localOverlayScope" @adopt="onAdoptLegacy" />
       </UiCard>
@@ -303,7 +303,7 @@
       <!-- 加载状态 -->
       <div v-if="loading" class="p-16 rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] text-center text-xs text-[var(--app-color-on-surface-muted)]">
         <UiLoadingIndicator size="lg" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-        正在从哈理工教务系统拉取最新课表...
+        {{ t('timetable.loading') }}
       </div>
 
       <template v-else>
@@ -345,7 +345,7 @@
             >
               <div class="w-24 shrink-0 px-2.5 py-2.5 border-r border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)]/60 flex flex-col justify-center items-center text-center num-tabular">
                 <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  {{ viewMode === 'combine' ? `第${slot.period}大节` : `第${slot.period}节` }}
+                  {{ viewMode === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) }}
                 </span>
                 <span class="text-xs text-[var(--app-color-on-surface-muted)] font-mono mt-0.5">{{ slot.time }}</span>
                 <span
@@ -397,7 +397,7 @@
                     class="w-full py-1.5 px-3 rounded-[var(--md-sys-shape-corner-medium)] border border-dashed border-[var(--md-sys-color-primary)] text-xs font-medium text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/35 hover:bg-[var(--md-sys-color-primary-container)]/60 cursor-pointer transition-colors"
                     @click="openRescheduleForTarget(mobileSelectedDay, slot.period)"
                   >
-                    调至此节次
+                    {{ t('timetable.moveToThisSlot') }}
                   </button>
                   <button
                     v-else-if="!rescheduleMode"
@@ -406,7 +406,7 @@
                     @click="openQuickAdd(mobileSelectedDay, slot.period)"
                   >
                     <Icon name="plus" customClass="w-3.5 h-3.5" />
-                    <span>加课 / 实验</span>
+                    <span>{{ t('timetable.addLabShort') }}</span>
                   </button>
                 </template>
                 <template v-else>
@@ -416,13 +416,13 @@
                     class="w-full h-full min-h-[40px] rounded-[var(--md-sys-shape-corner-medium)] border border-dashed border-[var(--md-sys-color-primary)] text-xs font-medium text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/30 hover:bg-[var(--md-sys-color-primary-container)]/55 cursor-pointer transition-colors"
                     @click="openRescheduleForTarget(mobileSelectedDay, slot.period)"
                   >
-                    点击调至{{ viewMode === 'combine' ? `第 ${slot.period} 大节` : `第 ${slot.period} 节` }}
+                    {{ t('timetable.tapMoveTo', { slot: viewMode === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) }) }}
                   </button>
                   <span
                     v-else-if="rescheduleMode && rescheduleSource && !isValidRescheduleTarget(mobileSelectedDay, slot.period)"
                     class="text-xs text-[var(--app-color-on-surface-muted)] px-1"
                   >
-                    原课程所在位置
+                    {{ t('timetable.originalSlot') }}
                   </span>
                   <button
                     v-else-if="!rescheduleMode"
@@ -431,9 +431,9 @@
                     @click="openQuickAdd(mobileSelectedDay, slot.period)"
                   >
                     <Icon name="plus" customClass="w-3.5 h-3.5" />
-                    <span>添加实验 / 课程</span>
+                    <span>{{ t('timetable.addLabOrCourse') }}</span>
                   </button>
-                  <span v-else class="text-[13px] text-[var(--app-color-on-surface-muted)]/65 px-1">无课</span>
+                  <span v-else class="text-[13px] text-[var(--app-color-on-surface-muted)]/65 px-1">{{ t('timetable.noClass') }}</span>
                 </template>
               </div>
             </div>
@@ -452,7 +452,7 @@
               :style="{ gridTemplateColumns: gridTemplate }"
             >
               <div class="p-3 text-center text-[var(--app-color-on-surface-muted)] border-r border-[var(--app-color-outline-hairline)] flex items-center justify-center">
-                节次 / 时间
+                {{ t('timetable.periodTimeCol') }}
               </div>
               <div
                 v-for="dayCol in visibleDayColumns"
@@ -489,7 +489,7 @@
                 class="p-2 border-r border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)]/55 flex flex-col justify-center items-center text-center num-tabular"
               >
                 <span class="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                  {{ viewMode === 'combine' ? `第 ${slot.period} 大节` : `第 ${slot.period} 节` }}
+                  {{ viewMode === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) }}
                 </span>
                 <span class="text-xs text-[var(--app-color-on-surface-muted)] font-mono mt-0.5 leading-tight">
                   {{ slot.time }}
@@ -531,7 +531,7 @@
                         : 'text-[var(--app-color-on-surface-muted)] opacity-85'
                   ]"
                 >
-                  {{ isDragTargetCell(dayNum, slot.period) ? '松手调至此处' : (isValidRescheduleTarget(dayNum, slot.period) ? '点击/拖至此处' : '原位置') }}
+                  {{ isDragTargetCell(dayNum, slot.period) ? t('timetable.dropHere') : (isValidRescheduleTarget(dayNum, slot.period) ? t('timetable.clickOrDropHere') : t('timetable.originSlotShort')) }}
                 </div>
 
                 <!-- 每节课就是一张卡片：点开后同一节点由 GSAP Flip 展开成详情大卡 -->
@@ -563,8 +563,8 @@
                 <button
                   v-if="!rescheduleMode"
                   type="button"
-                  :aria-label="`在${daysOfWeek[dayNum - 1]}${viewMode === 'combine' ? `第${slot.period}大节` : `第${slot.period}节`}添加实验或课程`"
-                  :title="`添加实验 / 课程（${daysOfWeek[dayNum - 1]} ${viewMode === 'combine' ? `第${slot.period}大节` : `第${slot.period}节`}）`"
+                  :aria-label="t('timetable.addAtSlotAria', { day: daysOfWeek[dayNum - 1], slot: viewMode === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) })"
+                  :title="t('timetable.addAtSlotTitle', { day: daysOfWeek[dayNum - 1], slot: viewMode === 'combine' ? t('timetable.periodBlock', { n: slot.period }) : t('timetable.period', { n: slot.period }) })"
                   :class="[
                     'tt-cell-add',
                     getVisibleCoursesForSlot(dayNum, slot.period).length === 0 ? 'tt-cell-add--empty' : 'tt-cell-add--corner'
@@ -572,7 +572,7 @@
                   @click.stop="openQuickAdd(dayNum, slot.period)"
                 >
                   <Icon name="plus" customClass="w-3.5 h-3.5" />
-                  <span v-if="getVisibleCoursesForSlot(dayNum, slot.period).length === 0" class="text-[11px] font-medium">添加</span>
+                  <span v-if="getVisibleCoursesForSlot(dayNum, slot.period).length === 0" class="text-[11px] font-medium">{{ t('common.add') }}</span>
                 </button>
               </div>
             </div>
@@ -581,7 +581,7 @@
       </template>
 
       <!-- 已停课课程 -->
-      <UiCard v-if="timetableCancelledCourses.length > 0" title="已停课课程" bodyClass="p-0">
+      <UiCard v-if="timetableCancelledCourses.length > 0" :title="t('timetable.cancelledTitle')" bodyClass="p-0">
         <div class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px]">
           <div
             v-for="item in timetableCancelledCourses"
@@ -591,16 +591,16 @@
             <div>
               <span class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">{{ item.sourceMatch?.courseName }}</span>
               <span class="text-[var(--app-color-on-surface-muted)] ml-2 num-tabular">
-                {{ `第 ${item.week} 周 · 周${item.sourceMatch?.originDay}第${item.sourceMatch?.originCombineSection}大节` }}
+                {{ `${formatWeek(item.week)} · ${formatWeekday(item.sourceMatch?.originDay)} ${t('timetable.periodBlock', { n: item.sourceMatch?.originCombineSection })}` }}
               </span>
             </div>
-            <UiButton size="sm" variant="ghost" @click="onRestoreCancelledCourse(item.id)">恢复显示</UiButton>
+            <UiButton size="sm" variant="ghost" @click="onRestoreCancelledCourse(item.id)">{{ t('timetable.restoreDisplay') }}</UiButton>
           </div>
         </div>
       </UiCard>
 
       <!-- 未固定节次课程 -->
-      <UiCard v-if="unarrangedCourses.length > 0" title="未安排固定节次 / 地点的课程（实践 / 实验 / 重修）" bodyClass="p-0">
+      <UiCard v-if="unarrangedCourses.length > 0" :title="t('timetable.unarrangedTitle')" bodyClass="p-0">
         <div class="divide-y divide-[var(--app-color-outline-hairline)] text-[13px]">
           <div
             v-for="item in unarrangedCourses"
@@ -612,13 +612,13 @@
               <span class="text-[var(--app-color-on-surface-muted)] ml-2 font-mono num-tabular">{{ item.courseId }}</span>
             </div>
             <div class="text-[var(--md-sys-color-on-surface-variant)] flex flex-wrap items-center gap-x-4 gap-y-1 num-tabular">
-              <span>教师：{{ item.teacher || '待定' }}</span>
-              <span>周次：{{ item.weeks || '全学期' }}</span>
+              <span>{{ t('timetable.teacherLabel', { name: item.teacher || t('exam.tbd') }) }}</span>
+              <span>{{ t('timetable.weeksLabel', { weeks: item.weeks || t('timetable.fullTerm') }) }}</span>
               <UiButton size="sm" variant="ghost" @click="openQuickAddFromUnarranged(item)">
                 <template #prefix>
                   <Icon name="plus" customClass="w-3.5 h-3.5" />
                 </template>
-                排入课表
+                {{ t('timetable.addToGrid') }}
               </UiButton>
             </div>
           </div>
@@ -700,6 +700,9 @@ import { isCourseActiveInWeek } from '@/utils/courseWeeks.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 import { stageDotClass, stageDotStyle } from '@/utils/teachingProcessSymbols.js';
 import { computeAnchoredFixedStyle, supportsAnchorPositionArea } from '@/utils/topLayer.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, formatWeekday, formatWeek } = useI18n();
 
 defineEmits(['navigate']);
 
@@ -741,12 +744,12 @@ const stageHint = computed(() => {
   const parts = stagesOfWeek(selectedWeek.value);
   if (!parts.length) return null;
   const meaningful = parts.filter(part => part.group !== 'idle');
-  if (!meaningful.length) return { text: '按课表正常上课', parts: [] };
+  if (!meaningful.length) return { text: t('timetable.regularClasses'), parts: [] };
   if (processMyClass.value) {
     return { text: meaningful.map(part => part.short || part.label).join(' / '), parts: meaningful };
   }
   const top = meaningful[0];
-  return { text: `${top.short || top.label} ${top.count} 个班`, parts: [top] };
+  return { text: `${top.short || top.label} (${t('process.classCount', { n: top.count })})`, parts: [top] };
 });
 
 /** 「仅看本周课程」开关：持久化到本地，下次进入课表页沿用 */
@@ -829,7 +832,7 @@ const holidayEggImage = computed(() =>
   scheduleAdvance.value.holidaySeason === 'winter' ? holidayWinterImg : holidaySummerImg
 );
 const holidayEggSubtitle = computed(() =>
-  scheduleAdvance.value.holidaySeason === 'winter' ? '去享受寒假吧' : '去享受暑假吧'
+  scheduleAdvance.value.holidaySeason === 'winter' ? t('timetable.enjoyWinter') : t('timetable.enjoySummer')
 );
 
 watch(
@@ -917,8 +920,8 @@ const weekPanelStyle = computed(() => {
   return supportsAnchor ? { positionAnchor: weekAnchorName } : weekFallbackStyle.value;
 });
 
-const daysOfWeek = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const shortDaysOfWeek = ['一', '二', '三', '四', '五', '六', '日'];
+const daysOfWeek = computed(() => [1, 2, 3, 4, 5, 6, 7].map(d => formatWeekday(d)));
+const shortDaysOfWeek = computed(() => [1, 2, 3, 4, 5, 6, 7].map(d => formatWeekday(d)));
 
 function dateForDay(day) {
   return timetableDayDate(currentWeek.value, selectedWeek.value, day);
@@ -978,13 +981,13 @@ function daySlotStatus(slot) {
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   if (nowMinutes >= range.startMinutes && nowMinutes <= range.endMinutes) {
-    return { label: '进行中', cls: 'bg-[var(--app-color-success-container)] text-[var(--app-color-success)]' };
+    return { label: t('timetable.slotOngoing'), cls: 'bg-[var(--app-color-success-container)] text-[var(--app-color-success)]' };
   }
   if (nowMinutes < range.startMinutes && range.startMinutes - nowMinutes <= 45) {
-    return { label: '即将开始', cls: 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' };
+    return { label: t('timetable.slotUpcoming'), cls: 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' };
   }
   if (nowMinutes > range.endMinutes) {
-    return { label: '已结束', cls: 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--app-color-on-surface-muted)]' };
+    return { label: t('exam.finished'), cls: 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--app-color-on-surface-muted)]' };
   }
   return null;
 }
@@ -1015,7 +1018,7 @@ const canHideWeekend = computed(() =>
 );
 
 const visibleDayColumns = computed(() => {
-  const all = daysOfWeek.map((dayName, idx) => ({ dayName, dayNum: idx + 1 }));
+  const all = daysOfWeek.value.map((dayName, idx) => ({ dayName, dayNum: idx + 1 }));
   if (hideEmptyWeekend.value && canHideWeekend.value) {
     return all.slice(0, 5);
   }
@@ -1150,8 +1153,8 @@ function onSelectReschedule(course) {
   if (!rescheduleSource.value) {
     if (!isCourseActiveThisWeek(course)) {
       showToast({
-        title: '非本周课程不可调课',
-        message: '请切换至该课程所在教学周后再进行单周临时调课',
+        title: t('timetable.toastNotThisWeek'),
+        message: t('timetable.toastNotThisWeekMsg'),
         type: 'warning'
       });
       return;
@@ -1178,8 +1181,8 @@ function openRescheduleForTarget(targetDay, targetPeriod) {
   const match = buildRescheduleSourceMatch(source, viewMode.value);
   if (!isDifferentRescheduleTarget(match, targetDay, targetPeriod, viewMode.value)) {
     showToast({
-      title: '目标位置未变化',
-      message: '请选择与原排课不同的星期或节次',
+      title: t('timetable.toastSameTarget'),
+      message: t('timetable.toastSameTargetMsg'),
       type: 'warning'
     });
     return;
@@ -1235,11 +1238,11 @@ function onOpenMovedOut(course) {
 
 function requireOverlayTerm() {
   if (localOverlayScope.value) return true;
-  showToast({title:'请先刷新教务数据，确认学期后再修改课表',type:'error'});
+  showToast({title: t('timetable.toastSyncBeforeEdit'),type:'error'});
   return false;
 }
 function onAdoptLegacy(kind,id) {
-  if (requireOverlayTerm() && adoptLegacyOverride(kind,id)) showToast({title:'已恢复到本学期',type:'success'});
+  if (requireOverlayTerm() && adoptLegacyOverride(kind,id)) showToast({title: t('timetable.toastAdopted'),type:'success'});
 }
 
 function onSaveReschedule(payload) {
@@ -1257,16 +1260,16 @@ function onSaveReschedule(payload) {
     });
     rescheduleModalState.customRecord = null;
     rescheduleSource.value = null;
-    showToast({ title: '已调整实验/课程位置', type: 'success' });
+    showToast({ title: t('timetable.toastUpdatedLab'), type: 'success' });
     return;
   }
 
   upsertTimetableReschedule(payload);
   rescheduleSource.value = null;
   const destWeek = payload.targetWeek || payload.week;
-  const weekPrefix = destWeek !== payload.week ? `第 ${payload.week}→${destWeek} 周` : `第 ${payload.week} 周`;
+  const weekPrefix = destWeek !== payload.week ? `${formatWeek(payload.week)}→${formatWeek(destWeek)}` : formatWeek(payload.week);
   showToast({
-    title: destWeek !== payload.week ? '跨周临时调课已保存' : '单周临时调课已保存',
+    title: destWeek !== payload.week ? t('timetable.toastCrossWeekSaved') : t('timetable.toastSingleWeekSaved'),
     message: `${weekPrefix} · ${formatDaySectionLabel(payload.targetDay, viewMode.value === 'base' ? payload.targetBaseSection : payload.targetCombineSection, viewMode.value)}`,
     type: 'success'
   });
@@ -1283,7 +1286,7 @@ function onRestoreRescheduleById(id) {
   removeTimetableReschedule(id);
   showRescheduleModal.value = false;
   rescheduleSource.value = null;
-  showToast({ title: '已还原原排课', type: 'success' });
+  showToast({ title: t('timetable.toastRestored'), type: 'success' });
 }
 
 function onHideCourseThisWeek(course) {
@@ -1292,16 +1295,16 @@ function onHideCourseThisWeek(course) {
   addTimetableCancelledCourse({
     week: selectedWeek.value,
     sourceMatch: buildRescheduleSourceMatch(course, viewMode.value),
-    reason: '本周停课'
+    reason: t('timetable.cancelReasonThisWeek')
   });
-  showToast({ title: `已停课第 ${selectedWeek.value} 周「${course.courseName}」`, type: 'success' });
+  showToast({ title: t('timetable.toastCancelledCourse', { week: formatWeek(selectedWeek.value), name: course.courseName }), type: 'success' });
 }
 
 function onRestoreCancelledCourse(id) {
   if (!requireOverlayTerm()) return;
   if (!id) return;
   removeTimetableCancelledCourse(id);
-  showToast({ title: '已恢复课程显示', type: 'success' });
+  showToast({ title: t('timetable.toastRestoredCourse'), type: 'success' });
 }
 
 function onApplyNoticeImport(result) {
@@ -1317,7 +1320,7 @@ function onApplyNoticeImport(result) {
     addTimetableCancelledCourse(result.record);
     selectedWeek.value = result.record.week;
   }
-  showToast({ title: '已导入调课通知', message: result.summary || result.courseName, type: 'success' });
+  showToast({ title: t('timetable.toastNoticeImported'), message: result.summary || result.courseName, type: 'success' });
 }
 
 function openQuickAdd(day = null, period = null) {
@@ -1369,8 +1372,8 @@ function onSaveCustomCourse(record) {
     selectedWeek.value = record.week;
   }
   showToast({
-    title: isUpdate ? '已更新课程信息' : '已添加到课表',
-    message: `第 ${record.week} 周 · ${record.courseName}`,
+    title: isUpdate ? t('timetable.toastCourseUpdated') : t('timetable.toastCourseAdded'),
+    message: `${formatWeek(record.week)} · ${record.courseName}`,
     type: 'success'
   });
 }
@@ -1385,7 +1388,7 @@ function onDeleteCustomCourseById(id) {
   if (!id) return;
   removeCustomCourse(id);
   showEditorModal.value = false;
-  showToast({ title: '已从课表移除', type: 'success' });
+  showToast({ title: t('timetable.toastCourseRemoved'), type: 'success' });
 }
 
 function slotDate(week, day, hour, minute) {
@@ -1407,7 +1410,7 @@ async function exportIcs() {
     c => !c.isMovedOut && isCourseActiveInWeek(c, selectedWeek.value)
   );
   if (weekCourses.length === 0) {
-    showToast({ title: '本周无可导出的课程', type: 'warning' });
+    showToast({ title: t('timetable.toastNoExportableWeek'), type: 'warning' });
     return;
   }
   const events = [];
@@ -1419,21 +1422,21 @@ async function exportIcs() {
     events.push({
       summary: c.courseName,
       location: c.location || '',
-      description: `教师: ${c.teacher || ''} 周次: ${c.weeks || '全学期'}${c.note ? ` 备注: ${c.note}` : ''}`,
+      description: `${t('timetable.teacherLabel', { name: c.teacher || '' })} ${t('timetable.weeksLabel', { weeks: c.weeks || t('timetable.fullTerm') })}${c.note ? ` ${c.note}` : ''}`,
       start: slotDate(selectedWeek.value, c.day, sh, sm),
       end: slotDate(selectedWeek.value, c.day, eh, em)
     });
   }
   if (events.length === 0) {
-    showToast({ title: '暂无可导出的课程数据', type: 'warning' });
+    showToast({ title: t('timetable.toastNoExportableData'), type: 'warning' });
     return;
   }
   const ics = buildIcsCalendar(events, { prodId: '-//BetterHRBUST//Timetable//CN' });
-  const result = await downloadIcs(`HRBUST_课表_第${selectedWeek.value}周.ics`, ics);
+  const result = await downloadIcs(`HRBUST_Timetable_W${selectedWeek.value}.ics`, ics);
   if (result === 'saved') {
-    showToast({ title: '日历已导出', message: `已保存第 ${selectedWeek.value} 周 ${events.length} 个课次`, type: 'success' });
+    showToast({ title: t('exam.icsExported'), message: t('timetable.icsSavedMsg', { week: formatWeek(selectedWeek.value), count: events.length }), type: 'success' });
   } else if (result === 'fallback') {
-    showToast({ title: '日历已开始下载', message: `第 ${selectedWeek.value} 周 ${events.length} 个课次，存入浏览器默认下载目录`, type: 'success' });
+    showToast({ title: t('exam.icsDownloaded'), message: t('timetable.icsDownloadedMsg', { week: formatWeek(selectedWeek.value), count: events.length }), type: 'success' });
   }
 }
 

@@ -5,9 +5,9 @@
     >
       <span class="inline-flex items-center gap-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
         <Icon name="send" customClass="w-3.5 h-3.5" />
-        回复该反馈
+        {{ t('reply.panelTitle') }}
       </span>
-      <span v-if="!autoDetected" class="ml-auto text-[11px] text-zinc-400 dark:text-zinc-500">联系方式中未识别到邮箱，可手动填写收件人</span>
+      <span v-if="!autoDetected" class="ml-auto text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('reply.noEmailHint') }}</span>
     </header>
 
     <div class="p-4 space-y-3.5">
@@ -16,14 +16,14 @@
         class="flex items-start gap-2 rounded-lg border border-amber-200/70 dark:border-amber-800/50 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300"
       >
         <Icon name="alert-triangle" customClass="w-3.5 h-3.5 mt-px shrink-0" />
-        <span>服务端尚未配置 SMTP 邮件服务，暂时无法发送回复。请联系超级管理员补全 SMTP 相关环境变量后重启服务。</span>
+        <span>{{ t('reply.smtpNotConfigured') }}</span>
       </p>
 
       <div>
-        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">收件邮箱</label>
+        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">{{ t('reply.recipient') }}</label>
         <UiInput
           v-model="recipient"
-          placeholder="例如：student@example.com"
+          :placeholder="t('reply.recipientPlaceholder')"
           :maxlength="maxRecipientLength"
           :disabled="!mailAvailable || sending"
         >
@@ -37,8 +37,8 @@
       <div v-if="templates.length">
         <p class="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
           <Icon name="sparkles" customClass="w-3 h-3" />
-          快捷文案
-          <span class="text-zinc-400 dark:text-zinc-500 font-normal">点击追加到正文末尾，不会覆盖已写内容</span>
+          {{ t('reply.quickTemplates') }}
+          <span class="text-zinc-400 dark:text-zinc-500 font-normal">{{ t('reply.quickTemplatesHint') }}</span>
         </p>
         <div class="flex flex-wrap gap-1.5">
           <button
@@ -55,17 +55,17 @@
       </div>
 
       <div>
-        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">邮件标题</label>
+        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">{{ t('reply.subject') }}</label>
         <UiInput
           v-model="subject"
-          placeholder="例如：关于您反馈的成绩页导出建议"
+          :placeholder="t('reply.subjectPlaceholder')"
           :maxlength="maxSubjectLength"
           :disabled="!mailAvailable || sending"
         />
       </div>
 
       <div>
-        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">邮件正文</label>
+        <label class="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">{{ t('reply.body') }}</label>
         <UiTextarea
           ref="textareaRef"
           v-model="body"
@@ -73,14 +73,14 @@
           :maxlength="maxBodyLength"
           :disabled="!mailAvailable || sending"
           :custom-class="flash ? 'ring-2 ring-rose-400/30 border-rose-300 dark:border-rose-800/70' : ''"
-          placeholder="向提交者说明处理结果、感谢反馈，或请其补充复现步骤…"
+          :placeholder="t('reply.bodyPlaceholder')"
         />
         <div class="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-zinc-400 dark:text-zinc-500">
           <span v-if="senderPreview" class="truncate">
-            发件人显示为
+            {{ t('reply.senderPreview') }}
             <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ senderPreview }}</span>
           </span>
-          <span v-else class="truncate">发件人显示名由服务端配置</span>
+          <span v-else class="truncate">{{ t('reply.senderServerConfig') }}</span>
           <span :class="body.length > maxBodyLength ? 'text-rose-500' : ''">{{ body.length }} / {{ maxBodyLength }}</span>
         </div>
       </div>
@@ -96,10 +96,10 @@
           <template #prefix>
             <Icon v-if="!sending" name="send" customClass="w-3.5 h-3.5" />
           </template>
-          发送回复
+          {{ t('reply.send') }}
         </UiButton>
-        <UiButton variant="ghost" size="sm" :disabled="sending || isBlank" @click="clearDraft">清空</UiButton>
-        <span class="ml-auto text-[11px] text-zinc-400 dark:text-zinc-500">发送成功后自动记入回复历史</span>
+        <UiButton variant="ghost" size="sm" :disabled="sending || isBlank" @click="clearDraft">{{ t('common.clear') }}</UiButton>
+        <span class="ml-auto text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('reply.historyNote') }}</span>
       </div>
     </div>
   </section>
@@ -114,6 +114,7 @@ import Icon from '@/components/icons/Icon.vue';
 import { adminApi, ErrorCode } from '@/services/api.js';
 import { useAuth } from '@/composables/useAuth.js';
 import { useToast } from '@/composables/useToast.js';
+import { useI18n } from '@/composables/useI18n.js';
 import { excerpt } from '@/utils/format.js';
 
 const props = defineProps({
@@ -141,6 +142,7 @@ const emit = defineEmits(['sent']);
 
 const { currentUser } = useAuth();
 const { showToast } = useToast();
+const { t } = useI18n();
 
 const maxSubjectLength = 120;
 const maxBodyLength = 4000;
@@ -176,12 +178,12 @@ const canSend = computed(
 );
 const recipientHint = computed(() => {
   const value = recipient.value.trim();
-  if (!value) return '该反馈的联系方式中没有可识别的邮箱，请手动填写收件邮箱';
-  if (!recipientValid.value) return '邮箱格式不正确，请检查后再发送';
+  if (!value) return t('reply.hintEmpty');
+  if (!recipientValid.value) return t('reply.hintInvalid');
   if (value.toLowerCase() === detectedEmail.value.toLowerCase()) {
-    return '已从联系方式中自动识别并填入，可直接修改为其他邮箱';
+    return t('reply.hintAuto');
   }
-  return '回复邮件将发送到该邮箱';
+  return t('reply.hintManual');
 });
 const recipientHintClass = computed(() => {
   const value = recipient.value.trim();
@@ -190,7 +192,7 @@ const recipientHintClass = computed(() => {
 });
 const senderPreview = computed(() => {
   if (!props.senderPrefix) return '';
-  const name = currentUser.value?.nickname || currentUser.value?.username || '管理员';
+  const name = currentUser.value?.nickname || currentUser.value?.username || t('reply.defaultAdmin');
   return `${props.senderPrefix}·${name}`;
 });
 
@@ -204,13 +206,13 @@ watch(
 );
 
 function defaultSubject() {
-  return `关于您在 BetterHRBUST 提交的反馈：${excerpt(props.feedback?.content, 18)}`;
+  return t('reply.defaultSubject', { excerpt: excerpt(props.feedback?.content, 18) });
 }
 
 function resetDraft() {
   recipient.value = detectedEmail.value;
   subject.value = defaultSubject();
-  body.value = '您好，感谢您对 BetterHRBUST 的关注与反馈！\n\n';
+  body.value = t('reply.defaultBody');
 }
 
 /** 清空草稿：收件人回到自动识别结果，标题与正文交给管理员重写 */
@@ -257,13 +259,13 @@ async function submit() {
       body: body.value
     });
     emit('sent', data.item);
-    showToast({ title: '回复邮件已发送', message: `收件人：${target}`, type: 'success' });
+    showToast({ title: t('reply.sentTitle'), message: t('reply.sentMsg', { email: target }), type: 'success' });
     resetDraft();
   } catch (error) {
     if (error?.code === ErrorCode.MAIL_NOT_CONFIGURED) {
       mailRejected.value = true;
     }
-    showToast({ title: '发送失败', message: error?.message || '请稍后重试', type: 'danger' });
+    showToast({ title: t('reply.sendFailedTitle'), message: error?.message || t('feedback.retryLater'), type: 'danger' });
   } finally {
     sending.value = false;
   }

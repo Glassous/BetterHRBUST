@@ -38,6 +38,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLanguagePickerChip
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.ui.components.TonalSurfaceCard
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
@@ -72,6 +75,43 @@ private val GuidePage.title: String get() = when (this) {
     GuidePage.PRIVACY -> "数据与隐私"
 }
 
+private fun GuidePage.localizedHint(english: Boolean): String = if (english) when (this) {
+    GuidePage.TIMETABLE -> "Tap the week label to browse the semester, toggle Week/Day view on the right, or pull to refresh."
+    GuidePage.WIDGET -> "Tap \"Add to Home Screen\", then confirm in your launcher."
+    GuidePage.WIDGET_UPDATE -> "Allow \"Alarms & reminders\" so desktop widgets refresh right after class and at midnight."
+    GuidePage.SCORES -> "Filter grades by semester below and tap any course for details."
+    GuidePage.EXAMS -> "Check upcoming exams with date, location, and countdown."
+    GuidePage.EVALUATION -> "Find Course Evaluation later under Mine → Academic Tools."
+    GuidePage.NEKOHUB -> "Re-enter NekoHub from Home, or find past papers under Mine → Academic Tools → Resources."
+    GuidePage.AI -> "Open the AI Assistant from the dock to chat or extract schedule changes from notices."
+    GuidePage.PRIVACY -> "Academic cache stays on your device. AI prompts go to your chosen provider. Replay this guide in Mine → Help & Guide."
+} else hint
+
+private fun GuidePage.localizedTitle(english: Boolean): String = if (english) when (this) {
+    GuidePage.TIMETABLE -> "View Your Schedule"
+    GuidePage.WIDGET -> "Add a Home Widget"
+    GuidePage.WIDGET_UPDATE -> "Keep Widgets on Time"
+    GuidePage.SCORES -> "Check Your Grades"
+    GuidePage.EXAMS -> "Track Your Exams"
+    GuidePage.EVALUATION -> "Course Evaluation"
+    GuidePage.NEKOHUB -> "Explore NekoHub"
+    GuidePage.AI -> "Configure AI Assistant"
+    GuidePage.PRIVACY -> "Data & Privacy"
+} else title
+
+private fun GuidePage.localizedEntryPrompt(visibleTab: Int, entered: Boolean, english: Boolean): String {
+    if (!english) return entryPrompt(visibleTab, entered)
+    val destination = manualEntryTab ?: return localizedHint(true)
+    if (entered) return localizedHint(true)
+    if (destination.ordinal != visibleTab) return "Tap \"${destination.labelEn}\" in the navigation bar"
+    return when (this) {
+        GuidePage.EVALUATION -> "Tap \"Course Evaluation\" to view pending evaluations."
+        GuidePage.NEKOHUB -> "Tap the NekoHub card to open the campus community."
+        GuidePage.AI -> "Tap \"AI Model Settings\" under AI Assistant to configure DeepSeek or a compatible API."
+        else -> localizedHint(true)
+    }
+}
+
 private fun GuidePage.entryPrompt(visibleTab: Int, entered: Boolean): String {
     val destination = manualEntryTab ?: return hint
     if (entered) return hint
@@ -93,6 +133,7 @@ internal fun LiveGuideControls(
     onNext: () -> Unit
 ) {
     val waiting = page.manualEntryTab != null && !entryOpened
+    val english = isEnglish()
     val colors = MaterialTheme.colorScheme
     val ringScale = remember { Animatable(1f) }
     LaunchedEffect(page) {
@@ -134,9 +175,11 @@ internal fun LiveGuideControls(
                         },
                         label = "guideHeading"
                     ) { step ->
-                        Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(step.localizedTitle(english), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(8.dp))
+                    AppLanguagePickerChip()
+                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier.graphicsLayer {
                             scaleX = ringScale.value
@@ -163,7 +206,7 @@ internal fun LiveGuideControls(
                     }
                 }
                 AnimatedContent(
-                    targetState = page to (LocalSpotlight.current?.hint ?: page.entryPrompt(visibleTab, entryOpened)),
+                    targetState = page to (LocalSpotlight.current?.hint ?: page.localizedEntryPrompt(visibleTab, entryOpened, english)),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     transitionSpec = {
                         val direction = targetState.first.ordinal.compareTo(initialState.first.ordinal)
@@ -190,7 +233,7 @@ internal fun LiveGuideControls(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("上一步")
+                            Text(L("上一步", "Back"))
                         }
                     }
                     Spacer(Modifier.weight(1f))
@@ -216,9 +259,9 @@ internal fun LiveGuideControls(
                         colors = ButtonDefaults.buttonColors(containerColor = actionColor, contentColor = actionInk)
                     ) {
                         val action = when {
-                            waiting -> "稍后设置"
-                            page == GuidePage.PRIVACY -> "结束导览"
-                            else -> "下一步"
+                            waiting -> L("稍后设置", "Set up later")
+                            page == GuidePage.PRIVACY -> L("结束导览", "Finish")
+                            else -> L("下一步", "Next")
                         }
                         Crossfade(action, animationSpec = tween(180), label = "guideActionLabel") { Text(it) }
                         if (page != GuidePage.PRIVACY) {

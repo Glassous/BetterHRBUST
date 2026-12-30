@@ -742,9 +742,9 @@ enum ConnectionMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .direct: return "校园网直连"
-        case .atrust: return "校外 aTrust"
-        case .custom: return "自定义"
+        case .direct: return L10n.t("校园网直连", "Campus Direct")
+        case .atrust: return L10n.t("校外 aTrust", "Off-Campus aTrust VPN")
+        case .custom: return L10n.t("自定义", "Custom")
         }
     }
 }
@@ -754,9 +754,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: return "系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return L10n.t("跟随系统", "System Default")
+        case .light: return L10n.t("浅色", "Light")
+        case .dark: return L10n.t("深色", "Dark")
         }
     }
 }
@@ -771,10 +771,10 @@ enum AppTab: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .ai: return "AI"
-        case .dashboard: return "概览"
-        case .timetable: return "课表"
-        case .academic: return "学业"
-        case .mine: return "我的"
+        case .dashboard: return L10n.t("概览", "Overview")
+        case .timetable: return L10n.t("课表", "Schedule")
+        case .academic: return L10n.t("学业", "Academics")
+        case .mine: return L10n.t("我的", "Profile")
         }
     }
     var icon: String {
@@ -883,32 +883,33 @@ enum SecondaryPage: String, Identifiable, Hashable {
     case aiAssistant, teachingProcess, examHistory, program, classrooms
     case courses, profile, evaluation, elective, resources, portalNews, portalFiles
     case portalAllNotices, portalAllNews, courseLibrary, nativeEntries
-    case nekoHub, feedback, licenses, campusServices, webContainer
+    case nekoHub, feedback, licenses, campusServices, language, webContainer
     var id: String { rawValue }
 
     var sidebarTitle: String {
         switch self {
-        case .aiAssistant: return "AI 助手"
-        case .teachingProcess: return "教学进程"
-        case .examHistory: return "全部考试"
-        case .program: return "培养方案"
-        case .classrooms: return "自习空教室"
-        case .courses: return "课程名录"
-        case .profile: return "学籍档案"
-        case .evaluation: return "教学评价"
-        case .elective: return "选课中心"
-        case .resources: return "资料查找"
-        case .portalNews: return "教务动态"
-        case .portalFiles: return "教务资料"
-        case .portalAllNotices: return "全部公告"
-        case .portalAllNews: return "全部新闻"
-        case .courseLibrary: return "课程库检索"
-        case .nativeEntries: return "教务原生功能"
+        case .aiAssistant: return L10n.t("AI 助手", "AI Assistant")
+        case .teachingProcess: return L10n.t("教学进程", "Academic Calendar & Phases")
+        case .examHistory: return L10n.t("全部考试", "All Exams")
+        case .program: return L10n.t("培养方案", "Academic Plan")
+        case .classrooms: return L10n.t("自习空教室", "Available Classrooms")
+        case .courses: return L10n.t("课程名录", "Course Directory")
+        case .profile: return L10n.t("学籍档案", "Enrollment Record")
+        case .evaluation: return L10n.t("教学评价", "Course Evaluation")
+        case .elective: return L10n.t("选课中心", "Course Registration")
+        case .resources: return L10n.t("资料查找", "Resource Finder")
+        case .portalNews: return L10n.t("教务动态", "Academic News")
+        case .portalFiles: return L10n.t("教务资料", "Academic Downloads")
+        case .portalAllNotices: return L10n.t("全部公告", "All Notices")
+        case .portalAllNews: return L10n.t("全部新闻", "All News")
+        case .courseLibrary: return L10n.t("课程库检索", "Course Catalog")
+        case .nativeEntries: return L10n.t("教务原生功能", "Portal Direct Links")
         case .nekoHub: return "NekoHub"
-        case .feedback: return "意见反馈"
-        case .licenses: return "开源清单"
-        case .campusServices: return "校园服务"
-        case .webContainer: return "教务原站"
+        case .feedback: return L10n.t("意见反馈", "Feedback")
+        case .licenses: return L10n.t("开源清单", "Open Source Licenses")
+        case .campusServices: return L10n.t("校园服务", "Campus Services")
+        case .language: return L10n.t("语言", "Language")
+        case .webContainer: return L10n.t("教务原站", "Academic Portal")
         }
     }
 
@@ -934,6 +935,7 @@ enum SecondaryPage: String, Identifiable, Hashable {
         case .feedback: return "bubble.left.and.exclamationmark.bubble.right.fill"
         case .licenses: return "doc.text.fill"
         case .campusServices: return "globe"
+        case .language: return "globe"
         case .webContainer: return "safari"
         }
     }

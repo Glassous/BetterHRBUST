@@ -61,20 +61,20 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							Fit:    ui.Contain,
 						})
 					}
-					md3e.HeadlineText(c, "假期快乐", md3e.TextOptions{
+					md3e.HeadlineText(c, s.T("desktop.tt.happyHoliday"), md3e.TextOptions{
 						Role:       tokens.HeadlineSmall,
 						Emphasized: true,
 						Color:      cs.OnSurface,
 					})
-					seasonText := "去享受暑假吧"
+					seasonText := s.T("desktop.tt.enjoySummer")
 					if adv.HolidaySeason == "winter" {
-						seasonText = "去享受寒假吧"
+						seasonText = s.T("desktop.tt.enjoyWinter")
 					}
 					md3e.BodyText(c, seasonText, md3e.TextOptions{
 						Role:  tokens.BodyMedium,
 						Color: cs.OnSurfaceVariant,
 					})
-					if md3e.Button(c.Key("tt-show-semester-btn"), "查看本学期课程表", md3e.ButtonOptions{
+					if md3e.Button(c.Key("tt-show-semester-btn"), s.T("desktop.tt.viewSemester"), md3e.ButtonOptions{
 						Variant:     md3e.ButtonTonal,
 						Size:        tokens.SizeM,
 						LeadingIcon: symbols.CalendarToday.Draw,
@@ -99,13 +99,13 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-						md3e.HeadlineText(c, "课程表", md3e.TextOptions{
+						md3e.HeadlineText(c, s.T("desktop.tt.title"), md3e.TextOptions{
 							Role:       tokens.HeadlineSmall,
 							Emphasized: true,
 							Color:      cs.OnSurface,
 						})
 
-						if md3e.IconButton(c.Key("tt-prev-week"), "上一周", symbols.ChevronLeft.Draw, md3e.IconButtonOptions{
+						if md3e.IconButton(c.Key("tt-prev-week"), s.T("desktop.tt.prevWeek"), symbols.ChevronLeft.Draw, md3e.IconButtonOptions{
 							Variant:  md3e.IconButtonTonal,
 							Size:     tokens.SizeXS,
 							Disabled: s.Timetable.Week <= 1,
@@ -113,15 +113,15 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							s.Timetable.Week--
 						}
 
-						weekLabel := fmt.Sprintf("第 %d 周", s.Timetable.Week)
+						weekLabel := s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", s.Timetable.Week))
 						if hasWeek && s.Timetable.Week == curWeek {
-							weekLabel += " · 本周"
+							weekLabel += " · " + s.T("desktop.tt.thisWeek")
 						}
 						weekBtn := md3e.Button(c.Key("tt-week-picker-btn"), weekLabel, md3e.ButtonOptions{
 							Variant:      md3e.ButtonTonal,
 							Size:         tokens.SizeXS,
 							TrailingIcon: symbols.ArrowDropDown.Draw,
-							Label:        "选择教学周",
+							Label:        s.T("desktop.tt.selectWeek"),
 						})
 						if weekBtn.Clicked() {
 							s.Timetable.WeekPopoverOpen = !s.Timetable.WeekPopoverOpen
@@ -130,11 +130,11 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						theme.Popover(c.Key("tt-week-popover"), weekBtn, &s.Timetable.WeekPopoverOpen, func() {
 							buildWeekPickerPopover(c, s, cs, curWeek, hasWeek, totalWeeks)
 						}, md3e.PopoverOptions{
-							Label:    "选择教学周",
+							Label:    s.T("desktop.tt.selectWeek"),
 							MinWidth: 280,
 						})
 
-						if md3e.IconButton(c.Key("tt-next-week"), "下一周", symbols.ChevronRight.Draw, md3e.IconButtonOptions{
+						if md3e.IconButton(c.Key("tt-next-week"), s.T("desktop.tt.nextWeek"), symbols.ChevronRight.Draw, md3e.IconButtonOptions{
 							Variant:  md3e.IconButtonTonal,
 							Size:     tokens.SizeXS,
 							Disabled: s.Timetable.Week >= totalWeeks,
@@ -143,19 +143,19 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 						}
 
 						if adv.SemesterCoursesFinished && hasWeek {
-							theme.MetricPill(c, "本学期已结课 · 假期快乐", theme.MetricPillOptions{
+							theme.MetricPill(c, s.T("desktop.tt.semesterDone"), theme.MetricPillOptions{
 								ContainerColor: cs.TertiaryContainer,
 								ContentColor:   cs.OnTertiaryContainer,
 								Radius:         theme.RadiusBentoTag,
 							})
 						} else if !s.Timetable.AgendaMode && adv.WeekFinished && adv.HasNextWeek && s.Timetable.Week == adv.NextWeek {
-							theme.MetricPill(c, "本周已结束 · 下周", theme.MetricPillOptions{
+							theme.MetricPill(c, s.T("desktop.tt.weekDone"), theme.MetricPillOptions{
 								ContainerColor: cs.SecondaryContainer,
 								ContentColor:   cs.OnSecondaryContainer,
 								Radius:         theme.RadiusBentoTag,
 							})
 						} else if s.Timetable.AgendaMode && adv.TodayFinished && adv.HasNextDayWeek && s.Timetable.SelectedDay == adv.NextDay.Weekday() && s.Timetable.Week == adv.NextDayWeek {
-							theme.MetricPill(c, "今日已结束 · 明日", theme.MetricPillOptions{
+							theme.MetricPill(c, s.T("desktop.tt.todayDone"), theme.MetricPillOptions{
 								ContainerColor: cs.SecondaryContainer,
 								ContentColor:   cs.OnSecondaryContainer,
 								Radius:         theme.RadiusBentoTag,
@@ -170,11 +170,11 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							secIdx = 1
 						}
 						theme.GlassSegmentedTabs(c.Key("tt-section-mode"), []md3e.TabItem{
-							{Key: "combine", Label: "大节 (6)"},
-							{Key: "base", Label: "小节 (12)"},
+							{Key: "combine", Label: s.T("desktop.tt.block6")},
+							{Key: "base", Label: s.T("desktop.tt.period12")},
 						}, md3e.PillTabsOptions{
 							Selected: &secIdx,
-							Label:    "节次模式",
+							Label:    s.T("desktop.tt.unitMode"),
 							Changed: func(i int) {
 								s.Timetable.BaseMode = i == 1
 							},
@@ -186,21 +186,21 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 							viewIdx = 1
 						}
 						theme.GlassSegmentedTabs(c.Key("tt-view-mode"), []md3e.TabItem{
-							{Key: "grid", Label: "周网格", Icon: symbols.ViewModule.Draw},
-							{Key: "agenda", Label: "当日日程", Icon: symbols.ViewList.Draw},
+							{Key: "grid", Label: s.T("desktop.tt.viewGrid"), Icon: symbols.ViewModule.Draw},
+							{Key: "agenda", Label: s.T("desktop.tt.viewAgenda"), Icon: symbols.ViewList.Draw},
 						}, md3e.PillTabsOptions{
 							Selected: &viewIdx,
-							Label:    "课表视图模式",
+							Label:    s.T("desktop.tt.viewMode"),
 							Changed: func(i int) {
 								s.Timetable.AgendaMode = i == 1
 							},
 						})
 
-						md3e.FilterChip(c.Key("tt-active-only"), &s.Timetable.ActiveOnly, "仅看本周", md3e.FilterChipOptions{
+						md3e.FilterChip(c.Key("tt-active-only"), &s.Timetable.ActiveOnly, s.T("desktop.tt.activeOnly"), md3e.FilterChipOptions{
 							LeadingIcon: symbols.FilterList.Draw,
 						})
 
-						md3e.FilterChip(c.Key("tt-hide-weekend"), &s.Timetable.HideEmptyWeekend, "智能隐藏无课周末", md3e.FilterChipOptions{
+						md3e.FilterChip(c.Key("tt-hide-weekend"), &s.Timetable.HideEmptyWeekend, s.T("desktop.tt.hideWeekend"), md3e.FilterChipOptions{
 							LeadingIcon: symbols.VisibilityOff.Draw,
 							OnChanged: func(selected bool) {
 								s.SetHideEmptyWeekend(selected)
@@ -237,11 +237,11 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 			theme.TonalSurfaceCard(c.Key("tt-cancelled-card"), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
 					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-						md3e.TitleText(c, fmt.Sprintf("第 %d 周已停课课程（%d 门）", s.Timetable.Week, len(weekCancelled)), md3e.TextOptions{
+						md3e.TitleText(c, s.T("desktop.tt.cancelledHdr", "week", fmt.Sprintf("%d", s.Timetable.Week), "n", fmt.Sprintf("%d", len(weekCancelled))), md3e.TextOptions{
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
-						theme.StatusPill(c, "按周停课", theme.StatusDanger, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
+						theme.StatusPill(c, s.T("desktop.tt.cancelledTag"), theme.StatusDanger, theme.StatusPillOptions{Radius: theme.RadiusBentoTag})
 					})
 					for i, item := range weekCancelled {
 						itemCopy := item
@@ -258,13 +258,13 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 										Role:       tokens.LabelLarge,
 										Emphasized: true,
 									})
-									md3e.LabelText(c, fmt.Sprintf("第 %d 周 · %s第 %d 大节", itemCopy.Week, query.WeekdayNames[itemCopy.SourceMatch.OriginDay], itemCopy.SourceMatch.OriginCombineSection), md3e.TextOptions{
+									md3e.LabelText(c, s.T("desktop.tt.cancelledMeta", "week", fmt.Sprintf("%d", itemCopy.Week), "day", app.WeekdayShort(s.Locale(), itemCopy.SourceMatch.OriginDay), "sec", fmt.Sprintf("%d", itemCopy.SourceMatch.OriginCombineSection)), md3e.TextOptions{
 										Role:        tokens.LabelSmall,
 										Color:       cs.OnSurfaceVariant,
 										TabularNums: true,
 									})
 								})
-								if md3e.Button(c.Key(fmt.Sprintf("tt-can-restore-%d", i)), "恢复显示", md3e.ButtonOptions{
+								if md3e.Button(c.Key(fmt.Sprintf("tt-can-restore-%d", i)), s.T("desktop.tt.restoreShow"), md3e.ButtonOptions{
 									Variant:     md3e.ButtonTonal,
 									Size:        tokens.SizeXS,
 									LeadingIcon: symbols.Replay.Draw,
@@ -284,7 +284,7 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 		if len(unarranged) > 0 {
 			theme.TonalSurfaceCard(c.Key("tt-unarranged-card"), func() {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
-					md3e.TextWith(c, fmt.Sprintf("未安排上课时间的课程（%d 门）", len(unarranged)), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.tt.unarrangedHdr", "n", fmt.Sprintf("%d", len(unarranged))), md3e.TextOptions{
 						Role:       tokens.TitleSmall,
 						Emphasized: true,
 					})
@@ -328,12 +328,12 @@ func buildTimetableView(c *ui.Context, s *app.State) {
 func buildWeekPickerPopover(c *ui.Context, s *app.State, cs tokens.ColorScheme, curWeek int, hasWeek bool, totalWeeks int) {
 	ui.Column(c).FillWidth().Padding(12).Gap(10).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			md3e.TextWith(c, "切换教学周", md3e.TextOptions{
+			md3e.TextWith(c, s.T("desktop.tt.switchWeek"), md3e.TextOptions{
 				Role:       tokens.TitleSmall,
 				Emphasized: true,
 			})
 			if hasWeek && curWeek >= 1 && curWeek <= totalWeeks {
-				if md3e.Button(c.Key("tt-jump-cur-week"), fmt.Sprintf("回到本周（第 %d 周）", curWeek), md3e.ButtonOptions{
+				if md3e.Button(c.Key("tt-jump-cur-week"), s.T("desktop.tt.jumpCurWeek", "week", fmt.Sprintf("%d", curWeek)), md3e.ButtonOptions{
 					Variant: md3e.ButtonText,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -355,7 +355,7 @@ func buildWeekPickerPopover(c *ui.Context, s *app.State, cs tokens.ColorScheme, 
 				if md3e.Button(c.Key(fmt.Sprintf("tt-pick-w-%d", w)), fmt.Sprintf("%d", w), md3e.ButtonOptions{
 					Variant: variant,
 					Size:    tokens.SizeXS,
-					Label:   fmt.Sprintf("第 %d 周", w),
+					Label:   s.T("desktop.dash.weekNum", "n", fmt.Sprintf("%d", w)),
 				}).Clicked() {
 					s.Timetable.Week = w
 					s.Timetable.WeekPopoverOpen = false
@@ -710,7 +710,7 @@ func buildTimetableAgenda(c *ui.Context, s *app.State, th *md3e.Theme, cells []m
 				if s.Timetable.SelectedDay == day {
 					variant = md3e.ButtonFilled
 				}
-				if md3e.Button(c.Key(fmt.Sprintf("tt-agenda-day-%d", day)), query.WeekdayNames[day]+dateTag, md3e.ButtonOptions{
+				if md3e.Button(c.Key(fmt.Sprintf("tt-agenda-day-%d", day)), app.WeekdayShort(s.Locale(), day)+dateTag, md3e.ButtonOptions{
 					Variant: variant,
 					Size:    tokens.SizeXS,
 				}).Clicked() {
@@ -732,7 +732,7 @@ func buildTimetableAgenda(c *ui.Context, s *app.State, th *md3e.Theme, cells []m
 		if len(dayCells) == 0 {
 			theme.TonalSurfaceCard(c.Key("tt-agenda-empty"), func() {
 				ui.Box(c).FillWidth().Padding(24).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					md3e.TextWith(c, fmt.Sprintf("第 %d 周 %s 暂无排课", s.Timetable.Week, query.WeekdayNames[s.Timetable.SelectedDay]), md3e.TextOptions{
+					md3e.TextWith(c, s.T("desktop.tt.emptyDay", "week", fmt.Sprintf("%d", s.Timetable.Week), "day", app.WeekdayShort(s.Locale(), s.Timetable.SelectedDay)), md3e.TextOptions{
 						Role:  tokens.BodyLarge,
 						Color: cs.OnSurfaceVariant,
 					})
@@ -783,7 +783,7 @@ func buildTimetableAgenda(c *ui.Context, s *app.State, th *md3e.Theme, cells []m
 						})
 					})
 					if slot != "" {
-						theme.MetricPill(c, fmt.Sprintf("第%d节 %s", cellCopy.SectionIndex, slot), theme.MetricPillOptions{
+						theme.MetricPill(c, s.T("desktop.tt.sectionSlot", "sec", fmt.Sprintf("%d", cellCopy.SectionIndex), "slot", slot), theme.MetricPillOptions{
 							ContainerColor: cs.SurfaceContainer,
 							ContentColor:   cs.OnSurface,
 							TabularNums:    true,
@@ -835,7 +835,7 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 	credit, hasCredit := lookupCourseCredit(s.Snapshot.CurrentCourses(), cell)
 
 	theme.AlertDialog(c.Key("tt-course-detail-dialog"), &s.Timetable.DetailOpen, md3e.AlertDialogOptions{
-		Label:          nonEmptyText(cell.CourseName, "课程详情"),
+		Label:          nonEmptyText(cell.CourseName, s.T("desktop.tt.courseDetail")),
 		DismissOnScrim: true,
 		Width:          440,
 		Content: func() ui.Element {
@@ -863,7 +863,7 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 						ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
 							ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 								detailIcon(c, symbols.NearMe.Draw, cc.Content.Alpha(0.78))
-								md3e.BodyText(c, nonEmptyText(cell.Location, "地点待定"), md3e.TextOptions{
+								md3e.BodyText(c, nonEmptyText(cell.Location, s.T("desktop.tt.locationTBD")), md3e.TextOptions{
 									Role:       tokens.BodyMedium,
 									Emphasized: true,
 									Color:      cc.Content.Alpha(0.90),
@@ -897,19 +897,19 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 					Padding(10, 16, 10, 16).
 					Gap(2).
 					Children(func() {
-						detailIconRow(c, cs, symbols.CalendarToday.Draw, "上课周次", nonEmptyText(cell.Weeks, "全学期"))
-						detailIconRow(c, cs, symbols.Schedule.Draw, "时间安排", fmt.Sprintf("%s · 第 %d 节（%s）", query.WeekdayNames[cell.Day], cell.SectionIndex, slot))
+						detailIconRow(c, cs, symbols.CalendarToday.Draw, s.T("desktop.tt.rowWeeks"), nonEmptyText(cell.Weeks, s.T("desktop.tt.allTerm")))
+						detailIconRow(c, cs, symbols.Schedule.Draw, s.T("desktop.tt.rowTime"), s.T("desktop.tt.timeFmt", "day", app.WeekdayShort(s.Locale(), cell.Day), "sec", fmt.Sprintf("%d", cell.SectionIndex), "slot", slot))
 						if !cell.IsCustom && hasCredit {
-							detailIconRow(c, cs, symbols.Badge.Draw, "学分", app.FormatCredits(credit)+" 学分")
+							detailIconRow(c, cs, symbols.Badge.Draw, s.T("desktop.tt.rowCredits"), s.T("desktop.plan.creditFmt", "credit", app.FormatCredits(credit)))
 						}
 						if origin := timetableOriginSummary(s, cell); origin != "" {
-							detailIconRow(c, cs, symbols.SwapHoriz.Draw, "原排课", origin)
+							detailIconRow(c, cs, symbols.SwapHoriz.Draw, s.T("desktop.tt.rowOrigin"), origin)
 						}
 						if cell.HoursType != "" {
-							detailIconRow(c, cs, symbols.Description.Draw, "课程类型", cell.HoursType)
+							detailIconRow(c, cs, symbols.Description.Draw, s.T("desktop.tt.rowType"), cell.HoursType)
 						}
 						if cell.Note != "" {
-							detailIconRow(c, cs, symbols.Notes.Draw, "备注", cell.Note)
+							detailIconRow(c, cs, symbols.Notes.Draw, s.T("desktop.tt.rowNote"), cell.Note)
 						}
 					})
 
@@ -919,7 +919,7 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 			})
 		},
 		Confirm: &md3e.DialogAction{
-			Label: "知道了",
+			Label: s.T("desktop.common.gotIt"),
 		},
 	})
 }
@@ -1087,10 +1087,10 @@ func timetableOriginSummary(s *app.State, cell model.TimetableCell) string {
 		source := record.SourceMatch
 		parts := make([]string, 0, 4)
 		if source.OriginDay >= 1 && source.OriginDay <= len(query.WeekdayNames)-1 {
-			parts = append(parts, query.WeekdayNames[source.OriginDay])
+			parts = append(parts, app.WeekdayShort(s.Locale(), source.OriginDay))
 		}
 		if source.OriginCombineSection > 0 {
-			parts = append(parts, fmt.Sprintf("第 %d 大节", source.OriginCombineSection))
+			parts = append(parts, s.T("desktop.tt.blockNum", "n", fmt.Sprintf("%d", source.OriginCombineSection)))
 		}
 		if source.OriginLocation != "" {
 			parts = append(parts, "@"+source.OriginLocation)

@@ -5,21 +5,21 @@
       <div class="w-14 h-14 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-4">
         <Icon name="score" customClass="w-6 h-6" />
       </div>
-      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">未登录教务系统</h3>
-      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">请登录哈理工教务在线以查询您的全部学期成绩与GPA分析</p>
-      <UiButton variant="primary" size="sm" @click="openLoginModal">立即登录</UiButton>
+      <h3 class="text-base font-semibold text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('common.notLoggedInTitle') }}</h3>
+      <p class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mb-5">{{ t('score.loginPrompt') }}</p>
+      <UiButton variant="primary" size="sm" @click="openLoginModal">{{ t('common.loginNow') }}</UiButton>
     </UiCard>
 
     <template v-else>
       <!-- 数据口径概要 -->
       <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)]">
         <div class="num-tabular">
-          共 <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ rawScores.length }}</strong> 条记录，
-          去重后 <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ stats.courseCount }}</strong> 门必修课
+          {{ t('score.scopeSummaryPrefix') }} <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ rawScores.length }}</strong> {{ t('score.scopeSummaryMid') }}
+          <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{{ stats.courseCount }}</strong> {{ t('score.scopeSummarySuffix') }}
           <span class="mx-2 text-[var(--md-sys-color-outline-variant)]">·</span>
           <span class="text-[var(--app-color-on-surface-muted)]">{{ statsScopeNote }}</span>
         </div>
-        <div class="text-[var(--app-color-on-surface-muted)] num-tabular shrink-0">上次同步：{{ lastSyncText }}</div>
+        <div class="text-[var(--app-color-on-surface-muted)] num-tabular shrink-0">{{ t('dashboard.lastSync', { time: lastSyncText }) }}</div>
       </div>
 
       <!-- 顶部 4 栏关键指标（按主内容宽度重排，避免 AI 面板挤压） -->
@@ -32,26 +32,26 @@
           decor-position="bottom-right"
           :decor-size="104"
         >
-          <div class="text-[13px] font-semibold opacity-80">平均学分绩点 (五分制 GPA)</div>
+          <div class="text-[13px] font-semibold opacity-80">{{ t('score.gpaCardTitle') }}</div>
           <div class="flex items-baseline gap-1.5 mt-2">
             <span class="text-[36px] leading-none font-bold num-tabular">{{ stats.gpaAvailable ? stats.gpa.toFixed(2) : '—' }}</span>
             <span class="text-[13px] opacity-65 num-tabular">/ 5.0</span>
           </div>
           <div v-if="stats.gpaAvailable" class="mt-3">
-            <UiWavyProgress :progress="Math.min(1, Math.max(0, stats.gpa / 5))" tone="primary" label="GPA 进度" />
+            <UiWavyProgress :progress="Math.min(1, Math.max(0, stats.gpa / 5))" tone="primary" :label="t('score.gpaProgressAria')" />
           </div>
-          <div class="text-[12.5px] opacity-75 mt-2">60 分 = 1 绩点，每分 +0.1</div>
-          <div class="text-[12.5px] opacity-75 mt-1">{{ stats.gpaAvailable ? `已出分 ${stats.gradedCourseCount} 门 · ${stats.gradedCredits} 学分` : '暂无可计算绩点的必修成绩' }}</div>
+          <div class="text-[12.5px] opacity-75 mt-2">{{ t('score.gpaFormulaHint') }}</div>
+          <div class="text-[12.5px] opacity-75 mt-1">{{ stats.gpaAvailable ? t('score.gradedSummary', { count: stats.gradedCourseCount, credits: stats.gradedCredits }) : t('score.noGradedRequired') }}</div>
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
-          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">加权平均分</div>
+          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">{{ t('dashboard.weightedAverage') }}</div>
           <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">{{ stats.gpaAvailable ? stats.weightedAvg.toFixed(1) : '—' }}</div>
-          <div class="text-[13px] text-[var(--app-color-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.gpaAvailable ? stats.excellentRate + '%' : '—' }}</div>
+          <div class="text-[13px] text-[var(--app-color-success)] mt-2 num-tabular font-semibold">{{ t('score.excellenceRateValue', { rate: stats.gpaAvailable ? stats.excellentRate + '%' : '—' }) }}</div>
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
-          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">已获得学分 / 修读总学分</div>
+          <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">{{ t('score.earnedVsTotal') }}</div>
           <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">
             {{ stats.earnedCredits }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ stats.totalCredits }}</span>
           </div>
@@ -65,7 +65,7 @@
           decor-position="bottom-right"
           :decor-size="88"
         >
-          <div class="text-[13px] font-medium" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--app-color-on-surface-muted)]'">不及格课程门数</div>
+          <div class="text-[13px] font-medium" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--app-color-on-surface-muted)]'">{{ t('score.failedCountTitle') }}</div>
           <div
             :class="[
               'text-[34px] leading-tight font-bold num-tabular mt-2',
@@ -75,7 +75,7 @@
             {{ stats.failedCount }}
           </div>
           <div class="text-[13px] mt-2 num-tabular" :class="stats.failedCount > 0 ? 'opacity-80' : 'text-[var(--app-color-on-surface-muted)]'">
-            累计挂科 {{ stats.failedCredits }} 学分
+            {{ t('score.failedCreditsSummary', { n: stats.failedCredits }) }}
           </div>
         </UiBentoCard>
       </div>
@@ -83,26 +83,26 @@
       <GradeForecastPanel :key="[userProfile.studentNumber, currentSemester.yearId, currentSemester.termId].join(':')" :courses="currentCourses" :scores="rawScores" />
 
       <!-- 特色学业算法：横向无叠框三栏索引 -->
-      <UiCard title="特色学业算法（哈理工口径）" bodyClass="p-0">
+      <UiCard :title="t('score.algorithmsTitle')" bodyClass="p-0">
         <template #header-action>
-          <span class="text-[13px] text-[var(--app-color-on-surface-muted)]">门槛以学校教务处当期文件为准</span>
+          <span class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('score.algorithmsThresholdHint') }}</span>
         </template>
 
         <div class="score-algo-grid grid gap-4 p-4 sm:p-5">
           <!-- ① 学位证算法 -->
           <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">学位证算法</span>
+              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('dashboard.degreeGpa') }}</span>
               <UiBadge size="sm" :variant="!stats.degree.gpaAvailable ? 'outline' : stats.degree.qualified ? 'success' : 'warning'">
-                {{ !stats.degree.gpaAvailable ? '暂无成绩' : stats.degree.qualified ? '达标' : '未达标' }}
+                {{ !stats.degree.gpaAvailable ? t('score.noGradesBadge') : stats.degree.qualified ? t('score.qualified') : t('score.notQualified') }}
               </UiBadge>
             </div>
             <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">{{ stats.degree.gpaAvailable ? stats.degree.gpa.toFixed(2) : '—' }}</div>
             <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed num-tabular">
-              学业课 + E 类最高一门 + 剩余 A–E 类最高一门，门槛 {{ stats.degree.threshold.toFixed(1) }}
+              {{ t('score.degreeDesc', { threshold: stats.degree.threshold.toFixed(1) }) }}
             </div>
             <div class="text-[13px]" :class="stats.degree.allPassed ? 'text-[var(--app-color-success)]' : 'text-[var(--app-color-danger)]'">
-              0 学分及其余通识选修不参与加权
+              {{ t('score.degreeExcludedHint') }}
             </div>
             <div class="pt-1">
               <GpaCalculationHelp />
@@ -115,7 +115,7 @@
           <!-- ③ 学业风险预警 -->
           <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">学业风险预警</span>
+              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('score.academicWarning') }}</span>
               <UiBadge
                 size="sm"
                 :variant="stats.risk.level === 'none' ? 'success' : 'danger'"
@@ -127,7 +127,7 @@
               class="text-[28px] leading-tight font-bold num-tabular"
               :class="stats.risk.level === 'none' ? 'text-[var(--md-sys-color-on-surface)]' : 'text-[var(--app-color-danger)]'"
             >
-              {{ stats.risk.failedCredits }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">学分</span>
+              {{ stats.risk.failedCredits }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">{{ t('program.creditsUnit') }}</span>
             </div>
             <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
               {{ stats.risk.description }}
@@ -139,15 +139,15 @@
       <!-- 走势图与成绩分布 -->
       <div class="score-chart-grid grid gap-5 sm:gap-6">
         <!-- 各学期 GPA 走向趋势（可交互探查点位） -->
-        <UiCard title="各学期 GPA 走向趋势（五分制 · 仅必修课）">
+        <UiCard :title="t('score.trendTitle')">
           <template v-if="activeTrendPoint" #header-action>
             <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] num-tabular bg-[var(--md-sys-color-surface-container-low)] px-3 py-1 rounded-full border border-[var(--app-color-outline-hairline)]">
-              {{ activeTrendPoint.label }} · GPA <strong class="text-[var(--md-sys-color-primary)] font-semibold">{{ activeTrendPoint.val }}</strong>（{{ activeTrendPoint.count }} 门 / {{ activeTrendPoint.credits }} 学分）
+              {{ activeTrendPoint.label }} · GPA <strong class="text-[var(--md-sys-color-primary)] font-semibold">{{ activeTrendPoint.val }}</strong> ({{ t('score.trendPointSummary', { count: activeTrendPoint.count, credits: activeTrendPoint.credits }) }})
             </div>
           </template>
 
           <div v-if="trendPoints.length === 0" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-            暂无可计算绩点的学期成绩
+            {{ t('score.noTermGpa') }}
           </div>
           <div v-else class="h-58 w-full flex flex-col justify-end">
             <svg class="w-full h-50 overflow-visible" viewBox="0 0 540 180">
@@ -237,13 +237,13 @@
         </UiCard>
 
         <!-- 必修课成绩分段分布 -->
-        <UiCard title="必修课成绩分段分布">
-          <div v-if="!stats.gpaAvailable" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">暂无已出分的必修成绩</div>
+        <UiCard :title="t('score.distTitle')">
+          <div v-if="!stats.gpaAvailable" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('score.noGradedRequired') }}</div>
           <div v-else class="h-58 flex flex-col justify-center space-y-4">
             <div v-for="seg in distribution" :key="seg.label">
               <div class="flex justify-between text-[13px] mb-1.5">
                 <span class="text-[var(--md-sys-color-on-surface-variant)] font-medium">{{ seg.label }}</span>
-                <span class="text-[var(--md-sys-color-on-surface)] font-semibold num-tabular">{{ seg.count }} 门 ({{ seg.percent }}%)</span>
+                <span class="text-[var(--md-sys-color-on-surface)] font-semibold num-tabular">{{ t('score.distCountPercent', { count: seg.count, percent: seg.percent }) }}</span>
               </div>
               <div class="w-full h-2.5 rounded-full bg-[var(--md-sys-color-surface-container-low)] overflow-hidden">
                 <div
@@ -264,7 +264,7 @@
             <div class="w-full sm:w-68">
               <UiInput
                 v-model="searchQuery"
-                placeholder="搜索课程名或课号..."
+                :placeholder="t('score.searchPlaceholderShort')"
                 size="sm"
                 clearable
               >
@@ -275,11 +275,11 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <span class="text-[13px] text-[var(--app-color-on-surface-muted)] shrink-0">学期：</span>
+              <span class="text-[13px] text-[var(--app-color-on-surface-muted)] shrink-0">{{ t('score.termLabel') }}</span>
               <UiSelect
                 v-model="selectedSemester"
                 :items="semesterItems"
-                aria-label="学期筛选"
+                :aria-label="t('score.filterByTerm')"
                 size="sm"
                 custom-class="min-w-[8.5rem]"
               />
@@ -289,21 +289,21 @@
           <div class="flex flex-wrap items-center gap-2.5">
             <UiTabs
               :items="[
-                { label: '全部属性', value: 'all' },
-                { label: '必修', value: 'required' },
-                { label: '限选', value: 'limited' },
-                { label: '任选', value: 'elective' },
-                { label: '其它', value: 'other' }
+                { label: t('score.propAll'), value: 'all' },
+                { label: t('courseType.required'), value: 'required' },
+                { label: t('courseType.restrictedElective'), value: 'limited' },
+                { label: t('courseType.freeElective'), value: 'elective' },
+                { label: t('classroom.legendOther'), value: 'other' }
               ]"
               v-model="selectedProperty"
             />
 
             <UiTabs
               :items="[
-                { label: '全部状态', value: 'all' },
-                { label: '仅及格', value: 'passed' },
-                { label: '未通过', value: 'failed' },
-                { label: '待出分', value: 'pending' }
+                { label: t('score.statusAll'), value: 'all' },
+                { label: t('score.statusPassed'), value: 'passed' },
+                { label: t('score.statusFailed'), value: 'failed' },
+                { label: t('score.statusPending'), value: 'pending' }
               ]"
               v-model="selectedPassStatus"
             />
@@ -315,26 +315,26 @@
       <div
         tabindex="0"
         role="region"
-        aria-label="课程成绩表"
+        :aria-label="t('score.tableAria')"
         class="deferred-section rounded-[var(--md-sys-shape-corner-extra-large)] bg-[var(--md-sys-color-surface-container-low)] overflow-x-auto"
       >
         <div v-if="syncing && scores.length === 0" class="p-12 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
           <UiLoadingIndicator size="md" customClass="mx-auto mb-2 text-[var(--md-sys-color-primary)]" />
-          正在拉取教务成绩单...
+          {{ t('score.loadingScores') }}
         </div>
         <table v-else class="w-full min-w-[1040px] text-left border-collapse text-[13px]">
-          <caption class="sr-only">课程成绩明细表</caption>
+          <caption class="sr-only">{{ t('score.tableCaption') }}</caption>
           <thead>
             <tr class="border-b border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] font-semibold">
-              <th scope="col" class="whitespace-nowrap p-4 pl-6">学年 / 学期</th>
-              <th scope="col" class="whitespace-nowrap p-4">课程代码</th>
-              <th scope="col" class="whitespace-nowrap p-4">课程名称</th>
-              <th scope="col" class="whitespace-nowrap p-4">课组</th>
-              <th scope="col" class="whitespace-nowrap p-4 text-center">学分</th>
-              <th scope="col" class="whitespace-nowrap p-4 text-center">绩点</th>
-              <th scope="col" class="whitespace-nowrap p-4">属性</th>
-              <th scope="col" class="whitespace-nowrap p-4">考试性质</th>
-              <th scope="col" class="whitespace-nowrap p-4 pr-6 text-right font-semibold text-[var(--md-sys-color-on-surface)]">总评成绩</th>
+              <th scope="col" class="whitespace-nowrap p-4 pl-6">{{ t('score.colTerm') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4">{{ t('courseSearch.colCode') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4">{{ t('score.courseName') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4">{{ t('program.courseGroup') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4 text-center">{{ t('score.credit') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4 text-center">{{ t('score.gradePoint') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4">{{ t('score.courseType') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4">{{ t('score.examType') }}</th>
+              <th scope="col" class="whitespace-nowrap p-4 pr-6 text-right font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('score.scoreValue') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--app-color-outline-hairline)]">
@@ -346,19 +346,19 @@
               <td class="p-4 pl-6 text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap num-tabular">
                 <div>{{ row.year }} ({{ row.term }})</div>
                 <div v-if="row.recordCount > 1" class="text-xs text-[var(--app-color-on-surface-muted)] mt-0.5">
-                  共 {{ row.recordCount }} 次记录 · 已合并
+                  {{ t('score.mergedRecords', { n: row.recordCount }) }}
                 </div>
               </td>
               <td class="p-4 font-mono text-[var(--md-sys-color-on-surface-variant)] num-tabular">{{ row.courseId }}</td>
               <td class="p-4 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
                 {{ row.courseName }}
-                <UiBadge v-if="row.isRetake" size="sm" variant="outline" class="ml-1.5">补考/重修</UiBadge>
+                <UiBadge v-if="row.isRetake" size="sm" variant="outline" class="ml-1.5">{{ t('score.makeupRetakeBadge') }}</UiBadge>
               </td>
               <td class="p-4 text-[var(--md-sys-color-on-surface-variant)]">{{ row.courseGroup || '—' }}</td>
               <td class="p-4 text-center font-medium num-tabular text-[var(--md-sys-color-on-surface)]">{{ row.credit }}</td>
               <td class="p-4 text-center font-mono num-tabular text-[var(--md-sys-color-on-surface-variant)]">{{ row.gradePoint === null ? '—' : row.gradePoint.toFixed(1) }}</td>
               <td class="p-4">
-                <UiBadge size="sm" :variant="isRequired(row.property) ? 'default' : 'outline'">{{ row.property }}</UiBadge>
+                <UiBadge size="sm" :variant="isRequired(row.property) ? 'default' : 'outline'">{{ translateCourseType(row.property) }}</UiBadge>
               </td>
               <td class="p-4 text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap">{{ row.examType }}</td>
               <td class="p-4 pr-6 text-right whitespace-nowrap">
@@ -368,13 +368,13 @@
                     row.pending ? 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]' : getScoreClass(row.score)
                   ]"
                 >
-                  {{ row.score || (row.pending ? '待出分' : '—') }}
+                  {{ row.score ? translateGradeLevel(row.score) : (row.pending ? t('score.statusPending') : '—') }}
                 </span>
               </td>
             </tr>
             <tr v-if="filteredScores.length === 0">
               <td colspan="9" class="p-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-                未找到匹配的课程成绩记录
+                {{ t('score.noMatchingScores') }}
               </td>
             </tr>
           </tbody>
@@ -415,6 +415,9 @@ import {
   EARNED_CREDITS_NOTE,
   STATS_SCOPE_NOTE
 } from '@/services/academic/stats.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t, translateCourseType, translateGradeLevel } = useI18n();
 
 const { isLoggedIn, isSessionExpired, openLoginModal, currentSemester, userProfile } = useSession();
 const { scores: rawScores, currentCourses, syncing, lastSyncText } = useAcademicData();
@@ -487,22 +490,22 @@ const trendAreaPolygon = computed(() => {
 const distribution = computed(() => {
   const scored = countedRecords.value.filter(hasGradedScore);
   const total = scored.length || 1;
-  const segs = { '90分及以上 (优秀)': 0, '80-89分 (良好)': 0, '70-79分 (中等)': 0, '60-69分 (及格)': 0, '60分以下 (不及格)': 0 };
+  const segs = { exc: 0, good: 0, fair: 0, pass: 0, fail: 0 };
   scored.forEach(s => {
     const n = parseScoreValue(s.score).estimated;
-    if (n >= 90 || s.score === '优秀' || s.score === '优') segs['90分及以上 (优秀)'] += 1;
-    else if (n >= 80 || s.score === '良好' || s.score === '良') segs['80-89分 (良好)'] += 1;
-    else if (n >= 70 || s.score === '中等' || s.score === '中') segs['70-79分 (中等)'] += 1;
-    else if (n >= 60 || s.score === '及格' || s.score === '合格') segs['60-69分 (及格)'] += 1;
-    else segs['60分以下 (不及格)'] += 1;
+    if (n >= 90 || s.score === '优秀' || s.score === '优') segs.exc += 1;
+    else if (n >= 80 || s.score === '良好' || s.score === '良') segs.good += 1;
+    else if (n >= 70 || s.score === '中等' || s.score === '中') segs.fair += 1;
+    else if (n >= 60 || s.score === '及格' || s.score === '合格') segs.pass += 1;
+    else segs.fail += 1;
   });
 
   return [
-    { label: '90分及以上 (优秀)', count: segs['90分及以上 (优秀)'], percent: Math.round((segs['90分及以上 (优秀)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]' },
-    { label: '80-89分 (良好)', count: segs['80-89分 (良好)'], percent: Math.round((segs['80-89分 (良好)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/75' },
-    { label: '70-79分 (中等)', count: segs['70-79分 (中等)'], percent: Math.round((segs['70-79分 (中等)'] / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/50' },
-    { label: '60-69分 (及格)', count: segs['60-69分 (及格)'], percent: Math.round((segs['60-69分 (及格)'] / total) * 100), colorClass: 'bg-[var(--app-color-on-surface-muted)]/55' },
-    { label: '60分以下 (不及格)', count: segs['60分以下 (不及格)'], percent: Math.round((segs['60分以下 (不及格)'] / total) * 100), colorClass: 'bg-[var(--app-color-danger)]' }
+    { label: t('score.dist90'), count: segs.exc, percent: Math.round((segs.exc / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]' },
+    { label: t('score.dist80'), count: segs.good, percent: Math.round((segs.good / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/75' },
+    { label: t('score.dist70'), count: segs.fair, percent: Math.round((segs.fair / total) * 100), colorClass: 'bg-[var(--md-sys-color-primary)]/50' },
+    { label: t('score.dist60'), count: segs.pass, percent: Math.round((segs.pass / total) * 100), colorClass: 'bg-[var(--app-color-on-surface-muted)]/55' },
+    { label: t('score.distBelow60'), count: segs.fail, percent: Math.round((segs.fail / total) * 100), colorClass: 'bg-[var(--app-color-danger)]' }
   ];
 });
 
@@ -515,7 +518,7 @@ const semesterItems = computed(() => {
   const list = Array.from(map.values())
     .sort((a, b) => semesterSortKey(b.year, b.term) - semesterSortKey(a.year, a.term))
     .map(({ value, label }) => ({ value, label }));
-  return [{ value: 'all', label: '全部学期' }, ...list];
+  return [{ value: 'all', label: t('score.allTerms') }, ...list];
 });
 
 watch(semesterItems, items => {

@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.glassous.betterhrbust.MainActivity
 import com.glassous.betterhrbust.R
+import com.glassous.betterhrbust.core.i18n.AppLocale
 import java.time.Duration
 import java.time.LocalDateTime
 
@@ -39,20 +40,23 @@ object ClassIslandNotifier {
     /** 通道幂等创建：重复调用无副作用；已存在时仅在名称 / 描述变化时同步一次。 */
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = AppLocale.wrapContextForTag(context, AppLocale.resolveCurrentLocale(context))
+        val channelName = localized.getString(R.string.notify_class_channel_name)
+        val channelDesc = localized.getString(R.string.notify_class_channel_desc)
         val existing = manager.getNotificationChannel(CHANNEL_ID)
         if (existing != null) {
             // 只同步文案：用户自行调整过的重要性、声音、振动等设置保持不变
-            if (existing.name != CHANNEL_NAME || existing.description != CHANNEL_DESC) {
+            if (existing.name != channelName || existing.description != channelDesc) {
                 runCatching {
-                    existing.name = CHANNEL_NAME
-                    existing.description = CHANNEL_DESC
+                    existing.name = channelName
+                    existing.description = channelDesc
                     manager.createNotificationChannel(existing)
                 }.onFailure { islandLog(context, "更新提醒通道文案失败：${it.message}") }
             }
             return
         }
-        val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = CHANNEL_DESC
+        val channel = NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = channelDesc
             setShowBadge(false)
             enableVibration(false)
             setSound(null, null)
@@ -93,20 +97,31 @@ object ClassIslandNotifier {
             return null
         }
 
+        val english = AppLocale.isEnglish(context)
         val minutes = upcoming.minutesUntil(now).coerceAtLeast(1)
-        val title = if (upcoming.isExam) "$minutes 分钟后开考" else "$minutes 分钟后上课"
+        val title = if (english) {
+            if (upcoming.isExam) "Exam in $minutes min" else "Class in $minutes min"
+        } else {
+            if (upcoming.isExam) "$minutes 分钟后开考" else "$minutes 分钟后上课"
+        }
         // 展开态保留完整教室原文，胶囊右侧使用去除括号备注的精简教室名
-        val fullRoom = upcoming.location.ifBlank { if (upcoming.isExam) "考场待定" else "地点待公布" }
+        val fullRoom = upcoming.location.ifBlank {
+            if (english) {
+                if (upcoming.isExam) "Room TBD" else "Location TBD"
+            } else {
+                if (upcoming.isExam) "考场待定" else "地点待公布"
+            }
+        }
         val compactRoom = HyperIslandParams.compactRoomForIsland(fullRoom)
         // 课程性质前缀：考试 / 实验 / 自定 / 调课，与课表页与小部件同一口径
         val kindPrefix = when {
-            upcoming.isExam -> "考试"
-            upcoming.tag.isNotBlank() -> upcoming.tag
+            upcoming.isExam -> if (english) "Exam" else "考试"
+            upcoming.tag.isNotBlank() -> AppLocale.localizedTag(upcoming.tag, english)
             else -> ""
         }
         val nameWithKind = if (kindPrefix.isBlank()) upcoming.courseName else "[$kindPrefix] ${upcoming.courseName}"
         val detail = if (upcoming.isExam) {
-            listOf(nameWithKind, upcoming.examProperty)
+            listOf(nameWithKind, AppLocale.localizedCourseProperty(upcoming.examProperty, english))
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
         } else {
@@ -119,9 +134,12 @@ object ClassIslandNotifier {
             title = title,
             content = fullRoom,
             ticker = "$nameWithKind · $title",
-            aodTitle = if (upcoming.isExam) "考 ${upcoming.courseName} $compactRoom".trim() else "${upcoming.courseName} $compactRoom".trim(),
+            aodTitle = if (upcoming.isExam) {
+                if (english) "Exam ${upcoming.courseName} $compactRoom".trim()
+                else "考 ${upcoming.courseName} $compactRoom".trim()
+            } else "${upcoming.courseName} $compactRoom".trim(),
             countdownNumber = minutes.toString(),
-            countdownUnit = "分",
+            countdownUnit = if (english) "m" else "分",
             room = compactRoom,
             timeoutMinutes = minutes.toInt().coerceAtLeast(1),
             islandTimeoutSeconds = Duration.between(now, upcoming.start).seconds.coerceAtLeast(1L).toInt(),

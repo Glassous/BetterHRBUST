@@ -1,7 +1,7 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    :title="article?.title || '文章详情'"
+    :title="article?.title || t('portal.articleDetails')"
     max-width="xl"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -14,7 +14,7 @@
 
     <div v-else-if="error" class="py-8 text-center space-y-3">
       <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
-      <UiButton variant="outline" size="sm" @click="$emit('retry')">重新加载</UiButton>
+      <UiButton variant="outline" size="sm" @click="$emit('retry')">{{ t('common.reload') }}</UiButton>
     </div>
 
     <template v-else-if="article">
@@ -25,20 +25,20 @@
         </span>
         <span v-if="article.views" class="inline-flex items-center gap-1.5">
           <Icon name="eye" customClass="w-3.5 h-3.5" />
-          {{ article.views }} 次浏览
+          {{ t('portalArticle.viewsCount', { n: article.views }) }}
         </span>
         <UiBadge v-if="article.tag" variant="outline" size="sm">{{ article.tag }}</UiBadge>
-        <UiBadge v-if="article.isExternal" variant="warning" size="sm">校外文章</UiBadge>
+        <UiBadge v-if="article.isExternal" variant="warning" size="sm">{{ t('portalArticle.externalBadge') }}</UiBadge>
       </div>
 
       <MajorsTable v-if="article.table === 'majors'" />
       <div v-else-if="article.html" class="portal-article" v-html="article.html" />
       <p v-else class="py-4 text-[13px] leading-6 text-[var(--app-color-on-surface-muted)]">
-        {{ article.note || (article.isExternal ? '该文章发布在校级新闻网，门户只收录标题与日期。' : '正文暂时无法解析。') }}
+        {{ article.note || (article.isExternal ? t('portal.externalNewsNote') : t('portalArticle.unparseable')) }}
       </p>
 
       <div v-if="article.attachments?.length" class="mt-5 pt-4">
-        <p class="text-[12.5px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">附件</p>
+        <p class="text-[12.5px] font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2">{{ t('resources.attachment') }}</p>
         <div class="flex flex-wrap gap-2">
           <a
             v-for="file in article.attachments"
@@ -56,7 +56,7 @@
     </template>
 
     <template #footer>
-      <UiButton size="sm" @click="$emit('update:modelValue', false)">关闭</UiButton>
+      <UiButton size="sm" @click="$emit('update:modelValue', false)">{{ t('common.close') }}</UiButton>
     </template>
   </UiModal>
 </template>
@@ -67,6 +67,9 @@ import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import MajorsTable from '@/components/portal/MajorsTable.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineProps({
   modelValue: { type: Boolean, default: false },

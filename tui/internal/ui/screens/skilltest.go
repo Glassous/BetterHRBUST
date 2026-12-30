@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -47,16 +48,22 @@ type SkillTest struct {
 	}
 }
 
+func (s *SkillTest) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("等级考试", "Skill Tests")
+	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", t("刷新", "Refresh")))
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", t("详情", "Details")))
+}
+
 // NewSkillTest 构造等级考试成绩页。
 func NewSkillTest(deps ui.Deps) ui.Screen {
 	s := &SkillTest{deps: deps}
 	s.ScreenID = ui.ScreenSkillTest
-	s.ScreenTitle = "等级考试"
 	s.focus = components.NewFocus(int(skillPaneCount))
-	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "刷新"))
-	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	s.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "详情"))
+	s.applyLocale()
 	return s
 }
 
@@ -69,7 +76,7 @@ func (s *SkillTest) Init() tea.Cmd {
 
 func (s *SkillTest) fetch() tea.Cmd {
 	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
-		s.errText = "需先在登录与同步页（按 9）登录后再查询等级考试成绩"
+		s.errText = i18n.Text(s.deps.Locale(), "需先在登录与同步页（按 9）登录后再查询等级考试成绩", "Sign in on Sign In / Sync (press 9) before querying skill test scores")
 		return nil
 	}
 	s.loading = true
@@ -85,6 +92,10 @@ func (s *SkillTest) fetch() tea.Cmd {
 
 func (s *SkillTest) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch typed := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = typed.Config
+		s.applyLocale()
+		return s, nil
 	case skillScoresMsg:
 		s.loading = false
 		if typed.err != nil {
@@ -138,17 +149,19 @@ func (s *SkillTest) View() string {
 }
 
 func (s *SkillTest) renderList(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	inner := maxInt(16, width-4)
 	var body string
 	switch {
 	case s.deps.Sync == nil || !s.deps.Sync.Status().HasSession:
-		body = th.MutedStyle().Render("等级考试成绩在线查询需要有效教务会话：\n请先按 9 登录教务，登录完成后按 r 刷新。")
+		body = th.MutedStyle().Render(t("等级考试成绩在线查询需要有效教务会话：\n请先按 9 登录教务，登录完成后按 r 刷新。", "Online skill test lookup requires an active Academic Portal session:\nPress 9 to sign in, then press r to refresh."))
 	case s.loading:
-		body = th.SubtleStyle().Render("正在拉取等级考试成绩…")
+		body = th.SubtleStyle().Render(t("正在拉取等级考试成绩…", "Loading skill test scores…"))
 	case s.errText != "":
 		body = th.LevelColorStyle("fail").Render(s.errText)
 	case len(s.data.Rows) == 0:
-		body = th.MutedStyle().Render("教务暂无等级考试成绩记录")
+		body = th.MutedStyle().Render(t("教务暂无等级考试成绩记录", "No skill test records found"))
 	default:
 		colCount := minInt(4, len(s.data.Headers))
 		if colCount == 0 {
@@ -156,7 +169,7 @@ func (s *SkillTest) renderList(th theme.Theme, width, height int) string {
 		}
 		cols := make([]components.Column, colCount)
 		for i := 0; i < colCount; i++ {
-			title := fmt.Sprintf("列%d", i+1)
+			title := i18n.Textf(locale, "列%d", "Col %d", i+1)
 			if i < len(s.data.Headers) {
 				title = s.data.Headers[i]
 			}
@@ -184,10 +197,10 @@ func (s *SkillTest) renderList(th theme.Theme, width, height int) string {
 
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
-		Title:    "等级考试成绩",
-		Subtitle: fmt.Sprintf("%d 条", len(s.data.Rows)),
+		Title:    t("等级考试成绩", "Skill Test Scores"),
+		Subtitle: i18n.Textf(locale, "%d 条", "%d items", len(s.data.Rows)),
 		Body:     body,
-		Footer:   "r 刷新在线数据 · enter 查看完整字段",
+		Footer:   t("r 刷新在线数据 · enter 查看完整字段", "r Refresh online · enter View all fields"),
 		Focused:  s.focus.Is(int(paneSkillList)),
 		Width:    width,
 		Height:   height,
@@ -195,10 +208,12 @@ func (s *SkillTest) renderList(th theme.Theme, width, height int) string {
 }
 
 func (s *SkillTest) renderDetail(th theme.Theme, width, height int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.win.Cursor < 0 || s.win.Cursor >= len(s.data.Rows) {
 		return components.Card{
-			Icon: th.Glyphs.Icons.Scores, Title: "成绩明细",
-			Body:    th.SubtleStyle().Render("选择左侧一条成绩记录"),
+			Icon: th.Glyphs.Icons.Scores, Title: t("成绩明细", "Score Details"),
+			Body:    th.SubtleStyle().Render(t("选择左侧一条成绩记录", "Select a score record on the left")),
 			Focused: s.focus.Is(int(paneSkillDetail)), Width: width, Height: height,
 		}.Render(th)
 	}
@@ -206,7 +221,7 @@ func (s *SkillTest) renderDetail(th theme.Theme, width, height int) string {
 	row := s.data.Rows[s.win.Cursor]
 	lines := make([]string, 0, len(row))
 	for i, val := range row {
-		label := fmt.Sprintf("字段%d", i+1)
+		label := i18n.Textf(locale, "字段%d", "Field %d", i+1)
 		if i < len(s.data.Headers) {
 			label = s.data.Headers[i]
 		}
@@ -215,7 +230,7 @@ func (s *SkillTest) renderDetail(th theme.Theme, width, height int) string {
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
-		Title:    "成绩明细",
+		Title:    t("成绩明细", "Score Details"),
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.data.Rows)),
 		Body:     strings.Join(lines, "\n"),
 		Focused:  s.focus.Is(int(paneSkillDetail)),

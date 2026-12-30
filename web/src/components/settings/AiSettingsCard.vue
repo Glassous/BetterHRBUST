@@ -1,5 +1,5 @@
 <template>
-  <UiCard title="AI 与 API" subtitle="配置模型服务、API Key，以及是否允许发送查询数据">
+  <UiCard :title="t('settings.sectionAi')" :subtitle="t('aiSettings.subtitle')">
     <template #header-action>
       <span
         class="text-[12px] px-2 py-0.5 rounded-[var(--app-shape-badge)]"
@@ -9,7 +9,7 @@
             : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-color-on-surface-muted)]'
         "
       >
-        {{ ready ? '已就绪' : '未就绪' }}
+        {{ ready ? t('aiSettings.statusReady') : t('aiSettings.statusNotReady') }}
       </span>
     </template>
 
@@ -17,11 +17,11 @@
       <!-- 主开关 -->
       <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
-          <div id="ai-enabled-label" class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">AI 对话</div>
+          <div id="ai-enabled-label" class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.chatLabel') }}</div>
           <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1 leading-relaxed">
-            打开后按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[11.5px]">Ctrl</kbd> +
+            {{ t('aiSettings.chatHintBefore') }} <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[11.5px]">Ctrl</kbd> +
             <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[11.5px]">J</kbd>
-            或点侧栏底部用户信息右侧的 AI 按钮；打开时会同时确认数据出网。
+            {{ t('aiSettings.chatHintAfter') }}
           </div>
         </div>
         <UiSwitch :modelValue="form.enabled" aria-labelledby="ai-enabled-label" @update:modelValue="requestToggleEnabled" />
@@ -33,27 +33,27 @@
         class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning)]/45 bg-[var(--app-color-warning)]/8 p-3.5 space-y-2.5"
       >
         <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
-          打开 AI 对话后，你的提问与查询结果（学籍中的证件号、手机号、邮箱、地址已打码）会发送到你配置的服务商：
+          {{ t('aiSettings.consentConfirmText') }}
           <strong>{{ provider }}</strong>
         </p>
         <div class="flex items-center gap-2">
-          <UiButton variant="primary" size="sm" @click="confirmEnable">确认开启</UiButton>
-          <UiButton variant="ghost" size="sm" @click="confirmOpen = false">取消</UiButton>
+          <UiButton variant="primary" size="sm" @click="confirmEnable">{{ t('aiSettings.confirmEnable') }}</UiButton>
+          <UiButton variant="ghost" size="sm" @click="confirmOpen = false">{{ t('common.cancel') }}</UiButton>
         </div>
       </div>
 
       <!-- 允许数据出网 -->
       <div class="flex items-center justify-between gap-4">
         <div>
-          <div id="ai-consent-label" class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">允许数据出网</div>
-          <div class="text-[12.5px] text-[var(--app-color-on-surface-muted)] mt-0.5">关闭后立即停止发送任何内容</div>
+          <div id="ai-consent-label" class="text-[14px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.allowOutbound') }}</div>
+          <div class="text-[12.5px] text-[var(--app-color-on-surface-muted)] mt-0.5">{{ t('aiSettings.allowOutboundHint') }}</div>
         </div>
         <UiSwitch :modelValue="form.consent" aria-labelledby="ai-consent-label" @update:modelValue="save({ consent: $event })" />
       </div>
 
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="sm:col-span-2">
-          <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">接口地址</label>
+          <label :for="baseUrlId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('ai.baseUrl') }}</label>
           <UiInput
             :id="baseUrlId"
             v-model="form.base_url"
@@ -64,14 +64,14 @@
             @enter="saveForm"
           />
           <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5 leading-relaxed">
-            OpenAI 兼容服务的 /v1 根地址。常见值：DeepSeek
-            <code class="text-[11.5px]">https://api.deepseek.com/v1</code>、Ollama
-            <code class="text-[11.5px]">http://127.0.0.1:11434/v1</code>。
+            {{ t('aiSettings.baseUrlHint') }}
+            <code class="text-[11.5px]">https://api.deepseek.com/v1</code> /
+            <code class="text-[11.5px]">http://127.0.0.1:11434/v1</code>
           </p>
         </div>
 
         <div>
-          <label :for="modelId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">模型</label>
+          <label :for="modelId" class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('ai.model') }}</label>
           <UiInput :id="modelId" v-model="form.model" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="deepseek-flash" @enter="saveForm" />
         </div>
 
@@ -81,7 +81,7 @@
             :id="apiKeyId"
             v-model="form.apiKey"
             type="password"
-            :placeholder="view?.hasKey ? view.apiKeyMasked : '未设置'"
+            :placeholder="view?.hasKey ? view.apiKeyMasked : t('aiSettings.notSet')"
             @enter="saveForm"
           />
           <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-1.5 leading-relaxed">
@@ -90,7 +90,7 @@
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">温度</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('aiSettings.temperature') }}</label>
           <UiTabs
             :items="temperatureItems"
             :modelValue="form.temperature"
@@ -99,7 +99,7 @@
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">工具轮次上限</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('aiSettings.maxToolRounds') }}</label>
           <UiTabs
             :items="roundItems"
             :modelValue="form.max_tool_rounds"
@@ -108,7 +108,7 @@
         </div>
 
         <div>
-          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">请求超时</label>
+          <label class="block text-[13px] font-medium text-[var(--md-sys-color-on-surface)] mb-1.5">{{ t('aiSettings.timeout') }}</label>
           <UiTabs
             :items="timeoutItems"
             :modelValue="form.timeout_seconds"
@@ -118,9 +118,9 @@
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-send-profile-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">发送学籍</div>
+            <div id="ai-send-profile-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('ai.sendProfile') }}</div>
             <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-              关闭时模型看不到学籍；即使打开，证件号与手机号也已打码
+              {{ t('aiSettings.sendProfileHint') }}
             </div>
           </div>
           <UiSwitch :modelValue="form.send_profile" aria-labelledby="ai-send-profile-label" @update:modelValue="save({ send_profile: $event })" />
@@ -130,20 +130,20 @@
       <!-- 登录辅助（仅对已启用 AI 的用户展示） -->
       <div v-if="form.enabled" class="pt-3 border-t border-[var(--app-color-outline-hairline)] space-y-3.5">
         <div>
-          <div class="text-[13.5px] font-semibold text-[var(--md-sys-color-on-surface)]">登录辅助</div>
+          <div class="text-[13.5px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.loginAssistTitle') }}</div>
           <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-            两项开关相互独立；仅支持具备图片上传（视觉识别）能力的 API 才能使用，DeepSeek 官方（如 <code class="text-[11.5px]">deepseek-flash</code>）支持。
+            {{ t('aiSettings.loginAssistDesc') }}
           </p>
           <p v-if="!visionSupported" class="text-[12px] text-[var(--app-color-warning)] mt-1 leading-relaxed">
-            当前模型（{{ form.model }}）可能不支持图片上传，请使用支持视觉识别的模型或接口。
+            {{ t('aiSettings.visionWarning', { model: form.model }) }}
           </p>
         </div>
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">自动填充验证码</div>
+            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.autoFillCaptcha') }}</div>
             <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-              仅在手动进入登录或重新登录页面时自动识别并填入（最多尝试 5 次）
+              {{ t('aiSettings.autoFillCaptchaDesc') }}
             </div>
           </div>
           <UiSwitch
@@ -155,9 +155,9 @@
 
         <div class="flex items-center justify-between gap-4">
           <div class="min-w-0">
-            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">静默登录</div>
+            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.silentLogin') }}</div>
             <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-              每次进入应用时若登录已失效（需已记住密码），自动在后台完成登录且不提示
+              {{ t('aiSettings.silentLoginDesc') }}
             </div>
           </div>
           <UiSwitch
@@ -172,11 +172,11 @@
           class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning)]/45 bg-[var(--app-color-warning)]/8 p-3.5 space-y-2.5"
         >
           <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
-            <strong>确认开启静默登录？</strong>开启后，每次进入应用若检测到上次登录已过期（且本机已记住学号与密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。
+            <strong>{{ t('aiSettings.silentLoginConfirmTitle') }}</strong>{{ t('aiSettings.silentLoginConfirmBody') }}
           </p>
           <div class="flex items-center gap-2">
-            <UiButton variant="primary" size="sm" @click="confirmEnableSilentLogin">确认开启</UiButton>
-            <UiButton variant="ghost" size="sm" @click="silentLoginConfirmOpen = false">取消</UiButton>
+            <UiButton variant="primary" size="sm" @click="confirmEnableSilentLogin">{{ t('aiSettings.confirmEnable') }}</UiButton>
+            <UiButton variant="ghost" size="sm" @click="silentLoginConfirmOpen = false">{{ t('common.cancel') }}</UiButton>
           </div>
         </div>
       </div>
@@ -184,25 +184,25 @@
       <!-- 状态与操作 -->
       <div class="pt-1 border-t border-[var(--app-color-outline-hairline)] space-y-3">
         <p v-if="!ready" class="text-[12.5px] text-[var(--app-color-on-surface-muted)]">{{ readiness.reason }}</p>
-        <p v-else class="text-[12.5px] text-[var(--app-color-success)]">已就绪：可以向 {{ provider }} 提问</p>
+        <p v-else class="text-[12.5px] text-[var(--app-color-success)]">{{ t('aiSettings.readyMessage', { provider }) }}</p>
         <p v-if="errorMessage" class="text-[12.5px] text-[var(--app-color-danger)]">{{ errorMessage }}</p>
 
         <div class="flex flex-wrap items-center gap-2">
           <UiButton variant="primary" size="sm" :disabled="saving" @click="saveForm">
-            {{ saving ? '保存中…' : '保存' }}
+            {{ saving ? t('aiSettings.saving') : t('common.save') }}
           </UiButton>
           <UiButton v-if="view?.hasKey" variant="ghost" size="sm" :disabled="saving" @click="clearKey">
-            清除 API Key
+            {{ t('aiSettings.clearKey') }}
           </UiButton>
           <UiButton variant="ghost" size="sm" :disabled="saving" @click="resetAll">
-            恢复默认
+            {{ t('aiSettings.restoreDefault') }}
           </UiButton>
           <span v-if="view?.path" class="text-[11.5px] text-[var(--app-color-on-surface-muted)] truncate">
-            配置：{{ view.path }}
+            {{ t('aiSettings.configPath', { path: view.path }) }}
           </span>
         </div>
         <p class="text-[11.5px] text-[var(--app-color-on-surface-muted)] leading-relaxed">
-          隐私边界：只有提问与工具返回的查询结果会发送；证件号、手机号、邮箱、地址在离开进程前已经打码；对话不落盘。
+          {{ t('aiSettings.privacyNote') }}
         </p>
       </div>
     </div>
@@ -218,6 +218,9 @@ import UiTabs from '@/components/ui/UiTabs.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import { useAiChat } from '@/composables/useAiChat.js';
 import { DEFAULT_AI_CONFIG, TEMPERATURE_OPTIONS, TIMEOUT_OPTIONS, TOOL_ROUND_OPTIONS, supportsVision } from '@/services/ai/config.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const { view, readiness, ready, provider, applyConfig, clearConfig, refreshConfig } = useAiChat();
 
@@ -250,9 +253,7 @@ const temperatureItems = TEMPERATURE_OPTIONS.map(value => ({ label: String(value
 const roundItems = TOOL_ROUND_OPTIONS.map(value => ({ label: String(value), value }));
 const timeoutItems = TIMEOUT_OPTIONS.map(value => ({ label: `${value}s`, value }));
 
-const keyHint = computed(
-  () => '浏览器没有等价的文件权限，Key 会以明文保存在本地存储，请仅在可信设备上使用'
-);
+const keyHint = computed(() => t('aiSettings.keyHintBrowser'));
 
 function syncForm(source) {
   const config = source?.config || DEFAULT_AI_CONFIG;

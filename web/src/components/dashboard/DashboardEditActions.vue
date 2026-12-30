@@ -1,11 +1,11 @@
 <template>
   <Teleport to="body">
-    <div class="dashboard-edit-actions" aria-label="自定义主页操作" data-bth-hints-block>
+    <div class="dashboard-edit-actions" :aria-label="t('dashEdit.actionsAria')" data-bth-hints-block>
       <button
         type="button"
         class="edit-action edit-action-primary"
-        aria-label="保存主页自定义"
-        title="保存"
+        :aria-label="t('dashEdit.saveAria')"
+        :title="t('common.save')"
         @click="$emit('save')"
       >
         <Icon name="check" customClass="w-5 h-5" />
@@ -13,18 +13,18 @@
       <button
         type="button"
         class="edit-action edit-action-text"
-        title="恢复默认布局"
+        :title="t('dashboard.restoreDefault')"
         @click="$emit('reset')"
       >
-        重置预设
+        {{ t('dashEdit.resetPreset') }}
       </button>
       <button
         type="button"
         class="edit-action edit-action-text"
-        title="退出自定义"
+        :title="t('dashEdit.exitTitle')"
         @click="$emit('cancel')"
       >
-        取消
+        {{ t('common.cancel') }}
       </button>
     </div>
   </Teleport>
@@ -32,6 +32,9 @@
 
 <script setup>
 import Icon from '@/components/icons/Icon.vue';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineEmits(['save', 'reset', 'cancel']);
 </script>

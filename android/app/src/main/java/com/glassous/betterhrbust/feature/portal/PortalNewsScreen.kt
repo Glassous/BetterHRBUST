@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -102,7 +104,7 @@ fun PortalNewsScreen(
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
-            if (requestGate.accepts(ticket)) blocks[key] = Resource.Error(failure.message ?: "栏目读取失败")
+            if (requestGate.accepts(ticket)) blocks[key] = Resource.Error(failure.message ?: AppLocale.tr(context, "栏目读取失败", "Failed to load section"))
         }
     }
 
@@ -160,7 +162,7 @@ fun PortalNewsScreen(
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                if (requestGate.accepts(ticket)) searchResource = Resource.Error(failure.message ?: "公告搜索失败")
+                if (requestGate.accepts(ticket)) searchResource = Resource.Error(failure.message ?: AppLocale.tr(context, "公告搜索失败", "Notice search failed"))
             }
         }
     }
@@ -170,7 +172,7 @@ fun PortalNewsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .clearFocusOnTapOutside(),
-            topBar = { FixedPageTopBar(title = "教务动态", onBack = onBack) }
+            topBar = { FixedPageTopBar(title = L("教务动态", "News & Notices"), onBack = onBack) }
         ) {
             AppPullToRefreshBox(
                 isRefreshing = refreshing,
@@ -191,8 +193,8 @@ fun PortalNewsScreen(
                 ) {
                     item(key = "hero") {
                         PortalHeroCard(
-                            title = "教务动态",
-                            subtitle = "公告、新闻与教学成果 · 教务处公开信息",
+                            title = L("教务动态", "News & Notices"),
+                            subtitle = L("公告、新闻与教学成果 · 教务处公开信息", "Notices, news, and achievements · Public portal"),
                             updatedText = formatUpdatedAt(updatedAt),
                             refreshing = loadingAll,
                             onRefresh = { loadAll(force = true) },
@@ -212,17 +214,17 @@ fun PortalNewsScreen(
                             },
                             pills = {
                                 PortalQuickPill(
-                                    text = "教务公告",
+                                    text = L("教务公告", "Notices"),
                                     icon = Icons.Outlined.Campaign,
                                     onClick = { scope.launch { listState.animateScrollToItem(2 + searchOffset(searchKeyword)) } }
                                 )
                                 PortalQuickPill(
-                                    text = "教学新闻",
+                                    text = L("教学新闻", "News"),
                                     icon = Icons.Outlined.Newspaper,
                                     onClick = { scope.launch { listState.animateScrollToItem(3 + searchOffset(searchKeyword)) } }
                                 )
                                 PortalQuickPill(
-                                    text = "教务资料",
+                                    text = L("教务资料", "Resources"),
                                     icon = Icons.Outlined.FolderOpen,
                                     onClick = onOpenFiles
                                 )
@@ -247,10 +249,10 @@ fun PortalNewsScreen(
 
                     item(key = "notices") {
                         PortalSectionCard(
-                            title = "教务公告",
-                            subtitle = "考试、选课、学籍与教学安排的最新通知",
+                            title = L("教务公告", "Academic Notices"),
+                            subtitle = L("考试、选课、学籍与教学安排的最新通知", "Latest updates on exams, registration, and teaching"),
                             resource = blocks["notices"],
-                            emptyText = "教务处暂未发布公告",
+                            emptyText = L("教务处暂未发布公告", "No notices published yet"),
                             onRetry = {
                                 loadBlock("notices") {
                                     repository.column(PortalCatalog.NOTICES.id, PortalCatalog.NOTICES.per, force = true)
@@ -270,10 +272,10 @@ fun PortalNewsScreen(
 
                     item(key = "news") {
                         PortalSectionCard(
-                            title = "教学新闻",
-                            subtitle = "教学改革、竞赛与校园教学活动",
+                            title = L("教学新闻", "Teaching News"),
+                            subtitle = L("教学改革、竞赛与校园教学活动", "Academic events, competitions, and news"),
                             resource = blocks["news"],
-                            emptyText = "暂无教学新闻",
+                            emptyText = L("暂无教学新闻", "No news available"),
                             onRetry = {
                                 loadBlock("news") {
                                     repository.column(PortalCatalog.NEWS.id, PortalCatalog.NEWS.per, force = true)
@@ -293,10 +295,10 @@ fun PortalNewsScreen(
 
                     item(key = "achievements") {
                         PortalSectionCard(
-                            title = "教学成果",
-                            subtitle = "教学改革与成果展示",
+                            title = L("教学成果", "Achievements"),
+                            subtitle = L("教学改革与成果展示", "Teaching reforms and highlights"),
                             resource = blocks["achievements"],
-                            emptyText = "暂无成果展示",
+                            emptyText = L("暂无成果展示", "No items available"),
                             onRetry = {
                                 loadBlock("achievements") {
                                     repository.column(PortalCatalog.ACHIEVEMENTS.id, PortalCatalog.ACHIEVEMENTS.per, force = true)
@@ -308,10 +310,10 @@ fun PortalNewsScreen(
 
                     item(key = "innovation") {
                         PortalSectionCard(
-                            title = "创新创业",
-                            subtitle = "大创项目、竞赛与双创通知",
+                            title = L("创新创业", "Innovation"),
+                            subtitle = L("大创项目、竞赛与双创通知", "Student innovation projects and competitions"),
                             resource = blocks["innovation"],
-                            emptyText = "该栏目暂无可展示内容",
+                            emptyText = L("该栏目暂无可展示内容", "No items in this section"),
                             onRetry = {
                                 loadBlock("innovation") {
                                     repository.column(PortalCatalog.INNOVATION.id, PortalCatalog.INNOVATION.per, force = true)
@@ -323,10 +325,10 @@ fun PortalNewsScreen(
 
                     item(key = "hot") {
                         PortalSectionCard(
-                            title = "关于教务处",
-                            subtitle = "处室介绍与联系方式",
+                            title = L("关于教务处", "About"),
+                            subtitle = L("处室介绍与联系方式", "Office overview and contact info"),
                             resource = blocks["hot"],
-                            emptyText = "暂无介绍",
+                            emptyText = L("暂无介绍", "No info available"),
                             onRetry = {
                                 loadBlock("hot") {
                                     repository.column(PortalCatalog.HOT.id, PortalCatalog.HOT.per, force = true)
@@ -342,9 +344,9 @@ fun PortalNewsScreen(
                                 val manager = context.getSystemService(Context.CLIPBOARD_SERVICE)
                                     as? ClipboardManager
                                 manager?.setPrimaryClip(
-                                    ClipData.newPlainText("教务处信箱", PortalCatalog.MAILBOX)
+                                    ClipData.newPlainText(AppLocale.tr(context, "教务处信箱", "Dean's Mailbox"), PortalCatalog.MAILBOX)
                                 )
-                                Toast.makeText(context, "已复制邮箱地址", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, AppLocale.tr(context, "已复制邮箱地址", "Email copied"), Toast.LENGTH_SHORT).show()
                             },
                             onMail = { ExternalLinks.sendMail(context, PortalCatalog.MAILBOX) }
                         )

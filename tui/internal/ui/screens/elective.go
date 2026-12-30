@@ -12,6 +12,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -123,6 +124,25 @@ type Elective struct {
 
 var electiveGroups = []string{"", "A", "B", "C", "D", "E"}
 
+func (s *Elective) applyLocale() {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
+	s.ScreenTitle = t("选课中心", "Course Selection")
+	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", t("上移", "Up")))
+	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", t("下移", "Down")))
+	s.keys.Stage = key.NewBinding(key.WithKeys(" "), key.WithHelp("space", t("暂存", "Stage")))
+	s.keys.Submit = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", t("核对提交", "Submit")))
+	s.keys.Drop = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", t("退课", "Drop")))
+	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", t("搜索", "Search")))
+	s.keys.Group = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", t("课组", "Group")))
+	s.keys.OpenOnly = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", t("仅余量", "Open only")))
+	s.keys.Conflict = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", t("隐藏冲突", "No conflict")))
+	s.keys.Taken = key.NewBinding(key.WithKeys("o"), key.WithHelp("o", t("已修", "Taken")))
+	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", t("刷新", "Refresh")))
+	s.keys.PrevTab = key.NewBinding(key.WithKeys("["), key.WithHelp("[", t("上标签", "Prev tab")))
+	s.keys.NextTab = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", t("下标签", "Next tab")))
+}
+
 // NewElective 构造选课中心页面。
 func NewElective(deps ui.Deps) ui.Screen {
 	s := &Elective{
@@ -131,20 +151,7 @@ func NewElective(deps ui.Deps) ui.Screen {
 		captchaScale: 2,
 	}
 	s.ScreenID = ui.ScreenElective
-	s.ScreenTitle = "选课中心"
-	s.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上移"))
-	s.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下移"))
-	s.keys.Stage = key.NewBinding(key.WithKeys(" "), key.WithHelp("space", "暂存"))
-	s.keys.Submit = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "核对提交"))
-	s.keys.Drop = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "退课"))
-	s.keys.Search = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜索"))
-	s.keys.Group = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "课组"))
-	s.keys.OpenOnly = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "仅余量"))
-	s.keys.Conflict = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "隐藏冲突"))
-	s.keys.Taken = key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "已修"))
-	s.keys.Refresh = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "刷新"))
-	s.keys.PrevTab = key.NewBinding(key.WithKeys("["), key.WithHelp("[", "上标签"))
-	s.keys.NextTab = key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "下标签"))
+	s.applyLocale()
 	return s
 }
 
@@ -182,7 +189,7 @@ func (s *Elective) Init() tea.Cmd {
 
 func (s *Elective) fetchAll() tea.Cmd {
 	if s.deps.Sync == nil || !s.deps.Sync.Status().HasSession {
-		s.errText = "需先在登录与同步页（按 9）登录后再使用选课中心"
+		s.errText = i18n.Text(s.deps.Locale(), "需先在登录与同步页（按 9）登录后再使用选课中心", "Sign in on Sign In / Sync (press 9) before using Course Selection")
 		return nil
 	}
 	s.loading = true
@@ -257,6 +264,10 @@ func (s *Elective) fetchCaptcha() tea.Cmd {
 
 func (s *Elective) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	switch m := msg.(type) {
+	case ui.ConfigChangedMsg:
+		s.deps.Config = m.Config
+		s.applyLocale()
+		return s, nil
 	case electiveOverviewMsg:
 		s.loading = false
 		if m.err != nil {
@@ -283,12 +294,12 @@ func (s *Elective) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			return s, nil
 		}
 		s.caps = m.caps
-		s.banner = fmt.Sprintf("已刷新实时余量（返回 %d 门）", len(m.caps))
+		s.banner = i18n.Textf(s.deps.Locale(), "已刷新实时余量（返回 %d 门）", "Refreshed live seats (%d courses)", len(m.caps))
 		return s, nil
 
 	case electiveCaptchaMsg:
 		if m.err != nil {
-			s.errText = "验证码获取失败：" + m.err.Error()
+			s.errText = i18n.Text(s.deps.Locale(), "验证码获取失败：", "Failed to fetch CAPTCHA: ") + m.err.Error()
 			return s, nil
 		}
 		s.captchaRaw = m.raw
@@ -525,7 +536,7 @@ func (s *Elective) toggleStage(c campus.ElectiveCourse) {
 		maxN = s.overview.Meta.BatchMaxNum
 	}
 	if len(s.staged) >= maxN {
-		s.errText = fmt.Sprintf("超过单次批量上限（最多 %d 门）", maxN)
+		s.errText = i18n.Textf(s.deps.Locale(), "超过单次批量上限（最多 %d 门）", "Exceeds batch limit (max %d)", maxN)
 		return
 	}
 	s.errText = ""
@@ -538,7 +549,7 @@ func (s *Elective) submitStaged() tea.Cmd {
 	}
 	needCap := s.overview != nil && s.overview.Meta.CaptchaRequired
 	if needCap && strings.TrimSpace(s.captchaInput) == "" {
-		s.errText = "请输入图中验证码"
+		s.errText = i18n.Text(s.deps.Locale(), "请输入图中验证码", "Please enter the CAPTCHA")
 		return nil
 	}
 	epids := make([]string, 0, len(s.staged))
@@ -626,6 +637,8 @@ func (s *Elective) conflictsFor(c campus.ElectiveCourse) []academic.ElectiveConf
 }
 
 func (s *Elective) View() string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	th := s.deps.Themes.Get()
 	w := s.Width
 	if w <= 0 {
@@ -637,38 +650,43 @@ func (s *Elective) View() string {
 	}
 
 	// 顶部状态带
-	stateLine := "○ 尚未加载选课数据（按 r 刷新）"
+	stateLine := t("○ 尚未加载选课数据（按 r 刷新）", "○ Course selection data not loaded (press r)")
 	level := ""
 	if s.loading {
-		stateLine = "⋯ 正在加载选课窗口与数据…"
+		stateLine = t("⋯ 正在加载选课窗口与数据…", "⋯ Loading selection window and courses…")
 	} else if s.overview != nil {
 		m := s.overview.Meta
 		switch m.State {
 		case campus.ElectiveStateOpen:
 			level = "ok"
-			stateLine = fmt.Sprintf("● 开放中 │ %s ~ %s │ 暂存 %d/%d",
+			stateLine = i18n.Textf(locale, "● 开放中 │ %s ~ %s │ 暂存 %d/%d", "● Open │ %s ~ %s │ Staged %d/%d",
 				s.overview.Messages.StartTime, s.overview.Messages.EndTime, len(s.staged), maxInt(1, m.BatchMaxNum))
 		case campus.ElectiveStateTimeout:
 			level = "fail"
 			msg := m.Message
 			if msg == "" {
-				msg = "选课超时或者达到最大在线人数！"
+				msg = t("选课超时或者达到最大在线人数！", "Selection timed out or reached max online users.")
 			}
-			stateLine = "● 选课通道暂不可用：" + msg + "（按 r 重走模块入口重试）"
+			stateLine = t("● 选课通道暂不可用：", "● Unavailable: ") + msg + t("（按 r 重走模块入口重试）", " (press r to retry)")
 		case campus.ElectiveStateClosed:
 			level = "warn"
 			msg := m.Message
 			if msg == "" {
-				msg = "现在不能选课！"
+				msg = t("现在不能选课！", "Selection window is currently closed.")
 			}
-			stateLine = "● 未开放：" + msg
+			stateLine = t("● 未开放：", "● Closed: ") + msg
 		case campus.ElectiveStateSessionExpired:
 			level = "fail"
-			stateLine = "● 会话失效：请按 9 重新登录"
+			stateLine = t("● 会话失效：请按 9 重新登录", "● Session expired: press 9 to sign in again")
 		}
 	}
 
-	tabNames := []string{"待选课程", "已选课程", "课组与规则", "全校开课"}
+	tabNames := []string{
+		t("待选课程", "Available"),
+		t("已选课程", "Selected"),
+		t("课组与规则", "Groups & Rules"),
+		t("全校开课", "Catalog"),
+	}
 	var tabs []string
 	for i, name := range tabNames {
 		if electiveTab(i) == s.tab {
@@ -682,18 +700,18 @@ func (s *Elective) View() string {
 		headerLines = append(headerLines, th.LevelColorStyle("ok").Render(s.banner))
 	}
 	if s.errText != "" {
-		headerLines = append(headerLines, th.LevelColorStyle("fail").Render("错误："+s.errText))
+		headerLines = append(headerLines, th.LevelColorStyle("fail").Render(t("错误：", "Error: ")+s.errText))
 	}
 	if s.mode == electiveModeSearch {
 		q := s.query
 		if s.tab == electiveTabCatalog {
 			q = s.catalogQuery
 		}
-		headerLines = append(headerLines, th.Heading().Render("搜索> "+q+"▌")+"  (enter确认 esc退出)")
+		headerLines = append(headerLines, th.Heading().Render(t("搜索> ", "Search> ")+q+"▌")+t("  (enter确认 esc退出)", "  (Enter confirm, Esc cancel)"))
 	}
 	headerHeight := len(headerLines) + 2
 	headerCard := components.Card{
-		Title:    "选课中心",
+		Title:    t("选课中心", "Course Selection"),
 		Subtitle: "x",
 		Body:     strings.Join(headerLines, "\n"),
 		Level:    level,
@@ -706,9 +724,9 @@ func (s *Elective) View() string {
 		return headerCard + "\n" + s.renderSubmitOverlay(th, w, bodyHeight)
 	}
 	if s.mode == electiveModeDropConfirm && s.dropTarget != nil {
-		body := fmt.Sprintf("确定退选「%s」（%s）？\n\n按 y 确认退课，按 n 或 esc 取消。", s.dropTarget.CourseName, s.dropTarget.PCourseID)
+		body := i18n.Textf(locale, "确定退选「%s」（%s）？\n\n按 y 确认退课，按 n 或 esc 取消。", "Drop \"%s\" (%s)?\n\nPress y to confirm, n or Esc to cancel.", s.dropTarget.CourseName, s.dropTarget.PCourseID)
 		return headerCard + "\n" + components.Card{
-			Title:   "确认退课",
+			Title:   t("确认退课", "Confirm Drop"),
 			Body:    body,
 			Level:   "warn",
 			Focused: true,
@@ -732,20 +750,22 @@ func (s *Elective) View() string {
 }
 
 func (s *Elective) renderAvailable(th theme.Theme, w, h int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.overview == nil || s.overview.Meta.State != campus.ElectiveStateOpen {
 		return components.Card{
-			Title:  "待选课程",
-			Body:   th.MutedStyle().Render("当前选课未开放或未登录。可按 ] 切至「全校开课」浏览开课目录，或按 r 重新检查窗口。"),
+			Title:  t("待选课程", "Available Courses"),
+			Body:   th.MutedStyle().Render(t("当前选课未开放或未登录。可按 ] 切至「全校开课」浏览开课目录，或按 r 重新检查窗口。", "Course selection is closed or signed out. Press ] for Catalog, or r to recheck.")),
 			Width:  w,
 			Height: h,
 		}.Render(th)
 	}
 	grpLabel := electiveGroups[s.groupIdx]
 	if grpLabel == "" {
-		grpLabel = "全部"
+		grpLabel = t("全部", "All")
 	}
 	list := s.filteredCourses()
-	footer := fmt.Sprintf("g课组:%s  f余量:%v  c冲突:%v  o已修:%v  space暂存  s提交  /搜索",
+	footer := i18n.Textf(locale, "g课组:%s  f余量:%v  c冲突:%v  o已修:%v  space暂存  s提交  /搜索", "g Group:%s  f Open:%v  c NoConf:%v  o Taken:%v  space Stage  s Submit  / Search",
 		grpLabel, s.openOnly, s.hideConflict, s.includeTaken)
 
 	if w >= 88 {
@@ -755,7 +775,7 @@ func (s *Elective) renderAvailable(th theme.Theme, w, h int) string {
 		if s.win.Cursor >= 0 && s.win.Cursor < len(list) {
 			rightCard = s.renderCourseDetailAndGrid(th, widths[1], h, list[s.win.Cursor])
 		} else {
-			rightCard = components.Card{Title: "详情与冲突预览", Body: th.MutedStyle().Render("选择左侧课程查看安排与周课表冲突热力图"), Width: widths[1], Height: h}.Render(th)
+			rightCard = components.Card{Title: t("详情与冲突预览", "Details & Conflicts"), Body: th.MutedStyle().Render(t("选择左侧课程查看安排与周课表冲突热力图", "Select a course on the left to preview schedule conflicts")), Width: widths[1], Height: h}.Render(th)
 		}
 		return components.SplitHGap(h, 1,
 			components.Part{Width: widths[0], Content: leftCard},
@@ -766,9 +786,11 @@ func (s *Elective) renderAvailable(th theme.Theme, w, h int) string {
 }
 
 func (s *Elective) renderCourseListCard(th theme.Theme, w, h int, list []campus.ElectiveCourse, footer string) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var body string
 	if len(list) == 0 {
-		body = th.MutedStyle().Render("当前筛选条件下没有可选课程。")
+		body = th.MutedStyle().Render(t("当前筛选条件下没有可选课程。", "No courses match the current filter."))
 	} else {
 		s.win.Size = maxInt(1, h-3)
 		s.win.Clamp(len(list))
@@ -778,7 +800,7 @@ func (s *Elective) renderCourseListCard(th theme.Theme, w, h int, list []campus.
 			c := list[i]
 			sym := s.symbolFor(c)
 			capInfo, hasCap := s.caps[c.EPID]
-			capText := "未排"
+			capText := t("未排", "TBA")
 			if hasCap {
 				capText = fmt.Sprintf("%d/%d", capInfo.RemainCapability, capInfo.CourseCapability)
 			}
@@ -796,8 +818,8 @@ func (s *Elective) renderCourseListCard(th theme.Theme, w, h int, list []campus.
 		body = strings.Join(lines, "\n")
 	}
 	return components.Card{
-		Title:    fmt.Sprintf("待选课程 (%d)", len(list)),
-		Subtitle: "*暂存 ✓可选 !冲突 ○满 ×修 ·未开",
+		Title:    i18n.Textf(locale, "待选课程 (%d)", "Available (%d)", len(list)),
+		Subtitle: t("*暂存 ✓可选 !冲突 ○满 ×修 ·未开", "*Staged ✓Open !Conflict ○Full ×Taken ·Closed"),
 		Body:     body,
 		Footer:   footer,
 		Focused:  true,
@@ -829,27 +851,29 @@ func (s *Elective) symbolFor(c campus.ElectiveCourse) string {
 }
 
 func (s *Elective) renderCourseDetailAndGrid(th theme.Theme, w, h int, c campus.ElectiveCourse) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var body strings.Builder
-	teachers := strings.Join(c.Teachers, "、")
+	teachers := strings.Join(c.Teachers, ", ")
 	if teachers == "" {
 		teachers = c.TeacherNames
 	}
-	fmt.Fprintf(&body, "课程：%s（%s · 序%s）\n教师：%s │ %.1f学分 │ %s\n",
+	fmt.Fprintf(&body, i18n.Text(locale, "课程：%s（%s · 序%s）\n教师：%s │ %.1f学分 │ %s\n", "Course: %s (%s · #%s)\nTeacher: %s │ %.1f cr │ %s\n"),
 		c.CourseName, c.PCourseID, c.CSeq, teachers, c.Credit, c.AreaName)
 	for _, a := range c.Arrangements {
-		fmt.Fprintf(&body, "安排：%s %s %s %s\n", a.HourDist, a.Weeks, a.SectionName, a.RoomName)
+		fmt.Fprintf(&body, i18n.Text(locale, "安排：%s %s %s %s\n", "Time: %s %s %s %s\n"), a.HourDist, a.Weeks, a.SectionName, a.RoomName)
 	}
 	conflicts := s.conflictsFor(c)
 	if len(conflicts) > 0 {
 		for _, cf := range conflicts {
-			fmt.Fprintf(&body, "! 冲突：%s（周%d 第%d大节 · %s）\n", cf.OtherName, cf.Day, cf.SectionIndex, academic.FormatWeekRanges(cf.OverlapWeeks))
+			fmt.Fprintf(&body, i18n.Text(locale, "! 冲突：%s（周%d 第%d大节 · %s）\n", "! Conflict: %s (%s Block %d · %s)\n"), cf.OtherName, i18n.Text(locale, fmt.Sprintf("%d", cf.Day), i18n.WeekdayShort(locale, cf.Day)), cf.SectionIndex, academic.FormatWeekRanges(cf.OverlapWeeks))
 		}
 	} else {
-		body.WriteString("✓ 与本地课表无时间冲突\n")
+		body.WriteString(t("✓ 与本地课表无时间冲突\n", "✓ No conflicts with local timetable\n"))
 	}
 
 	grid := academic.BuildConflictGrid(s.deps.Service.Snapshot.Timetable(false).Cells, s.toAcademic(c))
-	body.WriteString("\n      一 二 三 四 五 六 日\n")
+	body.WriteString(t("\n      一 二 三 四 五 六 日\n", "\n      M  T  W  T  F  S  S\n"))
 	secLabels := []string{"1-2 ", "3-4 ", "5-6 ", "7-8 ", "9-10", "11-2"}
 	for r := 0; r < 6; r++ {
 		fmt.Fprintf(&body, "%s  ", secLabels[r])
@@ -868,8 +892,8 @@ func (s *Elective) renderCourseDetailAndGrid(th theme.Theme, w, h int, c campus.
 		body.WriteByte('\n')
 	}
 	return components.Card{
-		Title:    "详情与冲突预览",
-		Subtitle: "■已有 ◆本课 ✕冲突",
+		Title:    t("详情与冲突预览", "Details & Conflicts"),
+		Subtitle: t("■已有 ◆本课 ✕冲突", "■Busy ◆This ✕Conflict"),
 		Body:     strings.TrimRight(body.String(), "\n"),
 		Width:    w,
 		Height:   h,
@@ -877,21 +901,23 @@ func (s *Elective) renderCourseDetailAndGrid(th theme.Theme, w, h int, c campus.
 }
 
 func (s *Elective) renderSelected(th theme.Theme, w, h int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.overview == nil || len(s.overview.Finished.Courses) == 0 {
 		return components.Card{
-			Title:  "已选课程",
-			Body:   th.MutedStyle().Render("当前暂无已选课程记录。"),
+			Title:  t("已选课程", "Selected Courses"),
+			Body:   th.MutedStyle().Render(t("当前暂无已选课程记录。", "No selected courses yet.")),
 			Width:  w,
 			Height: h,
 		}.Render(th)
 	}
 	var lines []string
 	for i, c := range s.overview.Finished.Courses {
-		status := "可退(d)"
+		status := t("可退(d)", "Drop (d)")
 		if !c.CanDrop {
 			status = c.DropLockReason
 		}
-		row := fmt.Sprintf("%s · %s · %s学分 · %s", c.CourseName, c.CourseProp, c.Credit, status)
+		row := i18n.Textf(locale, "%s · %s · %s学分 · %s", "%s · %s · %s cr · %s", c.CourseName, i18n.CourseAttrLabel(locale, c.CourseProp), c.Credit, status)
 		if i == s.win.Cursor {
 			lines = append(lines, th.Heading().Render("▸ "+row))
 		} else {
@@ -899,9 +925,9 @@ func (s *Elective) renderSelected(th theme.Theme, w, h int) string {
 		}
 	}
 	return components.Card{
-		Title:   "已选课程",
+		Title:   t("已选课程", "Selected Courses"),
 		Body:    strings.Join(lines, "\n"),
-		Footer:  "d 退课（受当前阶段开关控制）",
+		Footer:  t("d 退课（受当前阶段开关控制）", "d Drop (subject to active selection phase)"),
 		Focused: true,
 		Width:   w,
 		Height:  h,
@@ -909,10 +935,12 @@ func (s *Elective) renderSelected(th theme.Theme, w, h int) string {
 }
 
 func (s *Elective) renderStats(th theme.Theme, w, h int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	if s.overview == nil || len(s.overview.CourseStats) == 0 {
 		return components.Card{
-			Title:  "课组与规则",
-			Body:   th.MutedStyle().Render("暂无课组修读统计数据。"),
+			Title:  t("课组与规则", "Groups & Rules"),
+			Body:   th.MutedStyle().Render(t("暂无课组修读统计数据。", "No course group statistics available.")),
 			Width:  w,
 			Height: h,
 		}.Render(th)
@@ -928,11 +956,11 @@ func (s *Elective) renderStats(th theme.Theme, w, h int) string {
 			filled := int(ratio * 10)
 			bar = strings.Repeat("█", filled) + strings.Repeat("░", 10-filled)
 		}
-		lines = append(lines, fmt.Sprintf("%s\n  [%s] 已过 %.1f/%.1f 学分 · %d/%d 门",
+		lines = append(lines, i18n.Textf(locale, "%s\n  [%s] 已过 %.1f/%.1f 学分 · %d/%d 门", "%s\n  [%s] %.1f/%.1f cr · %d/%d courses",
 			st.CourseGroupName, bar, st.PassedCredit, st.ReqCredit, st.PassedAmount, st.ReqAmount))
 	}
 	return components.Card{
-		Title:  "通识任选课组统计",
+		Title:  t("通识任选课组统计", "General Elective Group Progress"),
 		Body:   strings.Join(lines, "\n"),
 		Width:  w,
 		Height: h,
@@ -940,19 +968,21 @@ func (s *Elective) renderStats(th theme.Theme, w, h int) string {
 }
 
 func (s *Elective) renderCatalog(th theme.Theme, w, h int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var lines []string
 	if len(s.catalog.Items) == 0 {
-		lines = append(lines, "按 / 输入课程名或课程号回车查询全校开课（闭窗期亦可用）。")
+		lines = append(lines, t("按 / 输入课程名或课程号回车查询全校开课（闭窗期亦可用）。", "Press / to search all offered courses (available even when closed)."))
 	} else {
 		for _, it := range s.catalog.Items {
-			lines = append(lines, fmt.Sprintf("%s（%s·序%s） %s %s %s/%s",
+			lines = append(lines, i18n.Textf(locale, "%s（%s·序%s） %s %s %s/%s", "%s (%s·#%s) %s %s %s/%s",
 				it.CourseName, it.CourseCode, it.Seq, it.Department, it.Campus, it.Amount, it.Capacity))
 		}
 	}
 	return components.Card{
-		Title:    fmt.Sprintf("全校开课 (%d/%d页)", s.catalog.Page, maxInt(1, s.catalog.TotalPages)),
+		Title:    i18n.Textf(locale, "全校开课 (%d/%d页)", "Course Catalog (%d/%d)", s.catalog.Page, maxInt(1, s.catalog.TotalPages)),
 		Body:     strings.Join(lines, "\n"),
-		Footer:   "/ 搜索全校开课  [ / ] 切换标签",
+		Footer:   t("/ 搜索全校开课  [ / ] 切换标签", "/ Search catalog  [ / ] Switch tab"),
 		Focused:  true,
 		Width:    w,
 		Height:   h,
@@ -960,27 +990,29 @@ func (s *Elective) renderCatalog(th theme.Theme, w, h int) string {
 }
 
 func (s *Elective) renderSubmitOverlay(th theme.Theme, w, h int) string {
+	locale := s.deps.Locale()
+	t := func(zh, en string) string { return i18n.Text(locale, zh, en) }
 	var body strings.Builder
-	body.WriteString("待提交课程：\n")
+	body.WriteString(t("待提交课程：\n", "Courses to submit:\n"))
 	for _, c := range s.staged {
-		fmt.Fprintf(&body, "  · %s（%s · %.1f学分）\n", c.CourseName, c.PCourseID, c.Credit)
+		fmt.Fprintf(&body, i18n.Text(locale, "  · %s（%s · %.1f学分）\n", "  · %s (%s · %.1f cr)\n"), c.CourseName, c.PCourseID, c.Credit)
 	}
 	if s.overview != nil && s.overview.Meta.CaptchaRequired {
-		body.WriteString("\n验证码（ctrl+n 换图 · ctrl+g 放大 · ctrl+o 系统看图器）：\n")
+		body.WriteString(t("\n验证码（ctrl+n 换图 · ctrl+g 放大 · ctrl+o 系统看图器）：\n", "\nCAPTCHA (ctrl+n refresh · ctrl+g zoom · ctrl+o open):\n"))
 		if s.captchaImg != nil {
 			lines := renderImage(upscale(s.captchaImg, s.captchaScale), maxInt(20, w-8))
 			for _, ln := range lines {
 				body.WriteString(ln + "\n")
 			}
 		} else {
-			body.WriteString("  正在加载验证码...\n")
+			body.WriteString(t("  正在加载验证码...\n", "  Loading CAPTCHA...\n"))
 		}
-		fmt.Fprintf(&body, "\n输入验证码> %s▌  (enter 单次提交 · esc 取消)", s.captchaInput)
+		fmt.Fprintf(&body, i18n.Text(locale, "\n输入验证码> %s▌  (enter 单次提交 · esc 取消)", "\nCAPTCHA> %s▌  (Enter submit · Esc cancel)"), s.captchaInput)
 	} else {
-		body.WriteString("\n按 enter 单次提交 · esc 取消")
+		body.WriteString(t("\n按 enter 单次提交 · esc 取消", "\nPress Enter to submit · Esc to cancel"))
 	}
 	return components.Card{
-		Title:   "核对并提交选课",
+		Title:   t("核对并提交选课", "Review & Submit"),
 		Body:    body.String(),
 		Focused: true,
 		Width:   w,

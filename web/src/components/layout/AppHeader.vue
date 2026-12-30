@@ -4,11 +4,11 @@
   >
     <!-- 左侧：侧栏折叠 + 当前页面与周次定位 -->
     <div class="flex items-center gap-3 min-w-0">
-      <UiTooltip :text="isCollapsed ? '展开侧边栏' : '折叠侧边栏'">
+      <UiTooltip :text="isCollapsed ? t('header.expandSidebar') : t('header.collapseSidebar')">
         <UiIconButton
           variant="standard"
           size="small"
-          :aria-label="isCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+          :aria-label="isCollapsed ? t('header.expandSidebar') : t('header.collapseSidebar')"
           @click="$emit('toggle-sidebar')"
         >
           <Icon :name="isCollapsed ? 'expand' : 'collapse'" customClass="w-[18px] h-[18px]" />
@@ -25,7 +25,7 @@
             ? 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
             : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'"
         >
-          {{ isSchoolHoliday ? '假期中' : `第 ${currentWeek} 周` }}
+          {{ isSchoolHoliday ? t('week.holiday') : t('week.number', { n: currentWeek }) }}
         </span>
       </div>
     </div>
@@ -37,20 +37,20 @@
         class="flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-[var(--md-sys-shape-corner-full)] bg-[var(--app-color-warning-container)] text-[var(--app-color-warning)]"
       >
         <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-warning)] shrink-0" />
-        <span class="m3-top-app-bar-week hidden sm:inline">会话已失效</span>
+        <span class="m3-top-app-bar-week hidden sm:inline">{{ t('header.sessionExpired') }}</span>
         <button
           type="button"
           class="m3-top-app-bar-week hidden sm:inline-block px-2 py-0.5 rounded-[var(--md-sys-shape-corner-full)] cursor-pointer transition-colors hover:bg-[var(--app-color-warning-border)]"
           @click="dismissSessionPrompt"
         >
-          忽略
+          {{ t('header.ignore') }}
         </button>
         <button
           type="button"
           class="m3-top-app-bar-week px-2.5 py-1 rounded-[var(--md-sys-shape-corner-full)] bg-[var(--app-color-warning)] text-white cursor-pointer transition-opacity hover:opacity-90"
           @click="openLoginModal"
         >
-          重登
+          {{ t('header.relogin') }}
         </button>
       </div>
 
@@ -61,11 +61,11 @@
           variant="tonal"
           size="small"
           :disabled="syncing"
-          aria-label="同步数据"
-          :title="`手动刷新教务数据（上次同步：${lastSyncText}）`"
+          :aria-label="t('header.syncData')"
+          :title="t('header.syncTooltip', { time: lastSyncText })"
           @click="handleRefresh"
         >
-          <UiLoadingIndicator v-if="syncing" size="sm" label="同步中" />
+          <UiLoadingIndicator v-if="syncing" size="sm" :label="t('header.syncing')" />
           <Icon v-else name="refresh" customClass="w-4 h-4" />
         </UiIconButton>
 
@@ -74,13 +74,13 @@
           variant="tonal"
           size="small"
           :loading="syncing"
-          :title="`手动刷新教务数据（上次同步：${lastSyncText}）`"
+          :title="t('header.syncTooltip', { time: lastSyncText })"
           @click="handleRefresh"
         >
           <template #prefix>
             <Icon v-if="!syncing" name="refresh" customClass="w-4 h-4 shrink-0" />
           </template>
-          {{ syncing ? '同步中' : '同步数据' }}
+          {{ syncing ? t('header.syncing') : t('header.syncData') }}
         </UiButton>
       </template>
 
@@ -90,19 +90,19 @@
         variant="standard"
         size="small"
         data-bth-mascot-trigger
-        :aria-label="aiOpen ? '关闭 AI 对话' : '打开 AI 对话'"
-        :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
+        :aria-label="aiOpen ? t('sidebar.closeAi') : t('sidebar.openAi')"
+        :title="aiOpen ? t('sidebar.closeAiTitle') : t('sidebar.openAiTitle')"
         :customClass="aiOpen ? 'ring-2 ring-[var(--md-sys-color-primary)] ring-offset-2 ring-offset-[var(--md-sys-color-surface)]' : ''"
         @click="toggleAi"
       >
         <img :src="aiCopilotUrl" alt="" class="w-full h-full object-cover" />
       </UiIconButton>
 
-      <UiTooltip :text="isDark ? '切换浅色模式' : '切换深色模式'">
+      <UiTooltip :text="isDark ? t('header.switchLight') : t('header.switchDark')">
         <UiIconButton
           variant="standard"
           size="small"
-          :aria-label="isDark ? '切换浅色模式' : '切换深色模式'"
+          :aria-label="isDark ? t('header.switchLight') : t('header.switchDark')"
           customClass="group"
           @click="toggleTheme"
         >
@@ -127,9 +127,11 @@ import UiTooltip from '@/components/ui/UiTooltip.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAiChat } from '@/composables/useAiChat.js';
 import { useManualRefresh } from '@/composables/useManualRefresh.js';
+import { useI18n } from '@/composables/useI18n.js';
 import aiCopilotUrl from '@/assets/ai-copilot.webp';
-import { TAB_TITLES } from '@/utils/tabTitles.js';
+import { getTabTitle } from '@/utils/tabTitles.js';
 
+const { t, locale } = useI18n();
 const { isDark, toggleTheme } = useTheme();
 const { open: aiOpen, toggle: toggleAi } = useAiChat();
 const {
@@ -156,7 +158,7 @@ const props = defineProps({
 
 defineEmits(['toggle-sidebar', 'navigate']);
 
-const activeTitle = computed(() => TAB_TITLES[props.activeTab] || 'BetterHRBUST');
+const activeTitle = computed(() => getTabTitle(props.activeTab, locale.value) || 'BetterHRBUST');
 
 function handleRefresh() {
   return refresh();

@@ -1,18 +1,18 @@
 <template>
   <UiModal
     :model-value="modelValue"
-    title="AI 导入调课 / 补课通知"
+    :title="t('ttImport.title')"
     max-width="md"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <div class="space-y-4">
       <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-        粘贴教务调课、补课或停课通知文字，或直接上传/粘贴通知截图，AI 将自动识别并生成预览，确认后再写入课表。
+        {{ t('ttImport.intro') }}
       </p>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
-          <label :for="`${uid}-date`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">通知发布日期</label>
+          <label :for="`${uid}-date`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttImport.publishDate') }}</label>
           <input
             :id="`${uid}-date`"
             v-model="publishDate"
@@ -21,30 +21,30 @@
           />
         </div>
         <div class="space-y-1">
-          <span class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">通知截图（可选）</span>
+          <span class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttImport.screenshotLabel') }}</span>
           <div class="flex items-center gap-2">
             <input ref="fileInputRef" type="file" accept="image/*" class="hidden" @change="onFileChange" />
             <UiButton type="button" size="sm" variant="outline" @click="fileInputRef?.click()">
-              {{ imageDataUrl ? '更换截图' : '选择截图' }}
+              {{ imageDataUrl ? t('ttImport.replaceImage') : t('ttImport.chooseImage') }}
             </UiButton>
             <UiButton v-if="imageDataUrl" type="button" size="sm" variant="ghost" @click="imageDataUrl = ''">
-              清除
+              {{ t('common.clear') }}
             </UiButton>
           </div>
         </div>
       </div>
 
       <div v-if="imageDataUrl" class="rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container)] p-2 flex justify-center">
-        <img :src="imageDataUrl" alt="通知截图预览" class="max-h-44 rounded-[var(--md-sys-shape-corner-small)] object-contain" />
+        <img :src="imageDataUrl" :alt="t('ttImport.previewAlt')" class="max-h-44 rounded-[var(--md-sys-shape-corner-small)] object-contain" />
       </div>
 
       <div class="space-y-1">
-        <label :for="`${uid}-text`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">通知正文</label>
+        <label :for="`${uid}-text`" class="block text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">{{ t('ttImport.bodyLabel') }}</label>
         <textarea
           :id="`${uid}-text`"
           v-model="noticeText"
           rows="4"
-          placeholder="例如：因教师出差，原定于本周五（10月16日）第3大节的《软件工程》课程调至下周一第5大节，地点改为西区新主楼E0412。"
+          :placeholder="t('ttImport.bodyPlaceholder')"
           class="tt-form-input min-h-[100px] resize-y"
           @paste="onPaste"
         />
@@ -61,12 +61,12 @@
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">{{ parsedResult.courseName }}</span>
           <UiBadge size="sm" variant="accent">
-            {{ parsedResult.action === 'add' ? '新增课程' : (parsedResult.action === 'cancel' ? '停课' : '临时调课') }}
+            {{ parsedResult.action === 'add' ? t('ttImport.actionAdd') : (parsedResult.action === 'cancel' ? t('ttImport.actionCancel') : t('ttImport.actionMove')) }}
           </UiBadge>
         </div>
         <div class="text-xs text-[var(--md-sys-color-on-surface-variant)]">{{ parsedResult.summary }}</div>
         <div v-if="parsedResult.classes?.length" class="text-[11px] text-[var(--app-color-on-surface-muted)]">
-          适用班级：{{ parsedResult.classes.join('、') }}
+          {{ t('ttImport.classesPrefix') }}{{ parsedResult.classes.join(', ') }}
         </div>
       </div>
     </div>
@@ -74,7 +74,7 @@
     <template #footer>
       <div class="flex items-center justify-end gap-2 w-full">
         <UiButton type="button" variant="outline" size="sm" @click="$emit('update:modelValue', false)">
-          关闭
+          {{ t('common.close') }}
         </UiButton>
         <UiButton
           type="button"
@@ -83,7 +83,7 @@
           :disabled="parsing || (!noticeText.trim() && !imageDataUrl)"
           @click="analyze"
         >
-          {{ parsing ? '识别中…' : (parsedResult ? '重新识别' : 'AI 识别') }}
+          {{ parsing ? t('ttImport.parsing') : (parsedResult ? t('ttImport.reparse') : t('ttImport.parseBtn')) }}
         </UiButton>
         <UiButton
           v-if="parsedResult"
@@ -92,7 +92,7 @@
           size="sm"
           @click="confirmImport"
         >
-          确认写入课表
+          {{ t('ai.proposalApply') }}
         </UiButton>
       </div>
     </template>
@@ -105,6 +105,9 @@ import UiModal from '@/components/ui/UiModal.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import { parseNoticeWithAi } from '@/services/ai/noticeImport.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

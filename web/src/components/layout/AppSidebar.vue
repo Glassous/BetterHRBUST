@@ -35,7 +35,7 @@
           <div class="font-semibold text-[15px] leading-tight text-[var(--md-sys-color-on-surface)] tracking-tight truncate">
             BetterHRBUST
           </div>
-          <div class="text-[11px] text-[var(--app-color-on-surface-muted)] truncate mt-0.5">哈理工教务在线</div>
+          <div class="text-[11px] text-[var(--app-color-on-surface-muted)] truncate mt-0.5">{{ t('sidebar.subtitle') }}</div>
         </div>
       </div>
     </div>
@@ -48,7 +48,7 @@
     >
       <nav
         ref="navRef"
-        aria-label="主导航"
+        :aria-label="t('nav.mainAria')"
         :class="[
           'sidebar-nav-scroll relative h-full w-full overflow-y-auto overflow-x-hidden pb-4 transition-[padding] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
           isCollapsedState ? 'px-3.5' : 'px-3'
@@ -100,10 +100,10 @@
             type="button"
             :data-nav-id="item.id"
             :aria-label="isCollapsedState ? item.label : undefined"
-            :aria-current="activeTab === item.id ? 'page' : undefined"
+            :aria-current="effectiveActiveTab === item.id ? 'page' : undefined"
             :class="[
               'relative w-full h-12 flex items-center rounded-[var(--md-sys-shape-corner-full)] text-[14px] cursor-pointer select-none group overflow-hidden active:scale-[0.98] transition-colors duration-150',
-              activeTab === item.id
+              effectiveActiveTab === item.id
                 ? 'text-[var(--md-sys-color-on-secondary-container)] font-medium'
                 : 'text-[var(--md-sys-color-on-surface-variant)] font-medium hover:text-[var(--md-sys-color-on-surface)]'
             ]"
@@ -164,7 +164,7 @@
       <button
         type="button"
         class="flex-1 min-w-0 h-[56px] px-1.5 flex items-center text-left rounded-[var(--md-sys-shape-corner-full)] cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] transition-colors duration-150 active:scale-[0.98] select-none overflow-hidden group"
-        :title="isLoggedIn ? '已登录 · 点击可切换账号或重新认证' : '登录教务在线'"
+        :title="isLoggedIn ? t('sidebar.loggedInTooltip') : t('sidebar.loginTooltip')"
         @click="openLoginModal()"
       >
         <div class="w-10 h-10 flex items-center justify-center shrink-0">
@@ -186,10 +186,10 @@
           :aria-hidden="isCollapsedState ? 'true' : undefined"
         >
           <div class="text-[13px] font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-            {{ isLoggedIn ? (userProfile.realName || '已登录') : '未登录' }}
+            {{ isLoggedIn ? (userProfile.realName || t('sidebar.loggedIn')) : t('sidebar.notLoggedIn') }}
           </div>
           <div class="text-[11px] text-[var(--app-color-on-surface-muted)] num-tabular truncate mt-0.5">
-            {{ isLoggedIn ? (userProfile.studentNumber || studentNumber) : '点击登录教务' }}
+            {{ isLoggedIn ? (userProfile.studentNumber || studentNumber) : t('sidebar.clickToLogin') }}
           </div>
         </div>
       </button>
@@ -198,8 +198,8 @@
       <button
         type="button"
         data-bth-mascot-trigger
-        :aria-label="aiOpen ? '关闭 AI 对话' : '打开 AI 对话'"
-        :title="aiOpen ? '关闭 AI 对话 (Ctrl+J)' : '打开 AI 对话 (Ctrl+J)'"
+        :aria-label="aiOpen ? t('sidebar.closeAi') : t('sidebar.openAi')"
+        :title="aiOpen ? t('sidebar.closeAiTitle') : t('sidebar.openAiTitle')"
         :aria-hidden="isCollapsedState ? 'true' : undefined"
         :tabindex="isCollapsedState ? -1 : 0"
         class="hidden lg:flex shrink-0 h-10 rounded-full items-center justify-center cursor-pointer overflow-hidden transition-[max-width,opacity,transform,box-shadow] duration-300 ease-[cubic-bezier(0.2,0,0,1)] active:scale-95 group"
@@ -211,7 +211,7 @@
         ]"
         @click="handleAiToggle"
       >
-        <img :src="aiCopilotUrl" alt="AI 助手" class="w-10 h-10 rounded-full object-cover shrink-0" />
+        <img :src="aiCopilotUrl" :alt="t('nav.ai')" class="w-10 h-10 rounded-full object-cover shrink-0" />
       </button>
     </div>
 
@@ -240,6 +240,9 @@ import aiCopilotUrl from '@/assets/ai-copilot.webp';
 import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useAiChat } from '@/composables/useAiChat.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 // 意见反馈走独立服务端接口：Web 同源反代、桌面端直连公共服务端（见 services/feedback.js），油猴端无服务链路不提供入口
 const feedbackAvailable = !isUserscript;
@@ -467,55 +470,56 @@ onUnmounted(() => {
   navResizeObserver?.disconnect();
 });
 
-const navGroups = [
+const navGroups = computed(() => [
   {
-    title: '教务处门户',
-    items: [{ id: 'portal', label: '门户与公告', icon: 'notice' }]
+    title: t('navGroup.portal'),
+    items: [{ id: 'portal', label: t('nav.portal'), icon: 'notice' }]
   },
   {
-    title: '日常查询',
+    title: t('navGroup.daily'),
     items: [
-      { id: 'dashboard', label: '概览', icon: 'dashboard' },
-      { id: 'timetable', label: '智能课程表', icon: 'timetable' },
-      { id: 'exam', label: '考试日程与倒计时', icon: 'exam' },
-      { id: 'elective', label: '选课中心', icon: 'elective' }
+      { id: 'dashboard', label: t('nav.dashboard'), icon: 'dashboard' },
+      { id: 'timetable', label: t('nav.timetable'), icon: 'timetable' },
+      { id: 'exam', label: t('nav.exams'), icon: 'exam' },
+      { id: 'elective', label: t('nav.elective'), icon: 'elective' }
     ]
   },
   {
-    title: '学业与工具',
+    title: t('navGroup.academic'),
     items: [
-      { id: 'score', label: '成绩与GPA分析', icon: 'score' },
-      { id: 'program', label: '培养方案与学分', icon: 'program' },
-      { id: 'process', label: '教学进程与阶段', icon: 'process' },
-      { id: 'course', label: '我的课程名录', icon: 'course' },
-      { id: 'course-search', label: '课程库检索', icon: 'search' },
-      { id: 'skill-test', label: '等级考试成绩', icon: 'score' },
-      { id: 'classroom', label: '空教室与自习', icon: 'classroom' },
-      { id: 'evaluation', label: '教学评价助手', icon: 'evaluation' },
-      { id: 'resources', label: '资料查找', icon: 'resources' }
+      { id: 'score', label: t('nav.scores'), icon: 'score' },
+      { id: 'program', label: t('nav.program'), icon: 'program' },
+      { id: 'process', label: t('nav.process'), icon: 'process' },
+      { id: 'course', label: t('nav.courses'), icon: 'course' },
+      { id: 'course-search', label: t('nav.courseSearch'), icon: 'search' },
+      { id: 'skill-test', label: t('nav.skillTest'), icon: 'score' },
+      { id: 'classroom', label: t('nav.classrooms'), icon: 'classroom' },
+      { id: 'evaluation', label: t('nav.evaluation'), icon: 'evaluation' },
+      { id: 'resources', label: t('nav.resources'), icon: 'resources' }
     ]
   },
   {
-    title: '教务原生',
+    title: t('navGroup.native'),
     items: [
-      { id: 'native', label: '选课与报名入口', icon: 'external-link' }
+      { id: 'native', label: t('nav.native'), icon: 'external-link' }
     ]
   },
   {
-    title: '信息与系统',
+    title: t('navGroup.system'),
     items: [
-      { id: 'profile', label: '学籍档案与隐私', icon: 'profile' },
-      { id: 'notice', label: '教学公告与校历', icon: 'notice' },
+      { id: 'profile', label: t('nav.profile'), icon: 'profile' },
+      { id: 'notice', label: t('nav.notices'), icon: 'notice' },
       // 意见反馈依赖服务端接口，油猴端不接入
-      ...(feedbackAvailable ? [{ id: 'feedback', label: '意见反馈', icon: 'message' }] : []),
-      { id: 'settings', label: '设置与系统状态', icon: 'settings' }
+      ...(feedbackAvailable ? [{ id: 'feedback', label: t('nav.feedback'), icon: 'message' }] : []),
+      { id: 'settings', label: t('nav.settings'), icon: 'settings' }
     ]
   }
-];
+]);
 
 /* ---------------- 选中/悬停胶囊 ---------------- */
-const flatItems = computed(() => navGroups.flatMap((g) => g.items));
-const activeIndex = computed(() => flatItems.value.findIndex((it) => it.id === props.activeTab));
+const flatItems = computed(() => navGroups.value.flatMap((g) => g.items));
+const effectiveActiveTab = computed(() => (props.activeTab === 'language' ? 'settings' : props.activeTab));
+const activeIndex = computed(() => flatItems.value.findIndex((it) => it.id === effectiveActiveTab.value));
 const hoveredTab = ref('');
 const hoverIndex = computed(() => flatItems.value.findIndex((it) => it.id === hoveredTab.value));
 
@@ -537,7 +541,7 @@ function measurePills() {
   const nav = navRef.value;
   if (!nav) return;
   if (activeIndex.value >= 0) {
-    pillTop.value = topOf(props.activeTab, nav);
+    pillTop.value = topOf(effectiveActiveTab.value, nav);
     pillReady.value = true;
   }
   if (hoverIndex.value >= 0) hoverTop.value = topOf(hoveredTab.value, nav);
@@ -574,7 +578,7 @@ watch(
     await nextTick();
     measurePills();
     // 只在切换时滚，不能每帧调，否则用户手动滚动会被拽回来
-    const btn = navRef.value?.querySelector(`[data-nav-id="${props.activeTab}"]`);
+    const btn = navRef.value?.querySelector(`[data-nav-id="${effectiveActiveTab.value}"]`);
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     btn?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
   }

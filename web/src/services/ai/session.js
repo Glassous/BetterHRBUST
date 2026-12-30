@@ -10,7 +10,7 @@
  */
 
 import { AiRequestError, chatStream } from './client.js';
-import { DEFAULT_SYSTEM_PROMPT, toolRoundLimitNotice } from './prompt.js';
+import { getSystemPrompt, toolRoundLimitNotice } from './prompt.js';
 
 /** 历史长度上限（含 system） */
 const MAX_HISTORY = 40;
@@ -39,10 +39,12 @@ function summarizeResult(result) {
  * @param {{config: object, mode: string, apiKey: string}} options.view 配置视图（每次请求取最新值）
  * @param {{definitions: Array, invoke: Function}} options.toolset
  * @param {string} [options.systemPrompt]
+ * @param {string} [options.locale]
  * @param {number} [options.maxToolRounds]
  */
-export function createSession({ view, toolset, systemPrompt = DEFAULT_SYSTEM_PROMPT, maxToolRounds = 8 }) {
-  const messages = [{ role: 'system', content: systemPrompt }];
+export function createSession({ view, toolset, locale = 'zh-CN', systemPrompt, maxToolRounds = 8 }) {
+  const resolvedPrompt = systemPrompt || getSystemPrompt(locale);
+  const messages = [{ role: 'system', content: resolvedPrompt }];
   let turns = 0;
 
   /** 裁剪历史：保留 system，其余从最近的 user 消息开始 */
@@ -167,7 +169,7 @@ export function createSession({ view, toolset, systemPrompt = DEFAULT_SYSTEM_PRO
       }
 
       // 到达轮次上限：明确告诉用户"结果可能不完整"，不要假装已经查全
-      const notice = toolRoundLimitNotice(rounds);
+      const notice = toolRoundLimitNotice(rounds, locale);
       push({ role: 'assistant', content: notice });
       onEvent?.({ kind: 'text', text: notice });
     } finally {

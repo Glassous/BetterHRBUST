@@ -26,6 +26,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.glassous.betterhrbust.core.i18n.AppLocale
+import com.glassous.betterhrbust.core.i18n.L
+import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
@@ -61,10 +64,11 @@ internal fun WeekPickerSheet(
                 val columns = weekPickerColumns(maxWidth.value, fontScale)
                 val stackHeader = stackWeekPickerHeader(maxWidth.value, fontScale)
                 val showReturn = showReturnToCurrentWeek(selectedWeek, currentWeek, maxTeachingWeek)
+                val english = isEnglish()
                 val description = if (calendarKnown) {
-                    listOfNotNull(semesterLabel, "共 $maxTeachingWeek 周", "当前第 $currentWeek 周")
+                    listOfNotNull(semesterLabel, L("共 $maxTeachingWeek 周", "$maxTeachingWeek wks"), L("当前第 $currentWeek 周", "Now Week $currentWeek"))
                 } else {
-                    listOfNotNull(semesterLabel, "校历待确认", "暂列 $maxTeachingWeek 周")
+                    listOfNotNull(semesterLabel, L("校历待确认", "Calendar TBD"), L("暂列 $maxTeachingWeek 周", "$maxTeachingWeek wks shown"))
                 }.joinToString(" · ")
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (stackHeader) {
@@ -117,7 +121,7 @@ internal fun WeekPickerSheet(
 private fun WeekPickerHeading(description: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = "选择教学周",
+            text = L("选择教学周", "Select Week"),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -152,7 +156,7 @@ private fun ReturnToCurrentWeek(onClick: () -> Unit) {
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "回到本周",
+                text = L("回到本周", "This Week"),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -169,6 +173,7 @@ private fun WeekChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val english = isEnglish()
     val container by animateColorAsState(
         targetValue = when {
             isSelected -> MaterialTheme.colorScheme.primary
@@ -204,7 +209,7 @@ private fun WeekChip(
             )
             .selectable(selected = isSelected, onClick = onClick, role = Role.RadioButton)
             .semantics {
-                contentDescription = "第${week}周" + if (isCurrent) "，本周" else ""
+                contentDescription = AppLocale.weekLabel(week, english) + if (isCurrent) (if (english) ", current week" else "，本周") else ""
             }
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -219,7 +224,7 @@ private fun WeekChip(
         )
         if (isCurrent) {
             Text(
-                text = "本周",
+                text = L("本周", "Now"),
                 modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.labelSmall,
                 color = content

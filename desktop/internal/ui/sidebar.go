@@ -224,6 +224,32 @@ func navFlatIndex(id string) int {
 	return -1
 }
 
+func sidebarGroupLabel(s *app.State, label string) string {
+	switch label {
+	case "常用":
+		return s.T("desktop.sidebar.group.common")
+	case "教务":
+		return s.T("desktop.sidebar.group.edu")
+	case "教务工具":
+		return s.T("desktop.sidebar.group.tools")
+	case "个人":
+		return s.T("desktop.sidebar.group.me")
+	default:
+		return label
+	}
+}
+
+func sidebarItemLabel(s *app.State, item sidebarNavItem) string {
+	switch item.id {
+	case "notices":
+		return s.T("desktop.sidebar.noticesShort")
+	case "process":
+		return s.T("desktop.sidebar.processShort")
+	default:
+		return s.NavTitle(item.id)
+	}
+}
+
 func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) float32 {
 	cs := th.Colors
 	reduceMotion := th.ReduceMotion || c.Preferences().ReduceMotion
@@ -233,7 +259,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) float32 {
 		MinHeight(0).
 		Shrink(0).
 		Role(ui.RoleNavigation).
-		Label("主导航").
+		Label(s.T("desktop.sidebar.mainNav")).
 		Clip()
 
 	st := ui.Local(root, sidebarDragKey{}, func() sidebarDragState {
@@ -506,7 +532,7 @@ func buildSidebar(c *ui.Context, s *app.State, th *md3e.Theme) float32 {
 							Opacity(fade).
 							Padding(0, 12, 0, 12).
 							Children(func() {
-								md3e.LabelText(c, g.label, md3e.TextOptions{
+								md3e.LabelText(c, sidebarGroupLabel(s, g.label), md3e.TextOptions{
 									Role:       tokens.LabelSmall,
 									Emphasized: true,
 									Color:      cs.OnSurfaceVariant,
@@ -607,12 +633,12 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 				Color:      cs.OnSurface,
 				MaxLines:   1,
 			})
-			status := "离线"
+			status := s.T("desktop.sidebar.offline")
 			if s.Snapshot.LoggedIn() && !s.Snapshot.SessionExpired() {
-				status = "在线"
+				status = s.T("desktop.sidebar.online")
 			}
 			if week, ok := academic.TeachingWeekOn(s.Clock.Today); ok {
-				status = fmt.Sprintf("第 %d 周 · %s", week, status)
+				status = fmt.Sprintf("%s · %s", app.WeekLabel(s.Locale(), week), status)
 			}
 			md3e.LabelText(c, status, md3e.TextOptions{
 				Role:        tokens.LabelSmall,
@@ -626,14 +652,15 @@ func buildSidebarHeader(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 
 // buildSidebarItem 返回该项是否需要 hover 底色；底色由 buildSidebar 的背景层统一绘制。
 func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item sidebarNavItem, t, fade, lensMag, pillCover float32) bool {
-	active := s.NavID == item.id || s.NavID == "appearance" && item.id == "settings"
+	active := s.NavID == item.id || (s.NavID == "appearance" || s.NavID == "language") && item.id == "settings"
+	label := sidebarItemLabel(s, item)
 	row := ui.ButtonBase(c.Key("sidebar-nav-" + item.id)).
 		FillWidth().
 		Height(sidebarItemHeight).
 		Shrink(0).
 		Radius(999).
 		AlignItems(ui.Center).
-		Label(item.label).
+		Label(label).
 		ClipX()
 
 	guideAnchor(c, s, "nav-"+item.id, row)
@@ -682,7 +709,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 		// 按展开态排一次文字，收起过程中由行裁剪，避免每个中间宽度重排所有标签。
 		const labelWidth = sidebarExpandedWidth - 2*12 - 48
 		ui.Column(c).Width(labelWidth).Shrink(0).Padding(0, 12, 0, 4).Opacity(fade).Children(func() {
-			md3e.TextWith(c, item.label, md3e.TextOptions{
+			md3e.TextWith(c, label, md3e.TextOptions{
 				Role:       tokens.BodyMedium,
 				Emphasized: emphasized,
 				Color:      fg,
@@ -696,7 +723,7 @@ func buildSidebarItem(c *ui.Context, s *app.State, cs tokens.ColorScheme, item s
 			tip.AttachTo(row, ui.AnchorEnd, ui.AnchorStart).MarginStart(10)
 			tip.Padding(6, 12, 6, 12).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Background(cs.InverseSurface)
 			tip.Children(func() {
-				md3e.LabelText(c, item.label, md3e.TextOptions{
+				md3e.LabelText(c, label, md3e.TextOptions{
 					Role:  tokens.LabelMedium,
 					Color: cs.InverseOnSurface,
 				})
@@ -717,11 +744,11 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 		displayName = strings.TrimSpace(s.Snapshot.Account())
 	}
 	if displayName == "" {
-		displayName = "未登录"
+		displayName = s.T("desktop.sidebar.notLoggedIn")
 	}
 	subText := strings.TrimSpace(profile.StudentNumber)
 	if subText == "" {
-		subText = "点击登录教务"
+		subText = s.T("desktop.sidebar.clickToLogin")
 	}
 	loggedIn := s.Snapshot.LoggedIn()
 
@@ -753,7 +780,7 @@ func buildSidebarFooter(c *ui.Context, s *app.State, cs tokens.ColorScheme, fade
 			Radius(999).
 			AlignItems(ui.Center).
 			Padding(0, 6, 0, 6).
-			Label("用户账号状态").
+			Label(s.T("desktop.sidebar.accountStatus")).
 			ClipX()
 		if pill.Hovered() {
 			pill.Background(cs.SurfaceContainer)

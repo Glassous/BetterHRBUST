@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { adminApi, setApiToken, setUnauthorizedHandler, ErrorCode } from '@/services/api.js';
+import { t } from '@/composables/useI18n.js';
 
 const TOKEN_KEY = 'better_hrbust_admin_token';
 
@@ -60,7 +61,7 @@ async function verifySession() {
     return true;
   } catch (error) {
     clearSession();
-    authError.value = error?.message || '登录状态已失效';
+    authError.value = error?.message || t('auth.sessionExpired');
     return false;
   } finally {
     isVerifying.value = false;
@@ -77,7 +78,7 @@ async function login(username, password) {
     authChecked.value = true;
     return true;
   } catch (error) {
-    authError.value = error?.message || '登录失败，请稍后重试';
+    authError.value = error?.message || t('auth.loginFailed');
     return false;
   } finally {
     isSubmitting.value = false;

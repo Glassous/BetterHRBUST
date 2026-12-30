@@ -123,6 +123,15 @@ class BetterHrbustApp : Application() {
         syncManager = AcademicSyncManager(academicRepository, preferencesManager, authRepository)
         authRepository.onLoginCommitted = { syncManager.startAfterLogin(it) }
 
+        // Keep in-memory & SharedPreferences locale cache in sync with DataStore
+        widgetScope.launch {
+            preferencesManager.preferencesFlow
+                .map { it.appLanguage }
+                .distinctUntilChanged()
+                .collect { pref ->
+                    com.glassous.betterhrbust.core.i18n.AppLocale.cachePreference(this@BetterHrbustApp, pref)
+                }
+        }
         // 保持网络客户端根地址与用户持久化接入模式同步（校园网直连 / 校外 aTrust / 自定义地址）
         widgetScope.launch {
             preferencesManager.preferencesFlow

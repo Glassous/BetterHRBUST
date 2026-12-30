@@ -5,7 +5,7 @@
   <div
     class="h-screen max-h-screen flex flex-col overflow-hidden bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] antialiased selection:bg-[var(--app-color-primary-soft)] selection:text-[var(--md-sys-color-on-surface)]"
   >
-    <a href="#main-content" class="visually-hidden skip-link">跳到主内容</a>
+    <a href="#main-content" class="visually-hidden skip-link">{{ t('common.skipToMain') }}</a>
 
     <!-- Responsive Backdrop: Click outside sidebar to close -->
     <Transition
@@ -97,6 +97,9 @@ import AiChatDrawer from '@/components/ai/AiChatDrawer.vue';
 import { useAiChat } from '@/composables/useAiChat.js';
 import { usePullToRefresh } from '@/composables/usePullToRefresh.js';
 import { useManualRefresh } from '@/composables/useManualRefresh.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 const { toggle: toggleAiDrawer } = useAiChat();
 const { refresh } = useManualRefresh();

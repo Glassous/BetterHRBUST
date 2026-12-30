@@ -5,8 +5,8 @@
         <UiInput
           v-model="keyword"
           clearable
-          aria-label="课程关键词"
-          :placeholder="keywordType === 'pcourseid' ? '课程号，如 A01' : '课程名称，如高等数学'"
+          :aria-label="t('courseSearch.keywordAria')"
+          :placeholder="keywordType === 'pcourseid' ? t('courseSearch.placeholderCode') : t('courseSearch.placeholderName')"
           custom-class="col-span-2 sm:col-span-1"
           @enter="submit"
         >
@@ -14,8 +14,8 @@
             <Icon name="search" customClass="w-4 h-4" />
           </template>
         </UiInput>
-        <UiSelect v-model="keywordType" :items="typeItems" aria-label="检索字段" />
-        <UiButton :loading="loading" custom-class="shrink-0" @click="submit">查询</UiButton>
+        <UiSelect v-model="keywordType" :items="typeItems" :aria-label="t('courseSearch.fieldAria')" />
+        <UiButton :loading="loading" custom-class="shrink-0" @click="submit">{{ t('courseSearch.query') }}</UiButton>
       </div>
 
       <p class="mt-3 text-[12px] leading-5 text-[var(--app-color-on-surface-muted)]">
@@ -24,30 +24,30 @@
           target="_blank"
           rel="noopener noreferrer"
           class="text-[var(--md-sys-color-primary)] hover:underline"
-        >查看教务原站的教师与教学班信息 ↗</a>
+        >{{ t('courseSearch.officialTeacherLink') }} ↗</a>
       </p>
     </UiCard>
 
-    <UiCard v-if="needLogin" title="需要登录" subtitle="课程库属于登录后功能">
+    <UiCard v-if="needLogin" :title="t('common.loginRequired')" :subtitle="t('courseSearch.loginSubtitle')">
       <div class="py-6 text-center space-y-3">
-        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">当前教务会话已失效，登录后即可检索课程库。</p>
-        <UiButton size="sm" @click="$emit('navigate', 'login')">去登录</UiButton>
+        <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('courseSearch.loginDesc') }}</p>
+        <UiButton size="sm" @click="$emit('navigate', 'login')">{{ t('common.goLogin') }}</UiButton>
       </div>
     </UiCard>
 
-    <UiCard v-else-if="searched" title="检索结果" :subtitle="resultSubtitle">
+    <UiCard v-else-if="searched" :title="t('courseSearch.resultsTitle')" :subtitle="resultSubtitle">
       <div v-if="loading" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
-        正在查询课程库…
+        {{ t('courseSearch.loading') }}
       </div>
 
       <div v-else-if="error" class="py-8 text-center space-y-3">
         <p class="text-[13px] text-[var(--app-color-on-surface-muted)]">{{ error }}</p>
-        <UiButton variant="outline" size="sm" @click="submit">重试</UiButton>
+        <UiButton variant="outline" size="sm" @click="submit">{{ t('common.retry') }}</UiButton>
       </div>
 
       <div v-else-if="items.length === 0" class="py-10 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-        {{ notice || '没有匹配的课程，试试课程号或更短的关键词。' }}
+        {{ notice || t('courseSearch.empty') }}
       </div>
 
       <div v-else class="catalog-results">
@@ -70,15 +70,15 @@
           </li>
         </ul>
         <table class="catalog-wide w-full text-[13px]">
-          <caption class="sr-only">全校课程检索结果</caption>
+          <caption class="sr-only">{{ t('courseSearch.tableCaption') }}</caption>
           <thead>
             <tr class="text-left text-[12px] text-[var(--app-color-on-surface-muted)] border-b border-[var(--app-color-outline-hairline)]">
-              <th scope="col" class="py-2.5 pr-4 font-medium">课程号</th>
-              <th scope="col" class="py-2.5 pr-4 font-medium">课程名称</th>
-              <th scope="col" class="py-2.5 pr-4 font-medium">学分</th>
-              <th scope="col" class="py-2.5 pr-4 font-medium">学时</th>
-              <th scope="col" class="py-2.5 pr-4 font-medium">开课院系</th>
-              <th scope="col" class="py-2.5 font-medium">考核</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">{{ t('courseSearch.colCode') }}</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">{{ t('courseSearch.colName') }}</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">{{ t('course.credit') }}</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">{{ t('course.hours') }}</th>
+              <th scope="col" class="py-2.5 pr-4 font-medium">{{ t('courseSearch.colDept') }}</th>
+              <th scope="col" class="py-2.5 font-medium">{{ t('courseSearch.colExam') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -119,14 +119,17 @@ import UiButton from '@/components/ui/UiButton.vue';
 import Icon from '@/components/icons/Icon.vue';
 import CourseInfoModal from '@/components/academic/CourseInfoModal.vue';
 import { searchCourses } from '@/services/academic/courseSearch.js';
+import { useI18n } from '@/composables/useI18n.js';
+
+const { t } = useI18n();
 
 defineEmits(['navigate']);
 
 const officialUrl = '/academic/manager/querycourse/index.jsdo';
-const typeItems = [
-  { value: 'coursename', label: '按课程名' },
-  { value: 'pcourseid', label: '按课程号' }
-];
+const typeItems = computed(() => [
+  { value: 'coursename', label: t('courseSearch.byName') },
+  { value: 'pcourseid', label: t('courseSearch.byCode') }
+]);
 
 const keyword = ref('');
 const keywordType = ref('coursename');
@@ -139,20 +142,20 @@ const items = ref([]);
 const modalVisible = ref(false);
 const selectedCourse = ref(null);
 
-const detailLabel = course => '查看课程详情：' + (course.name || course.code);
+const detailLabel = course => t('courseSearch.detailAria', { name: course.name || course.code });
 const courseFacts = course => [
-  course.credit && course.credit + ' 学分', course.hours && course.hours + ' 学时', course.exam
+  course.credit && t('course.creditsCount', { n: course.credit }), course.hours && t('course.hoursCount', { n: course.hours }), course.exam
 ].filter(Boolean).join(' · ');
 
 const resultSubtitle = computed(() => {
-  if (loading.value) return '正在检索';
-  return `共 ${items.value.length} 门课程`;
+  if (loading.value) return t('courseSearch.searching');
+  return t('courseSearch.countCourses', { n: items.value.length });
 });
 
 async function submit() {
   const text = keyword.value.trim();
   if (!text) {
-    error.value = '请输入课程名或课程号';
+    error.value = t('courseSearch.emptyKeyword');
     searched.value = true;
     return;
   }
@@ -170,7 +173,7 @@ async function submit() {
   } catch (err) {
     items.value = [];
     if (err.isSessionExpired) needLogin.value = true;
-    else error.value = err.message || '课程库查询失败';
+    else error.value = err.message || t('courseSearch.queryFailed');
   } finally {
     loading.value = false;
   }
