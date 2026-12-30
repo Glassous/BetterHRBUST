@@ -48,6 +48,10 @@ test('course card → real dialog → public course + tag, and school directory'
       await dialog.getByText(/有同名的不同课程/).waitFor();
       await dialog.getByText(/没有匹配完整课名或编号/).waitFor();
       assert.equal(await dialog.getByRole('link').count(), 4);
+      const rects = await dialog.getByRole('link').evaluateAll(links =>
+        links.map(link => [link.offsetTop, link.offsetWidth, link.offsetHeight]));
+      assert.ok(rects.every(([,w,h]) => w >= 44 && h >= 44));
+      assert.equal(new Set(rects.map(([top]) => top)).size, width === 390 ? 2 : 1);
       assert.equal(requests.length,0, 'opening a course must not contact the community');
       const exam = dialog.getByRole('link', {name:'历年真题'});
       const popupReady = page.waitForEvent('popup');

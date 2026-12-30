@@ -5,7 +5,7 @@ const TYPES = ['历年真题', '学长笔记', '实验报告'];
 export function communityLinks(course) {
   const name = course?.name?.trim();
   if (!name) return [];
-  return ['', ...TYPES].map(tag => {
+  return [...TYPES, ''].map(tag => {
     const query = new URLSearchParams({ course: name });
     if (tag) query.set('tag', tag);
     return { label: tag || '全部资料', href: COMMUNITY_CATALOG + query };

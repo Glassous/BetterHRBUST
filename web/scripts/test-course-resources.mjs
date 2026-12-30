@@ -8,7 +8,7 @@ const item = (id, title, ...files) => ({ id, title, attachments: files.map(title
 test('community filters use the public hash route and only course name + supported tag', () => {
   const name = 'C++ & C# / 算法（双语）';
   const links = communityLinks({ id: 'private-code', name: ' '+name+' ', teacher: 'private-teacher', studentNumber: 'private-student' });
-  assert.deepEqual(links.map(x => x.label), ['全部资料', '历年真题', '学长笔记', '实验报告']);
+  assert.deepEqual(links.map(x => x.label), ['历年真题', '学长笔记', '实验报告', '全部资料']);
   for (const { label, href } of links) {
     const url = new URL(href);
     assert.equal(url.origin, 'https://hrbustnekohub.vodyanitsa.top');
