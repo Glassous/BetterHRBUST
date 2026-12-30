@@ -197,7 +197,10 @@ func (w *Writer) mutateOverrides(
 // AdoptLegacyOverride is deliberately per record: old versions did not preserve a term.
 func (w *Writer) AdoptLegacyOverride(storageKey, id, expectedScope string) (WriteReport, error) {
 	path := filepath.Join(w.dir, StorageFileName)
-	unlock := lockStorageFile(path)
+	unlock, err := lockStorageFile(path)
+	if err != nil {
+		return WriteReport{}, err
+	}
 	defer unlock()
 	raw, err := readRawMap(path)
 	if err != nil {
