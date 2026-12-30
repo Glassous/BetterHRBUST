@@ -81,7 +81,19 @@ final class AppState: ObservableObject {
     @Published var portalError = ""
     @Published var resources: ResourceCatalog?
     @Published var teachingProcess: TeachingProcessFile?
-    @Published var selectedProcessClass = "软件24（1-8）"
+    var processClassScope: String? {
+        ConfirmedProcessClass.scope(signedIn: isLoggedIn, username: username,
+                                    profileNumber: profile.studentNumber, demo: isDemoMode)
+    }
+    var confirmedProcessClass: ConfirmedProcessClass? { ConfirmedProcessClass.load(scope: processClassScope) }
+    var selectedProcessClass: String { confirmedProcessClass?.name ?? "" }
+
+    func setTeachingProcessClass(_ choice: ConfirmedProcessClass?, for scope: String?) {
+        guard let scope, scope == processClassScope else { return }
+        objectWillChange.send()
+        ConfirmedProcessClass.save(choice, scope: scope)
+    }
+
     @Published var updateInfo: ReleaseInfo?
     @Published var lastError = ""
     @Published var hideWeekend = true
@@ -221,7 +233,6 @@ final class AppState: ObservableObject {
         defaultAreaId = PreferenceStore.string("classroom_default_area")
         defaultBuildingId = PreferenceStore.string("classroom_default_building")
         defaultBuildingName = PreferenceStore.string("classroom_default_building_name")
-        selectedProcessClass = PreferenceStore.string("teaching_process_class").ifEmpty("软件24（1-8）")
         currentWeek = max(1, PreferenceStore.int("current_week", default: SchoolCalendar.weekOn() ?? 17))
         selectedWeek = currentWeek
         aiApiKey = KeychainStore.get("ai_api_key") ?? ""
@@ -257,7 +268,6 @@ final class AppState: ObservableObject {
         PreferenceStore.set(defaultAreaId, key: "classroom_default_area")
         PreferenceStore.set(defaultBuildingId, key: "classroom_default_building")
         PreferenceStore.set(defaultBuildingName, key: "classroom_default_building_name")
-        PreferenceStore.set(selectedProcessClass, key: "teaching_process_class")
         PreferenceStore.set(currentWeek, key: "current_week")
         PreferenceStore.set(isLoggedIn, key: "logged_in")
         #if DEBUG

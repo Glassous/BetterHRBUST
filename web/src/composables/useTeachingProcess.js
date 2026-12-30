@@ -4,7 +4,7 @@
  * 数据是构建期内置的静态快照（shared/teaching-process.json），离线可用、不落网。
  * 模块级单例，与 useSession / useAcademicData 的用法保持一致。
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import raw from '../../../shared/teaching-process.json';
 import { useSession } from '@/composables/useSession.js';
 import { storageGetItem, storageRemoveItem, storageSetItem } from '@/services/storage.js';
@@ -19,7 +19,13 @@ import {
 import { cellParts } from '@/utils/teachingProcessSymbols.js';
 import { semesterOn } from '@/utils/schoolCalendar.js';
 
-const MY_CLASS_KEY = 'better_hrbust_process_class';
+import { processClassKey, resolveClassChoice } from '@/utils/processClassChoice.js';
+
+const session = useSession();
+const ownerKey = computed(() => processClassKey({
+  active: session.isLoggedIn.value || session.isSessionExpired.value,
+  number: session.studentNumber.value, profileNumber: session.userProfile.studentNumber
+}));
 const STALE_DAYS = 210;
 
 const data = raw;
@@ -47,9 +53,10 @@ function segmentsOf(patternIndex) {
   return segmentCache.get(patternIndex);
 }
 
-function readStoredClass() {
+function readStoredClass(key) {
+  if (!key) return null;
   try {
-    const parsed = JSON.parse(storageGetItem(MY_CLASS_KEY) || 'null');
+    const parsed = JSON.parse(storageGetItem(key) || 'null');
     if (parsed && typeof parsed.name === 'string' && parsed.name) {
       return { name: parsed.name, campus: String(parsed.campus || '') };
     }
@@ -63,8 +70,13 @@ const semesterId = ref(currentSemesterId);
 const campusName = ref('');
 const query = ref('');
 const view = ref('pattern');
-const myClass = ref(readStoredClass());
+const myClass = ref(null);
 const guessDismissed = ref(false);
+watch(ownerKey, key => {
+  myClass.value = readStoredClass(key);
+  guessDismissed.value = false;
+}, {immediate:true, flush:'sync'});
+
 
 const semester = computed(() => semesters.find(item => item.id === semesterId.value) || semesters[0]);
 const campuses = computed(() => semester.value?.campuses || []);
@@ -79,21 +91,13 @@ const isCurrentSemester = computed(() => semesterId.value === currentSemesterId)
 const latestWeek = computed(() => semester.value?.weeks[semester.value.weeks.length - 1] || null);
 
 /** 我的班级在本学期的记录；跨学期按名字重新定位，找不到时返回 null */
-const myClassEntry = computed(() => {
-  const target = myClass.value?.name;
-  if (!target) return null;
-  for (const item of campuses.value) {
-    const matched = item.classes.find(entry => entry[0] === target);
-    if (matched) return { name: matched[0], hours: matched[1], patternIndex: matched[2], campus: item.name };
-  }
-  return null;
-});
+const myClassEntry = computed(() => resolveClassChoice(campuses.value, myClass.value));
 
 /** 未指定班级时，按档案推测一个候选，但只作为建议展示 */
 const myClassGuess = computed(() => {
-  if (myClass.value || guessDismissed.value) return null;
+  if (!ownerKey.value?.includes(':user:') || myClass.value || guessDismissed.value) return null;
   const profile = useSession().userProfile;
-  if (!profile.className && !profile.major) return null;
+  if (!profile.studentNumber || (!profile.className && !profile.major)) return null;
   const candidates = campuses.value.flatMap(item => item.classes.map(entry => ({ name: entry[0], campus: item.name })));
   const best = pickBestClass(
     { className: profile.className, major: profile.major, grade: profile.grade, college: profile.college },
@@ -109,8 +113,9 @@ const filteredClasses = computed(() => {
   return classes.value.filter(item => item.name.toLowerCase().includes(normalizedQuery.value));
 });
 
+const mineInCampus = computed(() => myClassEntry.value?.campus === campus.value?.name ? myClassEntry.value?.name || '' : '');
 const groups = computed(() =>
-  groupByPattern(filteredClasses.value, data.patterns, myClassEntry.value?.name || '')
+  groupByPattern(filteredClasses.value, data.patterns, mineInCampus.value)
 );
 
 const weekSnapshot = computed(() => {
@@ -137,10 +142,11 @@ function setView(value) {
 }
 
 function setMyClass(name, campusValue = '') {
+  if (!ownerKey.value || !resolveClassChoice(campuses.value, { name, campus: campusValue })) return;
   myClass.value = { name, campus: campusValue };
   guessDismissed.value = true;
   try {
-    storageSetItem(MY_CLASS_KEY, JSON.stringify(myClass.value));
+    if (ownerKey.value) storageSetItem(ownerKey.value, JSON.stringify(myClass.value));
   } catch {
     // 存储不可用时仅本次会话生效
   }
@@ -150,7 +156,7 @@ function clearMyClass() {
   myClass.value = null;
   guessDismissed.value = true;
   try {
-    storageRemoveItem(MY_CLASS_KEY);
+    if (ownerKey.value) storageRemoveItem(ownerKey.value);
   } catch {
     // 忽略
   }
@@ -214,8 +220,10 @@ export function useTeachingProcess() {
     currentWeek,
     currentSemesterId,
     isCurrentSemester,
+    ownerKey,
     myClass,
     myClassEntry,
+    mineInCampus,
     myClassGuess,
     weekSnapshot,
     freshness,

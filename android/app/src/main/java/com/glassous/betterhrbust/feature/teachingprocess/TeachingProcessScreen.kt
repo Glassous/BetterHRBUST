@@ -52,6 +52,7 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.ClassNameMatcher
+import com.glassous.betterhrbust.core.model.ProcessClassChoice
 import com.glassous.betterhrbust.core.util.TeachingProcessCalculator
 import com.glassous.betterhrbust.core.util.TeachingProcessSymbols
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
@@ -134,41 +135,25 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     }
 
     // 我的班级：本地记忆优先；未指定时用学籍档案推测（仅建议，确认后才落库）
-    var myClassName by rememberSaveable { mutableStateOf("") }
-    var myClassCampus by rememberSaveable { mutableStateOf("") }
-    var prefsApplied by remember { mutableStateOf(false) }
-    LaunchedEffect(prefs) {
-        val loaded = prefs ?: return@LaunchedEffect
-        if (prefsApplied) return@LaunchedEffect
-        prefsApplied = true
-        myClassName = loaded.teachingProcessClass
-        myClassCampus = loaded.teachingProcessCampus
-    }
-
-    var profile by remember { mutableStateOf<PersonalInfo?>(null) }
-    LaunchedEffect(prefs?.username) {
-        val username = prefs?.username.orEmpty()
-        if (username.isEmpty()) return@LaunchedEffect
+    val currentPrefs = prefs
+    val owner = currentPrefs?.let { ProcessClassChoice.scope(it.studentId, it.username) }
+    val myClassName = currentPrefs?.teachingProcessClass.orEmpty()
+    val myClassCampus = currentPrefs?.teachingProcessCampus.orEmpty()
+    var profile by remember(owner, currentPrefs?.lastLoginAt) { mutableStateOf<PersonalInfo?>(null) }
+    LaunchedEffect(owner, currentPrefs?.lastLoginAt) {
+        if (currentPrefs == null || owner?.startsWith("user:") != true) return@LaunchedEffect
+        val username = currentPrefs.username
         try {
             academicRepo.getPersonalInfo(username, cacheOnly = true).collect { res ->
-                if (res is Resource.Success) profile = res.data
+                if (res is Resource.Success && res.data.studentNumber.trim() == username.trim()) profile = res.data
             }
         } catch (_: AccountSwitchedException) {
-            // 账号已切换：推测依据作废，保持未指定状态
+            // This account no longer owns the cached profile.
         }
     }
-
-    // 用户主动清除班级后不再反复弹出档案推测
-    var guessDismissed by rememberSaveable { mutableStateOf(false) }
-
-    val myEntry = remember(myClassName, campuses) {
-        if (myClassName.isEmpty()) {
-            null
-        } else {
-            campuses.firstNotNullOfOrNull { item ->
-                item.classes.firstOrNull { it.name == myClassName }?.let { HeroClass(it, item.name, false) }
-            }
-        }
+    var guessDismissed by rememberSaveable(owner, currentPrefs?.lastLoginAt) { mutableStateOf(false) }
+    val myEntry = remember(myClassName, myClassCampus, campuses) {
+        ProcessClassChoice.resolve(campuses, myClassName, myClassCampus)?.let { (campus, klass) -> HeroClass(klass, campus.name, false) }
     }
     val guess = remember(profile, campuses, myClassName, guessDismissed) {
         val current = profile
@@ -186,7 +171,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     val guessEntry = remember(guess, campuses) {
         guess?.let { match ->
             campuses.firstNotNullOfOrNull { item ->
-                item.classes.firstOrNull { it.name == match.name }?.let { HeroClass(it, item.name, true) }
+                if (item.name != match.campus) null else item.classes.firstOrNull { it.name == match.name }?.let { HeroClass(it, item.name, true) }
             }
         }
     }
@@ -222,27 +207,26 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
     val filteredClasses = remember(classes, normalizedQuery) {
         if (normalizedQuery.isEmpty()) classes else classes.filter { it.name.lowercase().contains(normalizedQuery) }
     }
-    val groups = remember(filteredClasses, myClassName, data.patterns) {
-        TeachingProcessCalculator.groupByPattern(filteredClasses, data.patterns, myClassName)
+    val mineInCampus = myEntry?.takeIf { it.campus == campus?.name }?.item?.name.orEmpty()
+    val groups = remember(filteredClasses, mineInCampus, data.patterns) {
+        TeachingProcessCalculator.groupByPattern(filteredClasses, data.patterns, mineInCampus)
     }
 
     // 选班弹窗
-    var pickerOpen by remember { mutableStateOf(false) }
-    var pickerQuery by remember { mutableStateOf("") }
-    var pickerCampusName by remember { mutableStateOf("") }
+    var pickerOpen by remember(owner, currentPrefs?.lastLoginAt) { mutableStateOf(false) }
+    var pickerQuery by remember(owner, currentPrefs?.lastLoginAt) { mutableStateOf("") }
+    var pickerCampusName by remember(owner, currentPrefs?.lastLoginAt) { mutableStateOf("") }
     val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
 
     fun setMyClass(name: String, campusValue: String) {
-        myClassName = name
-        myClassCampus = campusValue
-        coroutineScope.launch { prefsManager.setTeachingProcessClass(name, campusValue) }
+        val captured = currentPrefs ?: return
+        coroutineScope.launch { prefsManager.setTeachingProcessClass(name, campusValue, captured) }
     }
 
     fun clearMyClass() {
-        myClassName = ""
-        myClassCampus = ""
+        val captured = currentPrefs ?: return
         guessDismissed = true
-        coroutineScope.launch { prefsManager.setTeachingProcessClass("", "") }
+        coroutineScope.launch { prefsManager.setTeachingProcessClass("", "", captured) }
     }
 
     val listState = rememberLazyListState()
@@ -467,7 +451,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         group = group,
                         weekCount = weekCount,
                         currentWeek = currentWeek,
-                        myClassName = myClassName,
+                        myClassName = mineInCampus,
                         expanded = expandedGroup == group.patternIndex,
                         onToggle = {
                             expandedGroup = if (expandedGroup == group.patternIndex) -1 else group.patternIndex
@@ -481,7 +465,7 @@ private fun TeachingProcessContent(data: TeachingProcessData) {
                         patterns = data.patterns,
                         weekCount = weekCount,
                         currentWeek = currentWeek,
-                        isMine = item.name == myClassName
+                        isMine = item.name == mineInCampus
                     )
                 }
             }

@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.core.datastore
 
+import com.glassous.betterhrbust.core.model.ProcessClassChoice
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
@@ -169,8 +170,6 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private val KEY_TIMETABLE_SECTION_MODE = stringPreferencesKey("timetable_section_mode")
         private val KEY_TIMETABLE_ONLY_CURRENT_WEEK = booleanPreferencesKey("timetable_only_current_week")
         private val KEY_TIMETABLE_HIDE_EMPTY_WEEKEND = booleanPreferencesKey("timetable_hide_empty_weekend")
-        private val KEY_TEACHING_PROCESS_CLASS = stringPreferencesKey("teaching_process_class")
-        private val KEY_TEACHING_PROCESS_CAMPUS = stringPreferencesKey("teaching_process_campus")
         private val KEY_DARK_THEME = stringPreferencesKey("dark_theme") // "system", "dark", "light"
         private val KEY_OFFLINE_MODE = booleanPreferencesKey("offline_mode")
         private val KEY_LAST_LOGIN_AT = longPreferencesKey("last_login_at")
@@ -239,6 +238,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
         private set
 
     val preferencesFlow: Flow<AppPreferences> = store.data.map { prefs ->
+        val processScope = ProcessClassChoice.scope(prefs[KEY_STUDENT_ID], prefs[KEY_USERNAME])
         val darkThemeStr = prefs[KEY_DARK_THEME] ?: "system"
         val darkThemeBool = when (darkThemeStr) {
             "dark" -> true
@@ -265,8 +265,8 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             timetableSectionMode = prefs[KEY_TIMETABLE_SECTION_MODE] ?: "COMBINE",
             timetableOnlyCurrentWeek = prefs[KEY_TIMETABLE_ONLY_CURRENT_WEEK] ?: false,
             timetableHideEmptyWeekend = prefs[KEY_TIMETABLE_HIDE_EMPTY_WEEKEND] ?: true,
-            teachingProcessClass = prefs[KEY_TEACHING_PROCESS_CLASS] ?: "",
-            teachingProcessCampus = prefs[KEY_TEACHING_PROCESS_CAMPUS] ?: "",
+            teachingProcessClass = processScope?.let { prefs[stringPreferencesKey("teaching_process_class_v2:$it")] }.orEmpty(),
+            teachingProcessCampus = processScope?.let { prefs[stringPreferencesKey("teaching_process_campus_v2:$it")] }.orEmpty(),
             darkTheme = darkThemeBool,
             offlineMode = prefs[KEY_OFFLINE_MODE] ?: false,
             lastLoginAt = prefs[KEY_LAST_LOGIN_AT] ?: 0L,
@@ -534,15 +534,15 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     }
 
     /** 记忆教学进程页选定的班级（班级名 + 校区），跨学期按名字重新定位 */
-    suspend fun setTeachingProcessClass(name: String, campus: String) {
+    suspend fun setTeachingProcessClass(name: String, campus: String, expected: AppPreferences) {
+        val key = ProcessClassChoice.scope(expected.studentId, expected.username) ?: return
         store.edit { prefs ->
-            if (name.isBlank()) {
-                prefs.remove(KEY_TEACHING_PROCESS_CLASS)
-                prefs.remove(KEY_TEACHING_PROCESS_CAMPUS)
-            } else {
-                prefs[KEY_TEACHING_PROCESS_CLASS] = name
-                prefs[KEY_TEACHING_PROCESS_CAMPUS] = campus
-            }
+            val current = ProcessClassChoice.scope(prefs[KEY_STUDENT_ID], prefs[KEY_USERNAME])
+            if (!ProcessClassChoice.isCurrent(key, expected.lastLoginAt, current, prefs[KEY_LAST_LOGIN_AT] ?: 0L)) return@edit
+            val selected = stringPreferencesKey("teaching_process_class_v2:$key")
+            val chosenCampus = stringPreferencesKey("teaching_process_campus_v2:$key")
+            if (name.isBlank()) { prefs.remove(selected); prefs.remove(chosenCampus) }
+            else { prefs[selected] = name; prefs[chosenCampus] = campus }
         }
     }
 

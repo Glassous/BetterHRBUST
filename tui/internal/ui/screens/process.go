@@ -42,9 +42,10 @@ type Process struct {
 	data    academic.TeachingProcessData
 	semIdx  int
 
-	filtered []processFilteredClass
-	matched  string
-	search   searchBox
+	filtered      []processFilteredClass
+	matched       string
+	matchedCampus string
+	search        searchBox
 
 	keys struct {
 		PrevSem key.Binding
@@ -108,11 +109,11 @@ func (s *Process) applyFilter(autoSelectProfile bool) {
 		return
 	}
 	candidates := academic.SemesterClassCandidates(sem)
-	s.matched = ""
-	if s.deps.Service != nil && s.deps.Service.Snapshot != nil {
+	s.matched, s.matchedCampus = "", ""
+	if s.deps.Service != nil && s.deps.Service.Snapshot.CanSuggestProcessClass() {
 		prof := s.deps.Service.Snapshot.Profile()
 		if match, matched := academic.PickBestClass(&prof, candidates); matched && match.Confident {
-			s.matched = match.Name
+			s.matched, s.matchedCampus = match.Name, match.Campus
 		}
 	}
 
@@ -128,7 +129,7 @@ func (s *Process) applyFilter(autoSelectProfile bool) {
 	s.win.Clamp(len(s.filtered))
 	if autoSelectProfile && s.matched != "" {
 		for i, item := range s.filtered {
-			if item.Candidate.Name == s.matched {
+			if item.Candidate.Name == s.matched && item.Candidate.Campus == s.matchedCampus {
 				s.win.Cursor = i
 				break
 			}
@@ -261,7 +262,7 @@ func (s *Process) renderClasses(th theme.Theme, width, height int) string {
 		rows := make([][]string, 0, end-start)
 		for _, item := range s.filtered[start:end] {
 			name := item.Candidate.Name
-			if name == s.matched {
+			if name == s.matched && item.Candidate.Campus == s.matchedCampus {
 				name = "* " + name
 			}
 			rows = append(rows, []string{name, item.Candidate.Campus, fmt.Sprintf("%d", item.Candidate.Hours)})

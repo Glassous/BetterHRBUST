@@ -1098,6 +1098,7 @@ func (s *State) ReloadSnapshot() {
 		return
 	}
 	previousAccount := s.Snapshot.Account()
+	previousClassScope := s.Snapshot.ProcessClassChoiceKey()
 	snap := store.ReadSnapshot(s.DataDir)
 	if snap == nil || snap.LoadError != "" {
 		if snap != nil && snap.LoadError != "" {
@@ -1107,8 +1108,10 @@ func (s *State) ReloadSnapshot() {
 	}
 	s.Snapshot = snap
 	s.views = viewCache{}
-	if snap.Account() != previousAccount {
+	if snap.ProcessClassChoiceKey() != previousClassScope || snap.Account() != previousAccount {
 		s.MatchProcessClass()
+	}
+	if snap.Account() != previousAccount {
 		s.ProfileBitmap = nil
 		s.ProfilePhoto = LoadState[[]byte]{}
 		s.ProfilePhotoURL = ""

@@ -91,7 +91,7 @@
           <button
             type="button"
             class="cursor-pointer rounded-[var(--app-shape-badge)] px-2 py-0.5 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-low)]"
-            @click="openPicker"
+            :disabled="!ownerKey" @click="openPicker"
           >
             换一个
           </button>
@@ -105,7 +105,7 @@
             <UiBadge size="sm" variant="default">{{ heroEntry.campus }}</UiBadge>
             <span class="text-[12px] text-[var(--app-color-on-surface-muted)]">周学时 {{ heroEntry.hours || '—' }}</span>
           </div>
-          <UiButton v-if="!heroIsGuess" size="sm" variant="ghost" custom-class="shrink-0" @click="openPicker">
+          <UiButton v-if="!heroIsGuess" size="sm" variant="ghost" custom-class="shrink-0" :disabled="!ownerKey" @click="openPicker">
             换一个班级
           </UiButton>
         </div>
@@ -173,7 +173,7 @@
         本学期的进程表里没有「{{ myClass.name }}」，可能该学期未收录这个班级，或班级已经调整。
       </p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <UiButton size="sm" variant="primary" @click="openPicker">换一个班级</UiButton>
+        <UiButton size="sm" variant="primary" :disabled="!ownerKey" @click="openPicker">换一个班级</UiButton>
         <UiButton size="sm" variant="ghost" @click="clearMyClass">清除</UiButton>
       </div>
     </UiCard>
@@ -215,7 +215,7 @@
           </div>
         </div>
 
-        <UiButton size="sm" variant="primary" @click="openPicker">指定我的班级</UiButton>
+        <UiButton size="sm" variant="primary" :disabled="!ownerKey" @click="openPicker">指定我的班级</UiButton>
       </div>
     </UiCard>
 
@@ -277,7 +277,7 @@
                       :key="item.name"
                       :class="[
                         'rounded-[var(--app-shape-badge)] border px-2 py-0.5 text-[12px]',
-                        item.name === heroEntry?.name
+                        item.name === mineInCampus
                           ? 'border-[var(--app-color-primary-border)] bg-[var(--app-color-primary-soft)] text-[var(--md-sys-color-primary)] font-semibold'
                           : 'border-[var(--app-color-outline-hairline)] bg-[var(--app-color-card-surface)] text-[var(--md-sys-color-on-surface-variant)]'
                       ]"
@@ -300,11 +300,11 @@
               <span
                 :class="[
                   'min-w-0 flex-1 truncate text-[13px] sm:w-40 sm:flex-none',
-                  item.name === heroEntry?.name ? 'font-semibold text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface)]'
+                  item.name === mineInCampus ? 'font-semibold text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface)]'
                 ]"
               >
                 {{ item.name }}
-                <span v-if="item.name === heroEntry?.name" class="ml-1 text-[11px]">★</span>
+                <span v-if="item.name === mineInCampus" class="ml-1 text-[11px]">★</span>
               </span>
               <span class="w-14 shrink-0 text-[12px] text-[var(--app-color-on-surface-muted)] num-tabular">{{ item.hours || '—' }} 学时</span>
               <div class="min-w-56 flex-1">
@@ -340,7 +340,7 @@
             :patterns="patterns"
             :weeks="semester.weeks"
             :current-week="currentWeek"
-            :mine="heroEntry?.name || ''"
+            :mine="mineInCampus"
           />
         </div>
       </details>
@@ -444,7 +444,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useTeachingProcess } from '@/composables/useTeachingProcess.js';
 import { stageInsights, summaryOf, weekIndexOn } from '@/utils/teachingProcess.js';
 import { UNDOCUMENTED_GLYPHS, legendGroups, stageDotClass, stageDotStyle } from '@/utils/teachingProcessSymbols.js';
@@ -477,8 +477,10 @@ const {
   currentWeek,
   currentSemesterId,
   isCurrentSemester,
+  ownerKey,
   myClass,
   myClassEntry,
+  mineInCampus,
   myClassGuess,
   weekSnapshot,
   freshness,
@@ -570,6 +572,7 @@ const guessEntry = computed(() => {
   const guess = myClassGuess.value;
   if (!guess) return null;
   for (const item of campuses.value) {
+    if (item.name !== guess.campus) continue;
     const found = item.classes.find(entry => entry[0] === guess.name);
     if (found) return { name: found[0], hours: found[1], patternIndex: found[2], campus: item.name };
   }
@@ -637,6 +640,7 @@ const campusTopStage = computed(
 /* ---------------- 选班弹窗 ---------------- */
 
 const pickerOpen = ref(false);
+watch(ownerKey, () => { pickerOpen.value = false; }, {flush:'sync'});
 const pickerQuery = ref('');
 const pickerCampus = ref('');
 
@@ -648,6 +652,7 @@ const pickerResults = computed(() => {
 });
 
 function openPicker() {
+  if (!ownerKey.value) return;
   pickerQuery.value = '';
   pickerCampus.value = campus.value?.name || campuses.value[0]?.name || '';
   pickerOpen.value = true;
