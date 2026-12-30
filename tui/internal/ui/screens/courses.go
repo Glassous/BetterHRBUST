@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Glassous/BetterHRBUST/core/academic"
 	"github.com/Glassous/BetterHRBUST/core/campus"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
@@ -32,12 +33,17 @@ type courseSearchMsg struct {
 	err     error
 }
 
+type courseDetailData struct {
+	query.CoursesData
+	examBriefs map[string]academic.CourseExamBrief
+}
+
 // Courses 是课程名录页：本地本学期课程名录 + 全校课程库在线检索。
 type Courses struct {
 	ui.Base
 	deps  ui.Deps
 	state components.State
-	data  query.CoursesData
+	data  courseDetailData
 	win   components.Window
 	focus components.Focus
 
@@ -92,7 +98,13 @@ func (s *Courses) loadLocal() tea.Cmd {
 	limit := s.limit
 	options := query.Options{Limit: &limit, Query: strings.TrimSpace(s.search.text)}
 	return loadCmd(s.deps, ui.ScreenCourses, func(service *query.Service) any {
-		return service.Courses(options)
+		clock := service.Clock
+		loc := clock.Location
+		if loc == nil {
+			loc = time.Local
+		}
+		now := time.Date(clock.Today.Year, time.Month(clock.Today.Month), clock.Today.Day, clock.MinuteOfDay/60, clock.MinuteOfDay%60, 0, 0, loc).In(time.FixedZone("Asia/Shanghai", 8*3600))
+		return courseDetailData{service.Courses(options), academic.CourseExams(service.Snapshot.CurrentCourses(), service.Snapshot.Scores(), service.Snapshot.Exams(), academic.Date{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}, now.Hour()*60+now.Minute())}
 	})
 }
 
@@ -133,7 +145,7 @@ func (s *Courses) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			return s, nil
 		}
 		s.state.Err = nil
-		s.data, _ = typed.Data.(query.CoursesData)
+		s.data, _ = typed.Data.(courseDetailData)
 		s.state.Empty = len(s.data.Courses) == 0
 		s.state.EmptyText = "本地缓存中没有本学期课程名录（上下文接口未返回课程表）"
 		if !s.libraryMode {
@@ -284,6 +296,9 @@ func (s *Courses) View() string {
 		}
 	}
 	if s.Width < 64 || s.Height < 14 {
+		if s.focus.Is(int(paneCourseDetail)) {
+			return s.renderDetail(th, s.Width, s.Height)
+		}
 		return s.renderList(th, s.Width, s.Height)
 	}
 	widths := components.ColumnWidths(s.Width-1, []int{5, 3})
@@ -466,6 +481,12 @@ func (s *Courses) renderDetail(th theme.Theme, width, height int) string {
 		line("教师", orDefault(course.Teacher, "未记录")),
 		line("学分", formatFloat(course.Credit)),
 		line("学时", formatFloat(course.Hours)),
+	}
+	for _, part := range components.Wrap("考核方式："+orDefault(course.ExamWay, "教务未提供"), inner) {
+		lines = append(lines, th.Body().Render(part))
+	}
+	for _, part := range components.Wrap(s.data.examBriefs[course.CourseID].Label(), inner) {
+		lines = append(lines, th.Body().Render(part))
 	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,

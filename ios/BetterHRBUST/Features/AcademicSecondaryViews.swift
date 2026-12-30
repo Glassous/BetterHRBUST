@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // MARK: - ProgramView (培养方案)
@@ -590,6 +591,7 @@ struct CoursesView: View {
     @State private var query = ""
     @State private var filter = "全部"
 
+    @State private var now = Date()
     private let filters = ["全部", "本学期在修", "必修课", "选修课"]
 
     private struct UnifiedCourse: Identifiable {
@@ -599,6 +601,7 @@ struct CoursesView: View {
         var property: String
         var credit: Double
         var teacher: String
+        var examWay: String = ""
         var timeAndPlace: String
         var semester: String
         var score: String
@@ -615,6 +618,7 @@ struct CoursesView: View {
                 property: $0.property,
                 credit: $0.credit,
                 teacher: $0.teacher,
+                examWay: $0.examWay,
                 timeAndPlace: $0.timeAndPlace,
                 semester: "本学期",
                 score: "",
@@ -665,6 +669,7 @@ struct CoursesView: View {
 
     var body: some View {
         let items = filtered(for: filter)
+        let briefs = CourseExamBrief.index(allItems.map { ($0.code, $0.name) }, app.exams, now: now)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
@@ -725,7 +730,12 @@ struct CoursesView: View {
                                     Text("\(course.semester) · \(formatCleanNumber(course.credit)) 学分")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    if course.isCurrent && (!course.teacher.isEmpty || !course.timeAndPlace.isEmpty) {
+                                    if course.isCurrent {
+                                        Text("考核方式：" + course.examWay.ifEmpty("教务未提供"))
+                                            .font(.subheadline)
+                                        Text(briefs[course.code]?.label ?? "当前记录里没有后续场次")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
                                         Divider()
                                         if !course.teacher.isEmpty {
                                             Text("任课教师：\(course.teacher)").font(.caption).foregroundStyle(.secondary)
@@ -748,6 +758,7 @@ struct CoursesView: View {
             .adaptiveScrollBottomPadding(compact: 112, regular: 28)
         }
         .background(Color(.systemGroupedBackground))
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         .navigationTitle("我的课程名录")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
