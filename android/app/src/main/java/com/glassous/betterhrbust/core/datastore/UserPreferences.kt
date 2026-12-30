@@ -391,7 +391,17 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     }
 
     suspend fun saveAuth(username: String, studentId: String, year: String, term: String, realName: String = "") {
+        saveAuthIfCurrent(username, studentId, year, term, realName) { true }
+    }
+
+    /** Check the login attempt again inside the actual DataStore transaction. */
+    internal suspend fun saveAuthIfCurrent(
+        username: String, studentId: String, year: String, term: String, realName: String = "",
+        isCurrent: () -> Boolean
+    ): Boolean {
+        var committed = false
         store.edit { prefs ->
+            if (!isCurrent()) return@edit
             if (prefs[KEY_STUDENT_ID].isNullOrEmpty() && prefs[KEY_FIRST_RUN_GUIDE_STEP] == null) {
                 prefs[KEY_FIRST_RUN_GUIDE_STEP] = 0
             }
@@ -428,7 +438,9 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             prefs[KEY_STUDENT_ID] = studentId
             prefs[KEY_YEAR] = year
             prefs[KEY_TERM] = term
+            committed = true
         }
+        return committed
     }
 
     /** 更新教务已确认的学期，并让周次在新学期重新计算。 */
