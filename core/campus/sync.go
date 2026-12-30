@@ -2,6 +2,7 @@ package campus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
+	"github.com/Glassous/BetterHRBUST/core/model"
 )
 
 // 全量同步。
@@ -213,6 +215,19 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 	}
 
 	now := s.now()
+	ctxScope := newAcademicTermContext(profile.StudentNumber, studentID, yearID, termID, now)
+	scope := ctxScope.Scope
+	patch.Set[model.KeyAcademicTerm] = encodeJSON(ctxScope)
+	if scope != "" {
+		var combine, base Timetable
+		if len(failures) == 0 && json.Unmarshal([]byte(patch.Set[KeyTimetableCombine]), &combine) == nil && json.Unmarshal([]byte(patch.Set[KeyTimetableBase]), &base) == nil &&
+			combine.CompleteGrid && base.CompleteGrid && (len(combine.Cells) == 0) == (len(base.Cells) == 0) {
+			combine.VerifiedStudyScope = scope
+			base.VerifiedStudyScope = scope
+			patch.Set[KeyTimetableCombine] = encodeJSON(combine)
+			patch.Set[KeyTimetableBase] = encodeJSON(base)
+		}
+	}
 	patch.Set[KeySyncMeta] = encodeJSON(map[string]any{
 		"lastSyncAt":   now.UnixMilli(),
 		"lastSyncDate": now.Format("2006-01-02"),
@@ -294,7 +309,27 @@ func (s *Service) fetchTimetable(
 	if queryFirst(parseDocument(source), "table#timetable tr.infolist_hr_common td") == nil {
 		return Timetable{}, errors.New("教务课表结构无法识别，已保留本地课表")
 	}
-	return parseTimetable(source), nil
+	table := parseTimetable(source)
+	expected := 6
+	if sectionType == "BASE" {
+		expected = 12
+	}
+	rows := queryAll(parseDocument(source), "table#timetable tr.infolist_hr_common")
+	table.CompleteGrid = len(rows) == expected
+	for _, row := range rows {
+		cells := rowCells(row)
+		if len(cells) != 7 {
+			table.CompleteGrid = false
+			break
+		}
+		for day, cell := range cells {
+			if !strings.HasPrefix(attrOf(cell, "id"), strconv.Itoa(day+1)+"-") {
+				table.CompleteGrid = false
+				break
+			}
+		}
+	}
+	return table, nil
 }
 
 // fetchExams 拉取考试安排：优先全量接口，空结果时回退近期考试接口。
@@ -431,4 +466,32 @@ func (s *Service) fetchCalendar(ctx context.Context, week int) (CalendarInfo, er
 func (s *Service) today() academic.Date {
 	now := s.now()
 	return academic.Date{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}
+}
+
+func newAcademicTermContext(account, studentID, year, term string, now time.Time) model.AcademicTermContext {
+	local := now.In(time.FixedZone("HRBUST", 8*60*60))
+	date := academic.Date{Year: local.Year(), Month: int(local.Month()), Day: local.Day()}
+	result := model.AcademicTermContext{Scope: model.MakeAcademicScope(account, studentID, year, term), StartDate: date.String(), ThroughDate: date.String()}
+	yearNumber, err := strconv.Atoi(strings.TrimSpace(year))
+	if err != nil || yearNumber <= 0 || (term != "1" && term != "2") {
+		result.Scope = ""
+		return result
+	}
+	if semester, ok := academic.SemesterOn(date); ok {
+		if yearNumber < 200 {
+			yearNumber += 1980
+		}
+		season := "秋"
+		if term == "1" {
+			season = "春"
+		}
+		if strings.TrimSpace(semester.Label) != fmt.Sprintf("%d %s", yearNumber, season) {
+			result.Scope = ""
+			return result
+		}
+		result.CalendarLabel = semester.Label
+		result.StartDate = semester.StartDate
+		result.ThroughDate = semester.PeriodEndDate
+	}
+	return result
 }

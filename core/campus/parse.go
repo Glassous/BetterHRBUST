@@ -128,8 +128,10 @@ type UnarrangedCourse struct {
 
 // Timetable 是一份课表（大节或小节）。
 type Timetable struct {
-	Cells      []TimetableCell    `json:"cells"`
-	Unarranged []UnarrangedCourse `json:"unarranged"`
+	CompleteGrid       bool               `json:"completeGrid,omitempty"`
+	VerifiedStudyScope string             `json:"verifiedStudyScope,omitempty"`
+	Cells              []TimetableCell    `json:"cells"`
+	Unarranged         []UnarrangedCourse `json:"unarranged"`
 }
 
 // ExamEntry 是一条考试安排。
@@ -232,11 +234,12 @@ func parseStudentContext(source string) StudentContext {
 	if selectNode := queryFirst(root, `select[name="term"]`); selectNode != nil {
 		if option := queryFirst(selectNode, "option[selected]"); option != nil {
 			context.Term = attrOf(option, "value")
-		} else if options := queryAll(selectNode, "option"); len(options) > 0 {
-			context.Term = attrOf(options[0], "value")
 		}
 	}
 
+	if selected := attrOf(queryFirst(root, `select[name="year"] option[selected]`), "value"); selected != "" && selected != context.Year {
+		context.Year, context.Term = "", ""
+	}
 	if table := queryFirst(root, "table.infolist_tab"); table != nil {
 		context.Courses = []CurrentCourse{}
 		for _, row := range queryAll(table, "tr.infolist_common") {

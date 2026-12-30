@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 // TimetableOverrides 表示持久化在 storage.json 中的课表覆写集合。
 type TimetableOverrides struct {
+	Scope            string                            `json:"scope,omitempty"`
 	CustomCourses    []model.CustomCourseRecord        `json:"customCourses"`
 	Reschedules      []model.TimetableRescheduleRecord `json:"reschedules"`
 	CancelledCourses []model.CancelledCourseRecord     `json:"cancelledCourses"`
@@ -40,6 +42,7 @@ func (w *Writer) LoadTimetableOverrides() (TimetableOverrides, error) {
 	}
 	snap := model.New(w.dir, path, len(raw) > 0, "", 0, raw)
 	return TimetableOverrides{
+		Scope:            snap.AcademicScopeAt(model.CampusDateString(time.Now())),
 		CustomCourses:    snap.CustomCourses(),
 		Reschedules:      snap.Reschedules(),
 		CancelledCourses: snap.CancelledCourses(),
@@ -49,7 +52,8 @@ func (w *Writer) LoadTimetableOverrides() (TimetableOverrides, error) {
 // UpsertCustomCourse 新增或按 ID 更新自定义/实验课程并安全合并写回 storage.json。
 func (w *Writer) UpsertCustomCourse(record model.CustomCourseRecord) (model.CustomCourseRecord, WriteReport, error) {
 	var saved model.CustomCourseRecord
-	report, err := w.mutateOverrides(model.KeyTimetableCustom, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableCustom, record.AcademicScope, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+		record.AcademicScope = cur.Scope
 		next, normalized := academic.UpsertCustomCourse(cur.CustomCourses, record, nowMillis)
 		saved = normalized
 		return next, true
@@ -59,8 +63,11 @@ func (w *Writer) UpsertCustomCourse(record model.CustomCourseRecord) (model.Cust
 
 // RemoveCustomCourse 按 ID 删除自定义/实验课程并安全合并写回 storage.json。
 func (w *Writer) RemoveCustomCourse(id string) (bool, WriteReport, error) {
+	return w.RemoveCustomCourseScoped(id, "")
+}
+func (w *Writer) RemoveCustomCourseScoped(id, scope string) (bool, WriteReport, error) {
 	var removed bool
-	report, err := w.mutateOverrides(model.KeyTimetableCustom, func(cur *TimetableOverrides, _ int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableCustom, scope, func(cur *TimetableOverrides, _ int64) (any, bool) {
 		next, ok := academic.RemoveCustomCourse(cur.CustomCourses, id)
 		removed = ok
 		return next, ok
@@ -73,7 +80,8 @@ func (w *Writer) UpsertTimetableReschedule(
 	record model.TimetableRescheduleRecord,
 ) (model.TimetableRescheduleRecord, WriteReport, error) {
 	var saved model.TimetableRescheduleRecord
-	report, err := w.mutateOverrides(model.KeyTimetableReschedules, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableReschedules, record.AcademicScope, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+		record.AcademicScope = cur.Scope
 		next, normalized := academic.UpsertTimetableReschedule(cur.Reschedules, record, nowMillis)
 		saved = normalized
 		return next, true
@@ -83,8 +91,11 @@ func (w *Writer) UpsertTimetableReschedule(
 
 // RemoveTimetableReschedule 按 ID 撤销临时调课记录并安全合并写回 storage.json。
 func (w *Writer) RemoveTimetableReschedule(id string) (bool, WriteReport, error) {
+	return w.RemoveTimetableRescheduleScoped(id, "")
+}
+func (w *Writer) RemoveTimetableRescheduleScoped(id, scope string) (bool, WriteReport, error) {
 	var removed bool
-	report, err := w.mutateOverrides(model.KeyTimetableReschedules, func(cur *TimetableOverrides, _ int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableReschedules, scope, func(cur *TimetableOverrides, _ int64) (any, bool) {
 		next, ok := academic.RemoveTimetableReschedule(cur.Reschedules, id)
 		removed = ok
 		return next, ok
@@ -97,7 +108,8 @@ func (w *Writer) AddCancelledCourse(
 	record model.CancelledCourseRecord,
 ) (model.CancelledCourseRecord, WriteReport, error) {
 	var saved model.CancelledCourseRecord
-	report, err := w.mutateOverrides(model.KeyTimetableCancelled, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableCancelled, record.AcademicScope, func(cur *TimetableOverrides, nowMillis int64) (any, bool) {
+		record.AcademicScope = cur.Scope
 		next, normalized, added := academic.AddCancelledCourse(cur.CancelledCourses, record, nowMillis)
 		saved = normalized
 		return next, added
@@ -107,8 +119,11 @@ func (w *Writer) AddCancelledCourse(
 
 // RemoveCancelledCourse 按 ID 恢复停课/取消排课记录并安全合并写回 storage.json。
 func (w *Writer) RemoveCancelledCourse(id string) (bool, WriteReport, error) {
+	return w.RemoveCancelledCourseScoped(id, "")
+}
+func (w *Writer) RemoveCancelledCourseScoped(id, scope string) (bool, WriteReport, error) {
 	var removed bool
-	report, err := w.mutateOverrides(model.KeyTimetableCancelled, func(cur *TimetableOverrides, _ int64) (any, bool) {
+	report, err := w.mutateOverrides(model.KeyTimetableCancelled, scope, func(cur *TimetableOverrides, _ int64) (any, bool) {
 		next, ok := academic.RemoveCancelledCourse(cur.CancelledCourses, id)
 		removed = ok
 		return next, ok
@@ -117,20 +132,55 @@ func (w *Writer) RemoveCancelledCourse(id string) (bool, WriteReport, error) {
 }
 
 func (w *Writer) mutateOverrides(
-	storageKey string,
+	storageKey, expectedScope string,
 	transform func(cur *TimetableOverrides, nowMillis int64) (any, bool),
 ) (WriteReport, error) {
 	path := filepath.Join(w.dir, StorageFileName)
 	unlock := lockStorageFile(path)
 	defer unlock()
 
-	cur, err := w.LoadTimetableOverrides()
+	rawMap, err := readRawMap(path)
 	if err != nil {
 		return WriteReport{}, err
 	}
+	snap := model.New(w.dir, path, len(rawMap) > 0, "", 0, rawMap)
+	scope := snap.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))
+	scoped := snap.HasKey(model.KeyAcademicTerm) || snap.HasKey(model.KeyLegacyOverrideOwner)
+	if scoped && scope == "" {
+		return WriteReport{}, errors.New("请先同步完整课表，确认当前学期")
+	}
+	if expectedScope != "" && expectedScope != scope {
+		return WriteReport{}, errors.New("编辑所属账号或学期已变化，请重新打开课表")
+	}
+	cur := TimetableOverrides{Scope: scope, CustomCourses: snap.CustomCourses(), Reschedules: snap.Reschedules(), CancelledCourses: snap.CancelledCourses()}
 	nextSlice, changed := transform(&cur, time.Now().UnixMilli())
 	if !changed {
 		return WriteReport{Path: path}, nil
+	}
+	{
+		switch values := nextSlice.(type) {
+		case []model.CustomCourseRecord:
+			for _, v := range snap.RawCustomCourses() {
+				if v.AcademicScope != scope {
+					values = append(values, v)
+				}
+			}
+			nextSlice = values
+		case []model.TimetableRescheduleRecord:
+			for _, v := range snap.RawReschedules() {
+				if v.AcademicScope != scope {
+					values = append(values, v)
+				}
+			}
+			nextSlice = values
+		case []model.CancelledCourseRecord:
+			for _, v := range snap.RawCancelledCourses() {
+				if v.AcademicScope != scope {
+					values = append(values, v)
+				}
+			}
+			nextSlice = values
+		}
 	}
 	raw, err := json.Marshal(nextSlice)
 	if err != nil {
@@ -139,4 +189,107 @@ func (w *Writer) mutateOverrides(
 	return w.applyLocked(Patch{
 		Set: map[string]string{storageKey: string(raw)},
 	})
+}
+
+// AdoptLegacyOverride is deliberately per record: old versions did not preserve a term.
+func (w *Writer) AdoptLegacyOverride(storageKey, id, expectedScope string) (WriteReport, error) {
+	path := filepath.Join(w.dir, StorageFileName)
+	unlock := lockStorageFile(path)
+	defer unlock()
+	raw, err := readRawMap(path)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	snap := model.New(w.dir, path, len(raw) > 0, "", 0, raw)
+	scope := snap.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))
+	if scope == "" || expectedScope != scope || !snap.LegacyOverrideOwnerMatches(scope) {
+		return WriteReport{}, errors.New("请先确认当前账号及学期")
+	}
+	var values any
+	found := false
+	switch storageKey {
+	case model.KeyTimetableCustom:
+		records := snap.RawCustomCourses()
+		for _, v := range records {
+			if v.ID == id && v.AcademicScope == scope {
+				return WriteReport{}, errors.New("本学期已存在该记录")
+			}
+		}
+		for i := range records {
+			if records[i].ID == id && records[i].AcademicScope == "" {
+				records[i].AcademicScope = scope
+				found = true
+				break
+			}
+		}
+		values = records
+	case model.KeyTimetableReschedules:
+		records := snap.RawReschedules()
+		for _, v := range records {
+			if v.ID == id && v.AcademicScope == scope {
+				return WriteReport{}, errors.New("本学期已存在该记录")
+			}
+		}
+		for i := range records {
+			if records[i].ID == id && records[i].AcademicScope == "" {
+				records[i].AcademicScope = scope
+				found = true
+				break
+			}
+		}
+		values = records
+	case model.KeyTimetableCancelled:
+		records := snap.RawCancelledCourses()
+		for _, v := range records {
+			if v.ID == id && v.AcademicScope == scope {
+				return WriteReport{}, errors.New("本学期已存在该记录")
+			}
+		}
+		for i := range records {
+			if records[i].ID == id && records[i].AcademicScope == "" {
+				records[i].AcademicScope = scope
+				found = true
+				break
+			}
+		}
+		values = records
+	default:
+		return WriteReport{}, errors.New("未知课表记录类型")
+	}
+	if !found {
+		return WriteReport{}, errors.New("旧记录不存在")
+	}
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return WriteReport{}, err
+	}
+	return w.applyLocked(Patch{Set: map[string]string{storageKey: string(encoded)}})
+}
+
+func (w *Writer) LoadLegacyTimetableOverrides() (TimetableOverrides, error) {
+	raw, err := w.ReadKeys()
+	if err != nil {
+		return TimetableOverrides{}, err
+	}
+	snap := model.New(w.dir, filepath.Join(w.dir, StorageFileName), len(raw) > 0, "", 0, raw)
+	result := TimetableOverrides{Scope: snap.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))}
+	if !snap.LegacyOverrideOwnerMatches(result.Scope) {
+		return result, nil
+	}
+	for _, v := range snap.RawCustomCourses() {
+		if v.AcademicScope == "" {
+			result.CustomCourses = append(result.CustomCourses, v)
+		}
+	}
+	for _, v := range snap.RawReschedules() {
+		if v.AcademicScope == "" {
+			result.Reschedules = append(result.Reschedules, v)
+		}
+	}
+	for _, v := range snap.RawCancelledCourses() {
+		if v.AcademicScope == "" {
+			result.CancelledCourses = append(result.CancelledCourses, v)
+		}
+	}
+	return result, nil
 }

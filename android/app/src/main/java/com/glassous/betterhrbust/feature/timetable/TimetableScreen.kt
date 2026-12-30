@@ -107,6 +107,9 @@ import com.glassous.betterhrbust.core.util.LessonTimelineBuilder
 import com.glassous.betterhrbust.core.util.LessonTimelineEntry
 import com.glassous.betterhrbust.core.util.SchoolCalendar
 import com.glassous.betterhrbust.core.util.TimetableOverrides
+import com.glassous.betterhrbust.core.util.LegacyTimetableScope
+import com.glassous.betterhrbust.core.util.LegacyTimetableItem
+import com.glassous.betterhrbust.core.util.TimetableLegacyRecovery
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
@@ -240,6 +243,19 @@ fun TimetableScreen(
     var today by remember { mutableStateOf(LocalDate.now()) }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
     val semesterScope = prefs?.currentSemesterScope()
+    val legacyItems = remember(studentId, timetableOverrides, prefs?.connectionMode) {
+        if (studentId.isNotBlank() && prefs?.connectionMode in setOf("direct", "atrust")) {
+            TimetableLegacyRecovery.pending(timetableOverrides)
+        } else emptyList()
+    }
+    val legacyScope = if (timetableResult?.completeGrid == true && !isSyncing && !isRefreshing) {
+        prefs?.let {
+            LegacyTimetableScope.capture(it.username, it.username, it.studentId, it.lastLoginAt,
+                it.year, it.term, it.connectionMode, it.lastFullSyncDate,
+                LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")))
+        }
+    } else null
+    var legacyRestoring by remember(studentId) { mutableStateOf(false) }
     val activeTeachingWeek = prefs?.teachingWeekOn(today)
     val maxTeachingWeek = prefs?.semesterTeachingWeeks ?: 20
     val currentWeek = (activeTeachingWeek ?: prefs?.currentTeachingWeek ?: 1).coerceIn(1, maxTeachingWeek)
@@ -1048,6 +1064,35 @@ fun TimetableScreen(
                             },
                             onQuickAdd = { openQuickAdd() },
                             onImportNotice = onOpenNoticeImport,
+                            legacyItems = legacyItems,
+                            legacyScope = legacyScope,
+                            legacyRestoring = legacyRestoring,
+                            onRestoreLegacy = { expected, item ->
+                                if (!legacyRestoring) {
+                                    legacyRestoring = true
+                                    coroutineScope.launch {
+                                        try {
+                                            if (academicRepo.adoptLegacyTimetableOverride(expected, item)) {
+                                                notifyMessage("已恢复「${item.courseName}」至当前学期")
+                                                try {
+                                                    TimetableWidgetUpdater.refreshAllWidgets(app)
+                                                    ClassReminderTicker.refreshAsync(app, forceReschedule = true)
+                                                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                    throw cancel
+                                                } catch (_: Exception) {
+                                                    notifyMessage("课程已恢复，小组件稍后刷新")
+                                                }
+                                            } else notifyMessage("当前学期或课程记录已变化，请刷新后重试")
+                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                            throw cancel
+                                        } catch (_: Exception) {
+                                            notifyMessage("旧课程恢复失败，原记录已保留")
+                                        } finally {
+                                            legacyRestoring = false
+                                        }
+                                    }
+                                }
+                            },
                             cancelledCourses = timetableOverrides.cancelledCourses,
                             onRestoreCancelled = { cancelledId ->
                                 coroutineScope.launch {
@@ -1411,6 +1456,10 @@ private fun TimetableControlBar(
     onPickTargetFromBanner: () -> Unit,
     onQuickAdd: () -> Unit,
     onImportNotice: () -> Unit,
+    legacyItems: List<LegacyTimetableItem>,
+    legacyScope: LegacyTimetableScope?,
+    legacyRestoring: Boolean,
+    onRestoreLegacy: (LegacyTimetableScope, LegacyTimetableItem) -> Unit,
     cancelledCourses: List<com.glassous.betterhrbust.core.model.CancelledCourseEntry>,
     onRestoreCancelled: (String) -> Unit,
     selectedWeek: Int,
@@ -1431,6 +1480,7 @@ private fun TimetableControlBar(
     modifier: Modifier = Modifier
 ) {
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var legacyToRestore by remember(legacyScope) { mutableStateOf<LegacyTimetableItem?>(null) }
     val isDayView = viewMode == TimetableViewMode.DAY
     val atNow = selectedWeek == currentWeek && (!isDayView || selectedDay == todayDay)
     val pillOverlayClip = remember(sharedTransitionScope) { sharedTransitionScope.OverlayClip(AppShapes.Pill) }
@@ -2084,6 +2134,44 @@ private fun TimetableControlBar(
                     }
                 }
 
+                if (legacyItems.isNotEmpty()) {
+                    SheetGlassSurface(
+                        shape = bottomOptionShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("旧版本的本地课程 · ${legacyItems.size} 项",
+                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(if (legacyScope == null) "下拉同步当前学期后，即可恢复旧课程。"
+                                else "旧记录没有学期标签，请核对后逐条恢复。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(
+                                Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                legacyItems.forEach { item ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(item.courseName, style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium)
+                                            Text("${item.kind.title} · ${item.detail}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton(enabled = legacyScope != null && !legacyRestoring,
+                                            onClick = { legacyToRestore = item }) { Text("恢复") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 已屏蔽课程（减课管理）
                 if (cancelledCourses.isNotEmpty()) {
                     SheetGlassSurface(
@@ -2142,6 +2230,21 @@ private fun TimetableControlBar(
                 }
             }
         }
+    }
+    legacyToRestore?.let { item ->
+        val expected = legacyScope
+        AlertDialog(
+            onDismissRequest = { legacyToRestore = null },
+            title = { Text("恢复至当前学期？") },
+            text = { Text("${item.courseName}\n${item.kind.title} · ${item.detail}") },
+            confirmButton = {
+                TextButton(enabled = expected != null && !legacyRestoring, onClick = {
+                    legacyToRestore = null
+                    if (expected != null) onRestoreLegacy(expected, item)
+                }) { Text("恢复该记录") }
+            },
+            dismissButton = { TextButton(onClick = { legacyToRestore = null }) { Text("取消") } }
+        )
     }
 }
 

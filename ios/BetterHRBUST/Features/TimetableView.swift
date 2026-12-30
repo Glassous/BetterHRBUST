@@ -7,6 +7,10 @@ struct TimetableView: View {
 
     @State private var showWeekPicker = false
     @State private var showOptions = false
+    @State private var optionsScope: TimetableAcademicScope?
+    @State private var legacyToRestore: TimetableLegacyItem?
+    @State private var restoreError = ""
+    @State private var editorScope: TimetableAcademicScope?
     @State private var selectedCell: TimetableCell?
     @State private var selectedUnarranged: UnarrangedCourse?
     @State private var selectedLessonIndex: Int = 0
@@ -25,6 +29,7 @@ struct TimetableView: View {
         var cell: TimetableCell
         var presetDay: Int?
         var presetSection: Int?
+        var expectedScope: TimetableAcademicScope?
     }
 
     private var isRegularWidth: Bool {
@@ -122,6 +127,8 @@ struct TimetableView: View {
                 .accessibilityLabel("添加实验或自定义课程")
 
                 Button {
+                    optionsScope = app.timetableEditingScope
+                    restoreError = ""
                     showOptions = true
                 } label: {
                     Image(systemName: "slider.horizontal.3")
@@ -148,6 +155,12 @@ struct TimetableView: View {
         .onChange(of: app.timetableViewMode) { _, _ in
             app.persistPreferences()
         }
+        .onChange(of: app.activeTermScope) { _, _ in
+            selectedCell = nil
+            selectedUnarranged = nil
+            pendingMove = nil
+            app.rescheduleMode = false
+        }
         .onChange(of: app.selectedWeek) { _, _ in
             selectedLessonIndex = 0
         }
@@ -168,10 +181,11 @@ struct TimetableView: View {
                         week: app.selectedWeek,
                         onClose: { selectedCell = nil },
                         onEditCustom: { entry in
+                            editorScope = app.timetableEditingScope
                             editingCustom = entry
                         },
                         onReschedule: { target in
-                            rescheduleRequest = RescheduleRequest(cell: target)
+                            rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
                         }
                     )
                     .navigationTitle("课程详情")
@@ -193,10 +207,11 @@ struct TimetableView: View {
                 cell: cell,
                 week: app.selectedWeek,
                 onEditCustom: { entry in
+                    editorScope = app.timetableEditingScope
                     editingCustom = entry
                 },
                 onReschedule: { target in
-                    rescheduleRequest = RescheduleRequest(cell: target)
+                    rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
                 }
             )
         }
@@ -211,18 +226,20 @@ struct TimetableView: View {
                 prefillTeacher: addPrefillTeacher,
                 initialWeek: app.selectedWeek,
                 initialDay: addDay,
-                initialSection: addSection
+                initialSection: addSection,
+                expectedScope: editorScope
             )
         }
         .sheet(item: $editingCustom) { entry in
-            CustomCourseEditorSheet(editingEntry: entry, initialWeek: app.selectedWeek, initialDay: entry.day, initialSection: entry.sectionIndex)
+            CustomCourseEditorSheet(editingEntry: entry, initialWeek: app.selectedWeek, initialDay: entry.day, initialSection: entry.sectionIndex, expectedScope: editorScope)
         }
         .sheet(item: $rescheduleRequest) { req in
             RescheduleCourseSheet(
                 cell: req.cell,
                 originWeek: app.selectedWeek,
                 presetDay: req.presetDay,
-                presetSection: req.presetSection
+                presetSection: req.presetSection,
+                expectedScope: req.expectedScope
             )
         }
     }
@@ -501,7 +518,7 @@ struct TimetableView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if app.rescheduleMode, let moveSource = pendingMove, matches.isEmpty {
-                rescheduleRequest = RescheduleRequest(cell: moveSource, presetDay: day, presetSection: section)
+                rescheduleRequest = RescheduleRequest(cell: moveSource, presetDay: day, presetSection: section, expectedScope: app.timetableEditingScope)
                 pendingMove = nil
             } else if matches.isEmpty {
                 openAddSheet(day: day, section: section)
@@ -586,7 +603,7 @@ struct TimetableView: View {
                     if moveSource.id == cell.id {
                         pendingMove = nil
                     } else {
-                        rescheduleRequest = RescheduleRequest(cell: moveSource, presetDay: cell.day, presetSection: cell.sectionIndex)
+                        rescheduleRequest = RescheduleRequest(cell: moveSource, presetDay: cell.day, presetSection: cell.sectionIndex, expectedScope: app.timetableEditingScope)
                         pendingMove = nil
                     }
                 } else if !cell.isMovedOut && !cell.isCustomCourse && !cell.isCancelled {
@@ -606,7 +623,7 @@ struct TimetableView: View {
             }
             if !cell.isExam && !cell.isMovedOut && !cell.isCustomCourse && !cell.isCancelled {
                 Button {
-                    rescheduleRequest = RescheduleRequest(cell: cell)
+                    rescheduleRequest = RescheduleRequest(cell: cell, expectedScope: app.timetableEditingScope)
                 } label: {
                     Label("临时调课", systemImage: "arrow.left.arrow.right")
                 }
@@ -774,10 +791,11 @@ struct TimetableView: View {
                     week: app.selectedWeek,
                     onClose: { selectedCell = nil },
                     onEditCustom: { entry in
+                        editorScope = app.timetableEditingScope
                         editingCustom = entry
                     },
                     onReschedule: { target in
-                        rescheduleRequest = RescheduleRequest(cell: target)
+                        rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
                     }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -1310,6 +1328,38 @@ struct TimetableView: View {
                     }
                 }
 
+                if optionsScope == nil || optionsScope != app.timetableEditingScope {
+                    Section {
+                        Label("同步当前学期后即可修改课程", systemImage: "arrow.clockwise")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if !restoreError.isEmpty {
+                    Section { Text(restoreError).font(.footnote).foregroundStyle(.secondary) }
+                }
+
+                if !app.pendingLegacyTimetableItems.isEmpty {
+                    Section {
+                        ForEach(app.pendingLegacyTimetableItems) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(item.name).font(.body.weight(.semibold))
+                                Text("\(item.kind.title) · \(item.detail)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Button("恢复至本学期") { legacyToRestore = item }
+                                    .buttonStyle(.borderless)
+                                    .disabled(optionsScope == nil || optionsScope != app.timetableEditingScope)
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    } header: {
+                        Text("旧版本的本地课程")
+                    } footer: {
+                        Text("旧版本没有记录学期。请核对每项安排，再选择是否恢复至当前学期。")
+                    }
+                }
+
                 if !app.overrides.cancelledCourses.isEmpty {
                     Section("已停课课程（\(app.overrides.cancelledCourses.count) 项）") {
                         ForEach(app.overrides.cancelledCourses) { item in
@@ -1322,9 +1372,11 @@ struct TimetableView: View {
                                 }
                                 Spacer()
                                 Button("恢复") {
-                                    app.overrides.cancelledCourses.removeAll { $0.id == item.id }
-                                    app.saveOverrides()
+                                    if !app.updateTimetableOverrides(expected: optionsScope, { $0.cancelledCourses.removeAll { $0.id == item.id } }) {
+                                        restoreError = app.lastError
+                                    }
                                 }
+                                .disabled(optionsScope == nil || optionsScope != app.timetableEditingScope)
                             }
                         }
                     }
@@ -1332,6 +1384,18 @@ struct TimetableView: View {
             }
             .navigationTitle("课表显示与工具")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("恢复至当前学期？", isPresented: Binding(
+                get: { legacyToRestore != nil },
+                set: { if !$0 { legacyToRestore = nil } }
+            ), titleVisibility: .visible, presenting: legacyToRestore) { item in
+                Button("恢复该记录") {
+                    if !app.restoreLegacyTimetableItem(item, expected: optionsScope) { restoreError = app.lastError }
+                    legacyToRestore = nil
+                }
+                Button("取消", role: .cancel) { legacyToRestore = nil }
+            } message: { item in
+                Text("\(item.name) · \(item.detail)")
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
@@ -1346,6 +1410,7 @@ struct TimetableView: View {
     }
 
     private func openAddSheet(day: Int, section: Int, name: String = "", teacher: String = "") {
+        editorScope = app.timetableEditingScope
         addDay = day
         addSection = section
         addPrefillName = name

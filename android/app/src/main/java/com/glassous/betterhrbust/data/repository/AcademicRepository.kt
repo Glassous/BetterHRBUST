@@ -1,6 +1,12 @@
 package com.glassous.betterhrbust.data.repository
 
+import androidx.room.withTransaction
 import com.glassous.betterhrbust.core.database.*
+import com.glassous.betterhrbust.core.util.LegacyTimetableScope
+import com.glassous.betterhrbust.core.util.LegacyTimetableItem
+import com.glassous.betterhrbust.core.util.TimetableLegacyRecovery
+import java.time.LocalDate
+import java.time.ZoneId
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.model.*
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
@@ -207,6 +213,7 @@ class AcademicRepository(
                 throw java.io.IOException("教务课表结构无法识别，已保留本地课表")
             }
             val parsed = AcademicParsers.parseTimetable(html)
+            if (!parsed.completeGrid) throw java.io.IOException("教务课表返回不完整，已保留本地课表")
 
             // 远端返回空（异常页 / 登录页被解析为空结果）时保留既有缓存，
             // 避免一次失败的刷新把已持久化的课表永久覆盖为空
@@ -1077,6 +1084,30 @@ class AcademicRepository(
             TimetableOverrideEntity(studentId = studentId, json = json.encodeToString(payload))
         )
     }
+
+    /** Restore one unscoped record in the original owner's current, fully identified semester. */
+    suspend fun adoptLegacyTimetableOverride(expected: LegacyTimetableScope, item: LegacyTimetableItem): Boolean =
+        database.withTransaction {
+            suspend fun verifiedScope(): LegacyTimetableScope? {
+                val current = prefs.preferencesFlow.firstOrNull() ?: return null
+                val profile = getCachedProfileOnce(current.username) ?: return null
+                return LegacyTimetableScope.capture(
+                    current.username, profile.studentNumber, current.studentId, current.lastLoginAt,
+                    current.year, current.term, current.connectionMode, current.lastFullSyncDate,
+                    LocalDate.now(ZoneId.of("Asia/Shanghai"))
+                )
+            }
+            if (verifiedScope() != expected) return@withTransaction false
+            val table = database.timetableDao().getTimetableOnce(expected.studentId) ?: return@withTransaction false
+            if (table.semesterId != expected.semesterId ||
+                !json.decodeFromString<TimetableResult>(table.json).completeGrid) return@withTransaction false
+            val entity = database.timetableOverrideDao().getOverridesOnce(expected.studentId) ?: return@withTransaction false
+            val original = json.decodeFromString<TimetableOverridesPayload>(entity.json)
+            val updated = TimetableLegacyRecovery.adopt(original, item, expected) ?: return@withTransaction false
+            if (verifiedScope() != expected) return@withTransaction false
+            saveTimetableOverrides(expected.studentId, updated)
+            true
+        }
 
     private suspend fun resolveActiveSemesterId(): String =
         prefs.preferencesFlow.firstOrNull()?.currentSemesterId.orEmpty()

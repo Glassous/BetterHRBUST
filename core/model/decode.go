@@ -184,6 +184,8 @@ func DecodeYearOption(object map[string]any) YearOption {
 // DecodeTimetable 把整张课表转成 Timetable。
 func DecodeTimetable(object map[string]any) Timetable {
 	var table Timetable
+	table.VerifiedStudyScope = text(object, "verifiedStudyScope")
+	table.CompleteGrid, _ = object["completeGrid"].(bool)
 	for _, child := range objects(object, "cells") {
 		table.Cells = append(table.Cells, DecodeTimetableCell(child))
 	}

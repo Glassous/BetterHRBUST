@@ -39,11 +39,15 @@ enum AcademicParsers {
             year = html.firstMatch(#"year\s*=\s*["']?(\d+)["']?"#) ?? ""
         }
         var term = ""
+        var verifiedTerm = false
         var courses: [CurrentCourseItem] = []
         if let doc = try? SwiftSoup.parse(html) {
             if let termSelect = try? doc.select("select[name=term]").first() {
-                let selected = (try? termSelect.select("option[selected]").first()) ?? (try? termSelect.select("option").first())
+                let explicit = try? termSelect.select("option[selected]").first()
+                let selected = explicit ?? (try? termSelect.select("option").first())
                 term = (try? selected?.val()) ?? ""
+                let selectedYear = try? doc.select("select[name=year] option[selected]").first()?.val()
+                verifiedTerm = explicit != nil && selectedYear == year && !studentId.isEmpty && !year.isEmpty
             }
             if let table = try? doc.select("table.infolist_tab").first() {
                 let rows = (try? table.select("tr.infolist_common").array()) ?? []
@@ -67,7 +71,7 @@ enum AcademicParsers {
                 }
             }
         }
-        return StudentContext(studentId: studentId, year: year, term: term, courses: courses)
+        return StudentContext(studentId: studentId, year: year, term: term, courses: courses, verifiedTerm: verifiedTerm)
     }
 
     static func parsePersonalInfo(_ html: String) -> PersonalInfo {
@@ -113,17 +117,25 @@ enum AcademicParsers {
         return info
     }
 
-    static func parseTimetable(_ html: String) -> TimetableResult {
+    static func parseTimetable(_ html: String, expectedRows: Int = 6) -> TimetableResult {
         var cells: [TimetableCell] = []
         var unarranged: [UnarrangedCourse] = []
+        var completeGrid = false
         guard let doc = try? SwiftSoup.parse(html) else { return TimetableResult() }
         if let table = try? doc.select("table#timetable").first() {
             let rows = (try? table.select("tr.infolist_hr_common").array()) ?? []
+            completeGrid = rows.count == expectedRows && (expectedRows == 6 || expectedRows == 12)
             for (rowIndex, tr) in rows.enumerated() {
                 let th = try? tr.select("th").first()
                 let sectionLabel = ((try? th?.text()) ?? "").replacingOccurrences(of: "<br>", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let tds = (try? tr.select("td").array()) ?? []
+                if tds.count != 7 { completeGrid = false }
                 for (dayIndex, td) in tds.enumerated() {
+                    if !((try? td.attr("id")) ?? "").hasPrefix("\(dayIndex + 1)-") ||
+                        !(["", "1"].contains((try? td.attr("colspan")) ?? "")) ||
+                        !(["", "1"].contains((try? td.attr("rowspan")) ?? "")) {
+                        completeGrid = false
+                    }
                     let rawHtml = ((try? td.html()) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     let plain = ((try? td.text()) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if rawHtml.isEmpty || rawHtml == "&nbsp;" || plain.isEmpty { continue }
@@ -171,7 +183,7 @@ enum AcademicParsers {
         }
         if let table = try? doc.select("table#noArrangement").first() {
             let rows = (try? table.select("tr").array()) ?? []
-            for i in 1..<rows.count {
+            for i in rows.indices.dropFirst() {
                 let tds = (try? rows[i].select("td").array()) ?? []
                 if tds.count >= 8 {
                     unarranged.append(
@@ -184,7 +196,7 @@ enum AcademicParsers {
                 }
             }
         }
-        return TimetableResult(cells: cells, unarranged: unarranged)
+        return TimetableResult(cells: cells, unarranged: unarranged, completeGrid: completeGrid)
     }
 
     static func splitCellFields(_ lines: [String]) -> (location: String, teacher: String, weeks: String, hoursType: String) {

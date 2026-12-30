@@ -10,6 +10,7 @@ struct StudentContext: Codable, Equatable {
     var year: String
     var term: String
     var courses: [CurrentCourseItem] = []
+    var verifiedTerm: Bool? = nil
 }
 
 struct CurrentCourseItem: Codable, Equatable, Identifiable {
@@ -55,6 +56,9 @@ struct StatusChange: Codable, Equatable, Identifiable {
 struct TimetableResult: Codable, Equatable {
     var cells: [TimetableCell] = []
     var unarranged: [UnarrangedCourse] = []
+    var completeGrid: Bool? = nil
+    var verifiedScope: TimetableAcademicScope? = nil
+    var syncPairID: String? = nil
 }
 
 struct TimetableCell: Codable, Equatable, Identifiable {
@@ -817,5 +821,71 @@ enum AcademicError: LocalizedError {
         case .vpnExpired(let text): return text
         case .message(let text): return text
         }
+    }
+}
+
+/// The account realm separates custom servers and debug data from official school accounts.
+struct TimetableAcademicScope: Codable, Equatable, Hashable {
+    var realm: String
+    var account: String
+    var studentId: String
+    var year: String
+    var term: String
+    var startDate: String
+    var throughDate: String
+
+    var ownerKey: String { Self.key([realm, account, studentId]) }
+    var archiveKey: String { Self.key([realm, account, studentId, year, term]) }
+
+    static func key(_ parts: [String]) -> String {
+        String(decoding: (try? JSONEncoder().encode(parts)) ?? Data(), as: UTF8.self)
+    }
+
+    static func campusDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 3600)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    static func verify(realm: String, account: String, profileAccount: String, context: StudentContext,
+                       calendar: SchoolCalendarFile?, now: Date) -> Self? {
+        let parts = [realm, account, profileAccount, context.studentId, context.year, context.term]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.allSatisfy({ !$0.isEmpty }), parts[1] == parts[2],
+              context.verifiedTerm == true, let rawYear = Int(parts[4]), rawYear > 0,
+              ["1", "2"].contains(parts[5]) else { return nil }
+        let today = campusDate(now)
+        let semester = calendar?.semesters.first { $0.startDate <= today && today <= $0.periodEndDate }
+        if let semester {
+            let year = rawYear < 200 ? rawYear + 1980 : rawYear
+            let season = parts[5] == "1" ? "春" : "秋"
+            let expectedLabel = "\(year) \(season)"
+            guard semester.label.trimmingCharacters(in: .whitespacesAndNewlines) == expectedLabel else { return nil }
+        }
+        return Self(realm: parts[0], account: parts[1], studentId: parts[3], year: parts[4], term: parts[5],
+                    startDate: semester?.startDate ?? today, throughDate: semester?.periodEndDate ?? today)
+    }
+
+    func matches(realm: String, account: String, studentId: String, profileAccount: String, now: Date) -> Bool {
+        let today = Self.campusDate(now)
+        return self.realm == realm && self.account == account && self.studentId == studentId &&
+            self.account == profileAccount && startDate <= today && today <= throughDate
+    }
+
+    static func verifyTables(combine: TimetableResult, base: TimetableResult) -> Bool {
+        combine.completeGrid == true && base.completeGrid == true &&
+            combine.cells.isEmpty == base.cells.isEmpty
+    }
+
+    static func activeScope(combine: TimetableResult, base: TimetableResult, realm: String, account: String,
+                            studentId: String, profileAccount: String, now: Date) -> Self? {
+        guard verifyTables(combine: combine, base: base), let scope = combine.verifiedScope,
+              base.verifiedScope == scope, let pairID = combine.syncPairID, !pairID.isEmpty,
+              base.syncPairID == pairID, scope.matches(realm: realm, account: account, studentId: studentId,
+                                                        profileAccount: profileAccount, now: now) else { return nil }
+        return scope
     }
 }

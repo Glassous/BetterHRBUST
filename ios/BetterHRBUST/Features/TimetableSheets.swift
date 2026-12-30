@@ -8,6 +8,18 @@ struct CourseDetailContent: View {
     var onClose: (() -> Void)? = nil
     var onEditCustom: ((CustomCourseEntry) -> Void)? = nil
     var onReschedule: ((TimetableCell) -> Void)? = nil
+    @State private var openedScope: TimetableAcademicScope?
+    @State private var didCaptureScope = false
+    @State private var updateError = ""
+
+    private var canUpdate: Bool {
+        openedScope != nil && openedScope == app.timetableEditingScope
+    }
+
+    private func update(_ mutate: (inout TimetableOverridesPayload) -> Void) {
+        if app.updateTimetableOverrides(expected: openedScope, mutate) { onClose?() }
+        else { updateError = app.lastError }
+    }
 
     private var weekActive: Bool {
         cell.isCustomCourse || cell.isRescheduled || TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: week)
@@ -78,9 +90,7 @@ struct CourseDetailContent: View {
                             Label("编辑课程", systemImage: "pencil")
                         }
                         Button(role: .destructive) {
-                            app.overrides.customCourses.removeAll { $0.id == cell.id }
-                            app.saveOverrides()
-                            onClose?()
+                            update { $0.customCourses.removeAll { $0.id == cell.id } }
                         } label: {
                             Label("删除课程", systemImage: "trash")
                         }
@@ -92,25 +102,19 @@ struct CourseDetailContent: View {
                             Label("修改调课", systemImage: "arrow.left.arrow.right")
                         }
                         Button(role: .destructive) {
-                            app.overrides.reschedules.removeAll { $0.id == cell.rescheduleId }
-                            app.saveOverrides()
-                            onClose?()
+                            update { $0.reschedules.removeAll { $0.id == cell.rescheduleId } }
                         } label: {
                             Label("还原原排课", systemImage: "arrow.counterclockwise")
                         }
                     } else if cell.isMovedOut {
                         Button(role: .destructive) {
-                            app.overrides.reschedules.removeAll { $0.cellId == cell.id && $0.week == week }
-                            app.saveOverrides()
-                            onClose?()
+                            update { $0.reschedules.removeAll { $0.cellId == cell.id && $0.week == week } }
                         } label: {
                             Label("取消本次调课并还原", systemImage: "arrow.counterclockwise")
                         }
                     } else if cell.isCancelled {
                         Button {
-                            app.overrides.cancelledCourses.removeAll { $0.id == cell.cancelledId }
-                            app.saveOverrides()
-                            onClose?()
+                            update { $0.cancelledCourses.removeAll { $0.id == cell.cancelledId } }
                         } label: {
                             Label("恢复本周上课", systemImage: "arrow.counterclockwise")
                         }
@@ -122,7 +126,7 @@ struct CourseDetailContent: View {
                             Label("本周调课", systemImage: "arrow.left.arrow.right")
                         }
                         Button(role: .destructive) {
-                            app.overrides.cancelledCourses.append(
+                            update { value in value.cancelledCourses.append(
                                 CancelledCourseEntry(
                                     id: UUID().uuidString,
                                     cellId: cell.id,
@@ -132,17 +136,29 @@ struct CourseDetailContent: View {
                                     originSection: cell.sectionIndex,
                                     reason: "本周停课"
                                 )
-                            )
-                            app.saveOverrides()
-                            onClose?()
+                            ) }
                         } label: {
                             Label("本周停课", systemImage: "eye.slash")
                         }
                     }
                 }
+                .disabled(!canUpdate)
+                if !canUpdate || !updateError.isEmpty {
+                    Section {
+                        Text(updateError.isEmpty ? "同步当前学期课表后，即可调课、停课或编辑课程。" : updateError)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
+        .onAppear {
+            if !didCaptureScope {
+                openedScope = app.timetableEditingScope
+                didCaptureScope = true
+            }
+        }
     }
 }
 
@@ -246,6 +262,7 @@ struct CustomCourseEditorSheet: View {
     var initialWeek: Int = 1
     var initialDay: Int = 1
     var initialSection: Int = 1
+    var expectedScope: TimetableAcademicScope? = nil
 
     @State private var category = "lab"
     @State private var name = ""
@@ -351,9 +368,9 @@ struct CustomCourseEditorSheet: View {
                     }
                 }
 
-                if !validationError.isEmpty {
+                if expectedScope == nil || expectedScope != app.timetableEditingScope || !validationError.isEmpty {
                     Section {
-                        Text(validationError)
+                        Text(validationError.isEmpty ? "当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。" : validationError)
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
@@ -362,9 +379,9 @@ struct CustomCourseEditorSheet: View {
                 if let editingEntry {
                     Section {
                         Button("删除此课程", role: .destructive) {
-                            app.overrides.customCourses.removeAll { $0.id == editingEntry.id }
-                            app.saveOverrides()
-                            dismiss()
+                            if app.updateTimetableOverrides(expected: expectedScope, { $0.customCourses.removeAll { $0.id == editingEntry.id } }) {
+                                dismiss()
+                            } else { validationError = app.lastError }
                         }
                     }
                 }
@@ -377,6 +394,7 @@ struct CustomCourseEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editingEntry == nil ? "添加" : "保存") { save() }
+                        .disabled(expectedScope == nil || expectedScope != app.timetableEditingScope)
                 }
             }
             .onAppear { setupInitialValues() }
@@ -448,12 +466,16 @@ struct CustomCourseEditorSheet: View {
             slotType: "combine",
             span: 1
         )
-        if let idx = app.overrides.customCourses.firstIndex(where: { $0.id == entry.id }) {
-            app.overrides.customCourses[idx] = entry
-        } else {
-            app.overrides.customCourses.append(entry)
+        guard app.updateTimetableOverrides(expected: expectedScope, { value in
+            if let idx = value.customCourses.firstIndex(where: { $0.id == entry.id }) {
+                value.customCourses[idx] = entry
+            } else {
+                value.customCourses.append(entry)
+            }
+        }) else {
+            validationError = app.lastError
+            return
         }
-        app.saveOverrides()
         dismiss()
     }
 }
@@ -466,7 +488,9 @@ struct RescheduleCourseSheet: View {
     let originWeek: Int
     var presetDay: Int? = nil
     var presetSection: Int? = nil
+    var expectedScope: TimetableAcademicScope? = nil
 
+    @State private var updateError = ""
     @State private var targetWeek = 1
     @State private var targetDay = 1
     @State private var targetSection = 1
@@ -531,6 +555,13 @@ struct RescheduleCourseSheet: View {
                     TextField("调课备注", text: $note)
                 }
 
+                if expectedScope == nil || expectedScope != app.timetableEditingScope || !updateError.isEmpty {
+                    Section {
+                        Text(updateError.isEmpty ? "当前学期已变化或尚未完成同步，请同步后重新打开编辑窗口。" : updateError)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if isSameSlot {
                     Section {
                         Text("调整后的时间或教室必须与原有安排不同。")
@@ -542,9 +573,9 @@ struct RescheduleCourseSheet: View {
                 if let existingEntry {
                     Section {
                         Button("还原原排课", role: .destructive) {
-                            app.overrides.reschedules.removeAll { $0.id == existingEntry.id }
-                            app.saveOverrides()
-                            dismiss()
+                            if app.updateTimetableOverrides(expected: expectedScope, { $0.reschedules.removeAll { $0.id == existingEntry.id } }) {
+                                dismiss()
+                            } else { updateError = app.lastError }
                         }
                     }
                 }
@@ -557,7 +588,7 @@ struct RescheduleCourseSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("确认调课") { save() }
-                        .disabled(isSameSlot)
+                        .disabled(isSameSlot || expectedScope == nil || expectedScope != app.timetableEditingScope)
                 }
             }
             .onAppear {
@@ -593,12 +624,16 @@ struct RescheduleCourseSheet: View {
             newTeacher: newTeacher.trimmedNonEmpty,
             note: note.trimmedNonEmpty
         )
-        if let idx = app.overrides.reschedules.firstIndex(where: { $0.id == entry.id }) {
-            app.overrides.reschedules[idx] = entry
-        } else {
-            app.overrides.reschedules.append(entry)
+        guard app.updateTimetableOverrides(expected: expectedScope, { value in
+            if let idx = value.reschedules.firstIndex(where: { $0.id == entry.id }) {
+                value.reschedules[idx] = entry
+            } else {
+                value.reschedules.append(entry)
+            }
+        }) else {
+            updateError = app.lastError
+            return
         }
-        app.saveOverrides()
         app.rescheduleMode = false
         dismiss()
     }

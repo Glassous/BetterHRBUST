@@ -26,6 +26,7 @@ const (
 )
 
 type TimetableEditState struct {
+	Scope, Account                                                     string
 	Open                                                               bool
 	Action                                                             string
 	Source                                                             model.TimetableCell
@@ -36,9 +37,11 @@ type TimetableEditState struct {
 }
 
 type TimetableOverridesState struct {
-	Open  bool
-	Items store.TimetableOverrides
-	Error string
+	Scope  string
+	Legacy store.TimetableOverrides
+	Open   bool
+	Items  store.TimetableOverrides
+	Error  string
 }
 
 type NoticeState struct {
@@ -48,7 +51,7 @@ type NoticeState struct {
 	Picking                 bool
 	Error                   string
 	Result                  LoadState[llm.NoticeImportResult]
-	Account                 string
+	Account, Scope          string
 	Applied                 bool
 }
 
@@ -58,6 +61,7 @@ func (s *State) OpenTimetableEdit(action string, cell model.TimetableCell) {
 	t.DetailOpen = false
 	draft := TimetableEditState{
 		Open: true, Action: action, Source: cell, SourceBase: t.BaseMode,
+		Scope: s.Snapshot.VerifiedStudyScopeAt(model.CampusDateString(time.Now())), Account: s.Snapshot.Account(),
 		FirstWeek: week, LastWeek: week, TargetWeek: week, Span: 1,
 		Day: max(1, cell.Day), Period: max(1, cell.SectionIndex),
 		Name: cell.CourseName, Room: cell.Location, Teacher: cell.Teacher,
@@ -82,6 +86,11 @@ func (s *State) SaveTimetableEdit() {
 		} else {
 			draft.Error = err.Error()
 		}
+	}
+	if draft.Account != "" && draft.Account != s.Snapshot.Account() || s.Snapshot.HasKey(model.KeyAcademicTerm) &&
+		(draft.Scope == "" || draft.Scope != s.Snapshot.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))) {
+		fail(errors.New("账号或学期已变化，请重新打开编辑界面"))
+		return
 	}
 	if s.DisableIO {
 		fail(errors.New("当前模式无法写入课表"))
@@ -140,20 +149,20 @@ func (s *State) SaveTimetableEdit() {
 		switch draft.Action {
 		case TimetableAdd:
 			_, _, err = s.Writer.UpsertCustomCourse(model.CustomCourseRecord{
-				CourseName: draft.Name, Category: category, Week: week, Day: draft.Day,
+				AcademicScope: draft.Scope, CourseName: draft.Name, Category: category, Week: week, Day: draft.Day,
 				SlotType: mode, SlotPeriod: draft.Period, SlotSpan: draft.Span,
 				Location: draft.Room, Teacher: draft.Teacher, Note: draft.Note,
 			})
 		case TimetableMove:
 			_, _, err = s.Writer.UpsertTimetableReschedule(model.TimetableRescheduleRecord{
-				Week: week, TargetWeek: draft.TargetWeek + week - draft.FirstWeek, SourceMatch: match,
+				AcademicScope: draft.Scope, Week: week, TargetWeek: draft.TargetWeek + week - draft.FirstWeek, SourceMatch: match,
 				TargetDay: draft.Day, TargetSectionMode: mode,
 				TargetCombineSection: draft.Period, TargetBaseSection: draft.Period,
 				Location: draft.Room, Teacher: draft.Teacher, Note: draft.Note,
 			})
 		case TimetableCancel:
 			_, _, err = s.Writer.AddCancelledCourse(model.CancelledCourseRecord{
-				Week: week, SourceMatch: match, Reason: draft.Note,
+				AcademicScope: draft.Scope, Week: week, SourceMatch: match, Reason: draft.Note,
 			})
 		}
 		if err != nil {
@@ -189,6 +198,11 @@ func (s *State) refreshTimetableOverrides() {
 		return
 	}
 	s.Overrides.Items = items
+	s.Overrides.Scope = items.Scope
+	s.Overrides.Legacy, err = s.Writer.LoadLegacyTimetableOverrides()
+	if err != nil {
+		s.Overrides.Error = err.Error()
+	}
 }
 
 func (s *State) RemoveTimetableOverride(action, id string) {
@@ -199,11 +213,11 @@ func (s *State) RemoveTimetableOverride(action, id string) {
 	var err error
 	switch action {
 	case TimetableAdd:
-		removed, _, err = s.Writer.RemoveCustomCourse(id)
+		removed, _, err = s.Writer.RemoveCustomCourseScoped(id, s.Overrides.Scope)
 	case TimetableMove:
-		removed, _, err = s.Writer.RemoveTimetableReschedule(id)
+		removed, _, err = s.Writer.RemoveTimetableRescheduleScoped(id, s.Overrides.Scope)
 	case TimetableCancel:
-		removed, _, err = s.Writer.RemoveCancelledCourse(id)
+		removed, _, err = s.Writer.RemoveCancelledCourseScoped(id, s.Overrides.Scope)
 	}
 	s.refreshTimetableOverrides()
 	if err != nil {
@@ -216,6 +230,21 @@ func (s *State) RemoveTimetableOverride(action, id string) {
 		s.Timetable.DetailOpen = false
 		s.Toast("已更新课表")
 	}
+}
+
+func (s *State) AdoptLegacyTimetableOverride(key, id string) {
+	if s.DisableIO {
+		return
+	}
+	_, err := s.Writer.AdoptLegacyOverride(key, id, s.Overrides.Legacy.Scope)
+	if err != nil {
+		s.Overrides.Error = err.Error()
+		s.Toast(err.Error())
+		return
+	}
+	s.ReloadSnapshot()
+	s.refreshTimetableOverrides()
+	s.Toast("已恢复到本学期")
 }
 
 func (s *State) PickNoticeImage() {
@@ -291,6 +320,7 @@ func (s *State) ParseNotice() {
 	}
 	draft.Error, draft.Applied = "", false
 	draft.Account = s.Snapshot.Account()
+	draft.Scope = s.Snapshot.VerifiedStudyScopeAt(model.CampusDateString(time.Now()))
 	week, _ := academic.TeachingWeekOn(s.Clock.Today)
 	request := llm.NoticeImportRequest{
 		NoticeText: draft.Text, ImageDataURL: draft.ImageDataURL, PublishDate: date,
@@ -314,7 +344,7 @@ func (s *State) ApplyNotice() {
 		return
 	}
 	result := d.Result.Value
-	var p query.TimetableProposal
+	p := query.TimetableProposal{AcademicScope: d.Scope}
 	switch {
 	case result.Entry != nil:
 		p.Type, p.Entries = "add_course", []model.CustomCourseRecord{*result.Entry}

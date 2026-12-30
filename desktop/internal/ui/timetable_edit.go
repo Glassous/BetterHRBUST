@@ -161,7 +161,9 @@ func buildTimetableOverridesDialog(c *ui.Context, s *app.State) {
 					return
 				}
 				items := d.Items
-				if len(items.CustomCourses)+len(items.Reschedules)+len(items.CancelledCourses) == 0 {
+				legacy := d.Legacy
+				legacyCount := len(legacy.CustomCourses) + len(legacy.Reschedules) + len(legacy.CancelledCourses)
+				if len(items.CustomCourses)+len(items.Reschedules)+len(items.CancelledCourses) == 0 && legacyCount == 0 {
 					emptyHint(c, colors, "暂无手动或 AI 导入的课表变更")
 					return
 				}
@@ -182,9 +184,36 @@ func buildTimetableOverridesDialog(c *ui.Context, s *app.State) {
 					overrideRow(c, s, app.TimetableCancel, entry.ID, "已停课", theme.StatusDanger, "恢复上课",
 						fmt.Sprintf("%s · 第 %d 周 · 停课", entry.SourceMatch.CourseName, entry.Week))
 				}
+				if legacyCount > 0 {
+					md3e.BodyText(c, fmt.Sprintf("旧版本的本地课程 · %d 项", legacyCount), md3e.TextOptions{Role: tokens.TitleSmall, Color: colors.OnSurface})
+					emptyHint(c, colors, "旧记录没有学期信息，请核对后逐条恢复到本学期。")
+					if legacy.Scope == "" {
+						emptyHint(c, colors, "请先刷新教务数据，确认当前学期。")
+					}
+					for _, r := range legacy.CustomCourses {
+						legacyOverrideRow(c, s, model.KeyTimetableCustom, r.ID, r.CourseName, r.Week)
+					}
+					for _, r := range legacy.Reschedules {
+						legacyOverrideRow(c, s, model.KeyTimetableReschedules, r.ID, r.SourceMatch.CourseName, r.Week)
+					}
+					for _, r := range legacy.CancelledCourses {
+						legacyOverrideRow(c, s, model.KeyTimetableCancelled, r.ID, r.SourceMatch.CourseName, r.Week)
+					}
+				}
+
 			})
 		},
 		Confirm: &md3e.DialogAction{Label: "关闭"},
+	})
+}
+
+func legacyOverrideRow(c *ui.Context, s *app.State, key, id, name string, week int) {
+	colors := md3e.CurrentTheme(c).Colors
+	ui.Row(c.Key("legacy-" + key + "-" + id)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		md3e.BodyText(c, fmt.Sprintf("%s · 第%d周", name, week), md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurface}).Grow(1)
+		if md3e.Button(c.Key("adopt"), "恢复到本学期", md3e.ButtonOptions{Variant: md3e.ButtonOutlined, Size: tokens.SizeXS, Disabled: s.Overrides.Legacy.Scope == ""}).Clicked() {
+			s.AdoptLegacyTimetableOverride(key, id)
+		}
 	})
 }
 

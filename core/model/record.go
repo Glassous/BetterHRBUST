@@ -72,6 +72,7 @@ type RescheduleSourceMatch struct {
 
 // TimetableRescheduleRecord 是一条临时调课记录（支持跨周）。
 type TimetableRescheduleRecord struct {
+	AcademicScope        string                `json:"academicScope,omitempty"`
 	ID                   string                `json:"id"`
 	Week                 int                   `json:"week"`
 	TargetWeek           int                   `json:"targetWeek"`
@@ -89,32 +90,34 @@ type TimetableRescheduleRecord struct {
 
 // CustomCourseRecord 是一条手动实验/自定义课程。
 type CustomCourseRecord struct {
-	ID         string `json:"id"`
-	Kind       string `json:"kind"`
-	Category   string `json:"category"`
-	CourseName string `json:"courseName"`
-	Location   string `json:"location"`
-	Teacher    string `json:"teacher"`
-	Week       int    `json:"week"`
-	Day        int    `json:"day"`
-	TimeMode   string `json:"timeMode"`
-	SlotType   string `json:"slotType"`
-	SlotPeriod int    `json:"slotPeriod"`
-	SlotSpan   int    `json:"slotSpan"`
-	StartTime  string `json:"startTime"`
-	EndTime    string `json:"endTime"`
-	Note       string `json:"note"`
-	CreatedAt  int64  `json:"createdAt"`
-	UpdatedAt  int64  `json:"updatedAt"`
+	AcademicScope string `json:"academicScope,omitempty"`
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	Category      string `json:"category"`
+	CourseName    string `json:"courseName"`
+	Location      string `json:"location"`
+	Teacher       string `json:"teacher"`
+	Week          int    `json:"week"`
+	Day           int    `json:"day"`
+	TimeMode      string `json:"timeMode"`
+	SlotType      string `json:"slotType"`
+	SlotPeriod    int    `json:"slotPeriod"`
+	SlotSpan      int    `json:"slotSpan"`
+	StartTime     string `json:"startTime"`
+	EndTime       string `json:"endTime"`
+	Note          string `json:"note"`
+	CreatedAt     int64  `json:"createdAt"`
+	UpdatedAt     int64  `json:"updatedAt"`
 }
 
 // CancelledCourseRecord 是一条停课/取消排课记录。
 type CancelledCourseRecord struct {
-	ID          string                `json:"id"`
-	Week        int                   `json:"week"`
-	SourceMatch RescheduleSourceMatch `json:"sourceMatch"`
-	Reason      string                `json:"reason"`
-	CreatedAt   int64                 `json:"createdAt"`
+	AcademicScope string                `json:"academicScope,omitempty"`
+	ID            string                `json:"id"`
+	Week          int                   `json:"week"`
+	SourceMatch   RescheduleSourceMatch `json:"sourceMatch"`
+	Reason        string                `json:"reason"`
+	CreatedAt     int64                 `json:"createdAt"`
 }
 
 // UnarrangedCourse 是「未安排时间」的课程（课程设计、实习等）。
@@ -131,8 +134,10 @@ type UnarrangedCourse struct {
 
 // Timetable 是一张课程表：格子 + 未安排课程。
 type Timetable struct {
-	Cells      []TimetableCell    `json:"cells"`
-	Unarranged []UnarrangedCourse `json:"unarranged"`
+	CompleteGrid       bool               `json:"completeGrid,omitempty"`
+	VerifiedStudyScope string             `json:"verifiedStudyScope,omitempty"`
+	Cells              []TimetableCell    `json:"cells"`
+	Unarranged         []UnarrangedCourse `json:"unarranged"`
 }
 
 // ExamRecord 是一场考试。

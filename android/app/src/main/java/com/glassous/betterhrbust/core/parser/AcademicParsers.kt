@@ -247,10 +247,18 @@ object AcademicParsers {
         val doc: Document = Jsoup.parse(html)
         val cells = mutableListOf<TimetableCell>()
         val unarranged = mutableListOf<UnarrangedCourse>()
+        var completeGrid = false
 
         val table = doc.selectFirst("table#timetable")
         if (table != null) {
             val rows = table.select("tr.infolist_hr_common")
+            completeGrid = rows.size == 6 && rows.all { row ->
+                val columns = row.select("td")
+                columns.size == 7 && columns.withIndex().all { (i, cell) ->
+                    cell.id().startsWith("${i + 1}-") && cell.attr("colspan") in listOf("", "1") &&
+                        cell.attr("rowspan") in listOf("", "1")
+                }
+            }
             for ((rowIndex, tr) in rows.withIndex()) {
                 val th = tr.selectFirst("th")
                 val sectionLabel = if (th != null) {
@@ -336,7 +344,7 @@ object AcademicParsers {
             }
         }
 
-        return TimetableResult(cells = cells, unarranged = unarranged)
+        return TimetableResult(cells = cells, unarranged = unarranged, completeGrid = completeGrid)
     }
 
     /**

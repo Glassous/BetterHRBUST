@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B3000F98A57C90731F5A02 /* TimetableScope.swift */; };
 		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
 		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
 		220278CECF33E2EBAC553998 /* resources.json in Resources */ = {isa = PBXBuildFile; fileRef = 8AEE3986740C6BD66C9F581F /* resources.json */; };
@@ -40,6 +41,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D1B3000F98A57C90731F5A02 /* TimetableScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableScope.swift; sourceTree = "<group>"; };
 		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		0246391E68C5C430C9400AE3 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
 		02D80F29E229A46290C8C490 /* AcademicParsers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicParsers.swift; sourceTree = "<group>"; };
@@ -158,6 +160,7 @@
 				4E2CCD70B01B11E5D14B9540 /* MockData.swift */,
 				012C29EB3BC69C1D6C00B0D0 /* Models.swift */,
 				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
+				D1B3000F98A57C90731F5A02 /* TimetableScope.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -271,6 +274,7 @@
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
+				D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */,
 				62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */,
 				B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */,
 			);

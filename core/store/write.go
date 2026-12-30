@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Glassous/BetterHRBUST/core/model"
 )
 
 var storageWriteLocks sync.Map
@@ -94,6 +96,19 @@ func (w *Writer) applyLocked(patch Patch) (WriteReport, error) {
 	raw, err := readRawMap(path)
 	if err != nil {
 		return report, err
+	}
+	if _, establishesTerm := patch.Set[model.KeyAcademicTerm]; establishesTerm {
+		if _, alreadyCaptured := raw[model.KeyLegacyOverrideOwner]; !alreadyCaptured {
+			// Capture before replacing the old profile. An unknown legacy owner remains unknown.
+			previous := model.NewFromPairs(w.dir, raw).Profile()
+			owner := model.AcademicOverrideOwner(previous.StudentNumber, previous.InternalID)
+			sets := make(map[string]string, len(patch.Set)+1)
+			for k, v := range patch.Set {
+				sets[k] = v
+			}
+			sets[model.KeyLegacyOverrideOwner] = owner
+			patch.Set = sets
+		}
 	}
 	for key, value := range patch.Set {
 		raw[key] = value

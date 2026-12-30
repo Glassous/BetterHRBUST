@@ -77,7 +77,8 @@ data class StatusChange(
 @Serializable
 data class TimetableResult(
     val cells: List<TimetableCell> = emptyList(),
-    val unarranged: List<UnarrangedCourse> = emptyList()
+    val unarranged: List<UnarrangedCourse> = emptyList(),
+    val completeGrid: Boolean = false
 )
 
 @Serializable

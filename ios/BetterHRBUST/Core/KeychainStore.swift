@@ -77,6 +77,18 @@ enum CacheStore {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    // A corrupt or unreadable archive must never be treated as an empty new archive.
+    static func loadTimetableArchive() throws -> TimetableOverrideArchive? {
+        let url = folder.appendingPathComponent("timetable-overrides-v1.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try JSONDecoder().decode(TimetableOverrideArchive.self, from: Data(contentsOf: url))
+    }
+
+    static func saveTimetableArchive(_ archive: TimetableOverrideArchive) throws {
+        let url = folder.appendingPathComponent("timetable-overrides-v1.json")
+        try JSONEncoder().encode(archive).write(to: url, options: .atomic)
+    }
+
     static func clearAcademic() {
         let names = ["timetable.json", "scores.json", "exams.json", "profile.json", "courses.json", "curriculum.json", "notices.json", "overrides.json"]
         for name in names {
