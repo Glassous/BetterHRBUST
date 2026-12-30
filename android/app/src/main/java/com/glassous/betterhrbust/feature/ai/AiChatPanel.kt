@@ -9,7 +9,10 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -28,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,16 +106,26 @@ internal fun AiChatPanelLayout(
     var initialPage by remember { mutableStateOf(PanelPage.History) }
     var showAvatarEditor by remember { mutableStateOf(false) }
     var showNameEditor by remember { mutableStateOf(false) }
+    var panelRequest by remember { mutableStateOf(0L) }
     val dismiss = {
+        panelRequest++
         focus.clearFocus()
         open = false
     }
     val motion = rememberChatPanelMotion(open = open, onDismiss = dismiss)
-    fun showPanel(settingsOnly: Boolean = false) {
+    fun showPanel(page: PanelPage? = null) {
         focus.clearFocus()
+        val request = ++panelRequest
+        // History is a local list and remains available even when the API key was removed.
+        if (page == PanelPage.History) {
+            initialPage = page
+            open = true
+            return
+        }
         scope.launch {
             val settings = vm.settingsForPanel()
-            initialPage = if (settingsOnly || !settings.apiKeyConfigured) PanelPage.Settings else PanelPage.History
+            if (request != panelRequest) return@launch
+            initialPage = page ?: if (!settings.apiKeyConfigured) PanelPage.Settings else PanelPage.History
             open = true
         }
     }
@@ -123,7 +138,7 @@ internal fun AiChatPanelLayout(
     }
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().chatPanelBackdrop(motion)) {
-            content(topInset + headerHeight, { showPanel(settingsOnly = true) }, open || motion.active)
+            content(topInset + headerHeight, { showPanel(PanelPage.Settings) }, open || motion.active)
             CompositionLocalProvider(LocalPageContentBackdrop provides backdrop) {
                 AiAssistantTopBar(
                     motion = motion,
@@ -136,6 +151,7 @@ internal fun AiChatPanelLayout(
                     onHeaderHeight = { headerHeight = it },
                     onBack = onBack,
                     onNewChat = onNewChat,
+                    onOpenHistory = { showPanel(PanelPage.History) },
                     onOpen = { showPanel() }
                 )
             }
@@ -183,7 +199,7 @@ internal fun AiChatPanelLayout(
                 onDismiss = dismiss,
                 backgroundBackdrop = backdrop
             ) {
-                AiPanelPages(vm, initialPage, onSelectSession, dismiss)
+                AiPanelPages(vm, initialPage, onSelectSession, onNewChat, dismiss)
             }
         }
         if (showAvatarEditor) {
@@ -216,6 +232,7 @@ private fun AiAssistantTopBar(
     onHeaderHeight: (Dp) -> Unit,
     onBack: () -> Unit,
     onNewChat: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpen: () -> Unit
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -230,28 +247,38 @@ private fun AiAssistantTopBar(
         )
     }
     Box(Modifier.fillMaxWidth().height(topInset).background(background.copy(alpha = 0.88f)))
-    Box(Modifier.fillMaxWidth().padding(top = topInset), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = topInset), contentAlignment = Alignment.TopCenter) {
+        val headerLayout = aiHistoryHeaderLayout(maxWidth.value, density.fontScale, hasConversation)
         Box(Modifier.fillMaxWidth().height(headerHeight).background(fade))
         ChatProfileHeader(
             motion = motion,
             sharedTransitionScope = sharedScope,
             title = assistantName,
             showAvatarFrame = showAvatarFrame,
-            avatarSize = AssistantAvatarSize,
+            avatarSize = headerLayout.avatarWidthDp.dp,
             onOpen = onOpen,
-            modifier = Modifier.onSizeChanged {
+            modifier = Modifier.widthIn(max = headerLayout.centerMaxWidthDp.dp).onSizeChanged {
                 if (!motion.active && it.height > 0) onHeaderHeight(with(density) { it.height.toDp() })
             },
             avatar = { modifier -> AssistantAvatarContent(avatar = avatar, modifier = modifier) }
         )
         // 仅中间的头像和昵称向下延伸，两侧控件保持原顶栏的垂直位置。
         Box(Modifier.fillMaxWidth().height(GlesTopBarDefaults.PageTopBarHeight).padding(horizontal = 16.dp)) {
-            GlassTopBarIconButton(onClick = onBack, size = 42.dp, modifier = Modifier.align(Alignment.CenterStart)) {
+            GlassTopBarIconButton(onClick = onBack, size = 48.dp, modifier = Modifier.align(Alignment.CenterStart)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
             }
-            if (hasConversation) {
-                GlassTopBarIconButton(onClick = onNewChat, size = 40.dp, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Default.Add, contentDescription = "新建对话", modifier = Modifier.size(20.dp))
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassTopBarIconButton(onClick = onOpenHistory, size = 48.dp, modifier = Modifier) {
+                    Icon(Icons.Default.History, contentDescription = "历史记录", modifier = Modifier.size(20.dp))
+                }
+                if (headerLayout.showStandaloneNewChat) {
+                    GlassTopBarIconButton(onClick = onNewChat, size = 48.dp, modifier = Modifier) {
+                        Icon(Icons.Default.Add, contentDescription = "新建对话", modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
@@ -263,12 +290,14 @@ private fun AiPanelPages(
     vm: AiAssistantViewModel,
     initialPage: PanelPage,
     onSelectSession: (String) -> Unit,
+    onNewChat: () -> Unit,
     dismiss: () -> Unit
 ) {
     val options = remember { PanelPage.entries.map { it to it.label } }
     val pager = rememberPagerState(initialPage = initialPage.ordinal) { options.size }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    LaunchedEffect(initialPage) { if (pager.currentPage != initialPage.ordinal) pager.scrollToPage(initialPage.ordinal) }
     LaunchedEffect(pager.currentPage) {
         if (pager.currentPage == PanelPage.History.ordinal) focus.clearFocus()
     }
@@ -303,7 +332,11 @@ private fun AiPanelPages(
                             onSelectSession(it)
                             dismiss()
                         },
-                        onDeleteSession = vm::deleteHistorySession
+                        onDeleteSession = vm::deleteHistorySession,
+                        onNewChat = {
+                            onNewChat()
+                            dismiss()
+                        }
                     )
                     PanelPage.Settings -> AiSettingsForm(
                         settings = vm.settings,

@@ -156,8 +156,9 @@ class AiChatHistoryStore(private val dao: AiChatSessionDao) {
     fun observeSessions(studentId: String): Flow<List<AiChatSessionSummary>> =
         dao.observeSessions(studentId).map { list -> list.map { it.toSummary() } }
 
-    suspend fun loadSession(sessionId: String): LoadedAiChatSession? = withContext(Dispatchers.IO) {
-        val entity = dao.getSession(sessionId) ?: return@withContext null
+    suspend fun loadSession(sessionId: String, studentId: String): LoadedAiChatSession? = withContext(Dispatchers.IO) {
+        if (studentId.isBlank()) return@withContext null
+        val entity = dao.getSession(sessionId, studentId) ?: return@withContext null
         val storedMessages = runCatching {
             historyJson.decodeFromString<List<StoredChatMessage>>(entity.messagesJson)
         }.getOrDefault(emptyList())
@@ -180,8 +181,10 @@ class AiChatHistoryStore(private val dao: AiChatSessionDao) {
         studentId: String,
         messages: List<AiChatMessage>,
         wireHistory: List<WireMessage>,
-        existingCreatedAt: Long? = null
+        existingCreatedAt: Long? = null,
+        updateTime: Long = System.currentTimeMillis()
     ): AiChatSessionEntity? = withContext(Dispatchers.IO) {
+        if (studentId.isBlank()) return@withContext null
         val persistableMessages = messages.filter { msg ->
             when (msg) {
                 is AiChatMessage.User -> true
@@ -192,9 +195,11 @@ class AiChatHistoryStore(private val dao: AiChatSessionDao) {
         val hasAssistantSuccess = persistableMessages.any { it is AiChatMessage.Assistant }
         if (!hasAssistantSuccess) return@withContext null
 
-        val now = System.currentTimeMillis()
+        val now = updateTime
         val resolvedId = sessionId ?: "ai_chat_${now}_${UUID.randomUUID().toString().take(6)}"
-        val createdAt = existingCreatedAt ?: dao.getSession(resolvedId)?.createdAt ?: now
+        val existing = if (sessionId == null) null
+            else dao.getSession(sessionId, studentId) ?: return@withContext null
+        val createdAt = existing?.createdAt ?: existingCreatedAt ?: now
         val turnCount = persistableMessages.count { it is AiChatMessage.User }
         val title = deriveTitle(persistableMessages)
 
@@ -211,12 +216,17 @@ class AiChatHistoryStore(private val dao: AiChatSessionDao) {
             createdAt = createdAt,
             updatedAt = now
         )
-        dao.upsert(entity)
-        entity
+        val stored = if (sessionId == null) {
+            dao.insertIfAbsent(entity) != -1L
+        } else {
+            dao.updateOwned(entity.id, studentId, entity.title, entity.messagesJson,
+                entity.wireHistoryJson, entity.turnCount, entity.updatedAt) == 1
+        }
+        entity.takeIf { stored }
     }
 
-    suspend fun deleteSession(sessionId: String) = withContext(Dispatchers.IO) {
-        dao.deleteById(sessionId)
+    suspend fun deleteSession(sessionId: String, studentId: String) = withContext(Dispatchers.IO) {
+        if (studentId.isNotBlank()) dao.deleteById(sessionId, studentId)
     }
 
     private fun AiChatSessionEntity.toSummary(): AiChatSessionSummary {

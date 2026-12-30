@@ -23,7 +23,7 @@ data class AiAssistantSettings(
     }
 
     val isDeepSeekOfficial: Boolean
-        get() = baseUrl.trim().lowercase().contains("api.deepseek.com")
+        get() = isOfficialAiEndpoint(baseUrl)
 
     val supportsVision: Boolean
         get() = !isDeepSeekOfficial || model.trim().lowercase().contains("flash")
@@ -105,7 +105,7 @@ class AiAssistantConfigStore(context: Context) {
 
         private fun normalizeModel(baseUrl: String, rawModel: String): String {
             val trimmed = rawModel.trim().ifBlank { AiAssistantSettings.DEFAULT_MODEL }
-            val isOfficial = baseUrl.trim().lowercase().contains("api.deepseek.com")
+            val isOfficial = isOfficialAiEndpoint(baseUrl)
             return if (isOfficial && trimmed.equals("deepseek-chat", ignoreCase = true)) {
                 AiAssistantSettings.DEFAULT_MODEL
             } else {

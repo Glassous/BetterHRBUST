@@ -26,8 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -84,30 +85,33 @@ class AiAssistantViewModel : ViewModel() {
     private var observedStudentId: String? = null
     private var boundStudentId: String? = null
     private val ownedThumbnails = mutableListOf<Bitmap>()
+    private val historyGate = AiHistoryRequestGate()
+    private val turnGate = AiHistoryRequestGate()
+    private val imageGate = AiHistoryRequestGate()
+    private var lastPersistTime = 0L
 
     init {
-        refreshSettingsAndWelcome(deferForTransition = true)
+        refreshSettingsAndWelcome()
+        // Observe owner changes even while the assistant stays open.
+        viewModelScope.launch {
+            app.preferencesManager.preferencesFlow.map { it.studentId }.distinctUntilChanged().collect { studentId ->
+                val previous = boundStudentId
+                if (previous != null && previous != studentId) {
+                    resetConversationInternal(keepToast = false)
+                    transientToast = "检测到账号已切换，已重置对话"
+                }
+                if (previous != studentId) {
+                    boundStudentId = studentId
+                    historySessions = emptyList()
+                    ensureHistoryObserved(studentId)
+                }
+            }
+        }
     }
 
-    fun refreshSettingsAndWelcome(deferForTransition: Boolean = false) {
+    fun refreshSettingsAndWelcome() {
         viewModelScope.launch {
-            // 配置读取移至 IO 线程，避免首帧阻塞在 SharedPreferences / Keystore 文件探测
-            val loadedSettings = withContext(Dispatchers.IO) { configStore.loadSettings() }
-            settings = loadedSettings
-
-            // 首次进入页面时避开前 140ms 共享元素展开关键帧，避免状态切换引发 GC 抖动
-            if (deferForTransition) {
-                delay(140L)
-            }
-
-            val studentId = resolveStudentId()
-            val prev = boundStudentId
-            if (prev != null && prev != studentId) {
-                resetConversationInternal(keepToast = false)
-                transientToast = "检测到账号已切换，已重置对话"
-            }
-            boundStudentId = studentId
-            ensureHistoryObserved(studentId)
+            settings = withContext(Dispatchers.IO) { configStore.loadSettings() }
         }
     }
 
@@ -115,16 +119,23 @@ class AiAssistantViewModel : ViewModel() {
         if (observedStudentId == studentId && historyObserverJob?.isActive == true) return
         observedStudentId = studentId
         historyObserverJob?.cancel()
-        historyObserverJob = viewModelScope.launch {
+        historyObserverJob = if (studentId.isBlank()) null else viewModelScope.launch {
             historyStore.observeSessions(studentId).collect { sessions ->
-                historySessions = sessions
+                if (boundStudentId == studentId && observedStudentId == studentId) {
+                    historySessions = sessions
+                    lastPersistTime = maxOf(lastPersistTime, sessions.maxOfOrNull { it.updatedAt } ?: 0L)
+                }
             }
         }
     }
 
-    /** 仅读取当前登录学号（用于历史对话按学号隔离），不再为已移除的欢迎页上下文标签计算课表与 GPA。 */
     private suspend fun resolveStudentId(): String = withContext(Dispatchers.IO) {
         app.preferencesManager.preferencesFlow.first().studentId
+    }
+
+    private fun nextPersistTime(): Long {
+        lastPersistTime = nextAiHistoryTime(lastPersistTime, System.currentTimeMillis())
+        return lastPersistTime
     }
 
     fun saveSettings(
@@ -148,18 +159,13 @@ class AiAssistantViewModel : ViewModel() {
             autoFillCaptcha = autoFillCaptcha,
             silentLogin = silentLogin
         )
-        // 隐私开关或模型变更时更新 system prompt
-        if (wireHistory.isNotEmpty()) {
-            viewModelScope.launch {
-                val snap = loadSnapshot()
-                wireHistory[0] = WireMessage(role = "system", text = buildSystemPrompt(snap))
-            }
-        }
+        // The next send builds its system prompt from the current settings and owner.
     }
 
     fun pickImage(context: Context, uri: Uri) {
+        val ticket = imageGate.begin(boundStudentId) ?: return
+        isDecodingImage = true
         viewModelScope.launch {
-            isDecodingImage = true
             try {
                 val decoded = withContext(Dispatchers.IO) {
                     val source = ImageDecoder.createSource(context.contentResolver, uri)
@@ -173,18 +179,23 @@ class AiAssistantViewModel : ViewModel() {
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     }
                 }
-                replacePendingBitmap(decoded)
+                if (imageGate.accepts(ticket, boundStudentId) &&
+                    resolveStudentId() == ticket.owner && imageGate.accepts(ticket, boundStudentId)
+                ) replacePendingBitmap(decoded)
+                else if (!decoded.isRecycled) decoded.recycle()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                transientToast = "读取图片失败，请重新选择"
+                if (imageGate.accepts(ticket, boundStudentId)) transientToast = "读取图片失败，请重新选择"
             } finally {
-                isDecodingImage = false
+                if (imageGate.accepts(ticket, boundStudentId)) isDecodingImage = false
             }
         }
     }
 
     fun clearPendingImage() {
+        imageGate.invalidate()
+        isDecodingImage = false
         replacePendingBitmap(null)
     }
 
@@ -193,6 +204,7 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun stopGeneration() {
+        turnGate.invalidate()
         activeJob?.cancel()
         activeJob = null
         isResponding = false
@@ -201,7 +213,12 @@ class AiAssistantViewModel : ViewModel() {
                 msg.copy(
                     isLoading = false,
                     markdown = msg.markdown.ifBlank { "已停止本次生成。" },
-                    toolTraces = msg.toolTraces.map { it.copy(isRunning = false) }
+                    toolTraces = msg.toolTraces.map { it.copy(isRunning = false) },
+                    proposals = msg.proposals.map { proposal ->
+                        if (proposal.status == ProposalStatus.PENDING || proposal.status == ProposalStatus.FAILED) {
+                            proposal.withStatus(ProposalStatus.DISMISSED, "生成已停止，未保存方案")
+                        } else proposal
+                    }
                 )
             } else msg
         }
@@ -222,13 +239,21 @@ class AiAssistantViewModel : ViewModel() {
     fun readApiKey(): String = configStore.readApiKey()
 
     fun loadHistorySession(sessionId: String) {
-        if (isResponding) {
-            activeJob?.cancel()
-            activeJob = null
-            isResponding = false
-        }
+        val ticket = historyGate.begin(boundStudentId) ?: return
+        if (isResponding) stopGeneration()
         viewModelScope.launch {
-            val loaded = historyStore.loadSession(sessionId)
+            val loaded = try {
+                historyStore.loadSession(sessionId, ticket.owner)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (historyGate.accepts(ticket, boundStudentId)) transientToast = "读取历史失败，请重试"
+                return@launch
+            }
+            // Cancellation and the account flow are deliberately separate checks:
+            // a slow DB read cannot reopen another account or override a newer action.
+            if (!historyGate.accepts(ticket, boundStudentId) || resolveStudentId() != ticket.owner ||
+                !historyGate.accepts(ticket, boundStudentId)) return@launch
             if (loaded == null) {
                 transientToast = "该历史对话不存在或已被删除"
                 return@launch
@@ -242,15 +267,26 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun deleteHistorySession(sessionId: String) {
+        val owner = boundStudentId?.takeUnless { it.isBlank() } ?: return
+        historyGate.invalidate()
         viewModelScope.launch {
-            historyStore.deleteSession(sessionId)
-            if (currentSessionId == sessionId) {
+            try {
+                historyStore.deleteSession(sessionId, owner)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (boundStudentId == owner) transientToast = "删除历史失败，请重试"
+                return@launch
+            }
+            if (boundStudentId == owner && currentSessionId == sessionId) {
                 resetConversationInternal(keepToast = false)
             }
         }
     }
 
     fun sendQuickPrompt(text: String) {
+        // A shortcut cannot silently replace an unfinished draft or attach a pending screenshot.
+        if (isResponding || isDecodingImage || inputText.isNotBlank() || pendingBitmap != null) return
         inputText = text
         sendMessage()
     }
@@ -264,21 +300,28 @@ class AiAssistantViewModel : ViewModel() {
 
         val latestSettings = configStore.loadSettings()
         settings = latestSettings
-        val apiKey = configStore.readApiKey()
+        val apiKey = runCatching { configStore.readApiKey() }.getOrDefault("")
         if (apiKey.isBlank()) {
             messages = messages + AiChatMessage.Error(
-                message = "尚未配置 DeepSeek API Key，请先点击下方按钮完成配置。",
+                message = "未读取到 API Key，请打开设置填写或重新保存。",
                 showSettingsAction = true
             )
             return
         }
         if (imageBmp != null && !latestSettings.supportsVision) {
             messages = messages + AiChatMessage.Error(
-                message = "当前模型 ${latestSettings.model} 不支持图片输入，请在右上角设置切换为 deepseek-flash。",
+                message = "当前模型 ${latestSettings.model} 不支持图片输入，请打开设置选择支持图片的模型。",
                 showSettingsAction = true
             )
             return
         }
+
+        val turn = turnGate.begin(boundStudentId) ?: run {
+            transientToast = "教务账号正在加载，请稍后发送"
+            return
+        }
+        historyGate.invalidate()
+        val turnWire = wireHistory.toMutableList()
 
         // 取出待发图片：生成轻缩略图留在消息气泡里，原图编码完后立即回收
         val bubbleThumb = imageBmp?.let { createBubbleThumbnail(it, cropRange) }
@@ -290,7 +333,7 @@ class AiAssistantViewModel : ViewModel() {
             thumbnail = bubbleThumb,
             hadImage = imageBmp != null
         )
-        val assistantId = "a_${System.currentTimeMillis()}"
+        val assistantId = "a_${java.util.UUID.randomUUID()}"
         val assistantPlaceholder = AiChatMessage.Assistant(
             id = assistantId,
             isLoading = true
@@ -315,21 +358,24 @@ class AiAssistantViewModel : ViewModel() {
                 } else null
 
                 val snapshot = loadSnapshot()
-                if (wireHistory.isEmpty()) {
-                    wireHistory.add(WireMessage(role = "system", text = buildSystemPrompt(snapshot)))
+                if (!turnGate.accepts(turn, boundStudentId) || snapshot.studentId != turn.owner) {
+                    throw CancellationException("Account or turn changed")
+                }
+                if (turnWire.isEmpty()) {
+                    turnWire.add(WireMessage(role = "system", text = buildSystemPrompt(snapshot)))
                 } else {
-                    wireHistory[0] = WireMessage(role = "system", text = buildSystemPrompt(snapshot))
+                    turnWire[0] = WireMessage(role = "system", text = buildSystemPrompt(snapshot))
                 }
 
                 // 清理更早历史轮次里的 base64 图片，节省流量与 token
-                for (i in 1 until wireHistory.size) {
-                    if (wireHistory[i].imageBase64Jpeg != null) {
-                        wireHistory[i] = wireHistory[i].withoutImage()
+                for (i in 1 until turnWire.size) {
+                    if (turnWire[i].imageBase64Jpeg != null) {
+                        turnWire[i] = turnWire[i].withoutImage()
                     }
                 }
 
-                val userWireIdx = wireHistory.size
-                wireHistory.add(
+                val userWireIdx = turnWire.size
+                turnWire.add(
                     WireMessage(
                         role = "user",
                         text = text.ifBlank { "请识别并分析这张图片的内容，涉及调课、补课、考试或课表信息请帮我整理并生成对应确认卡片。" },
@@ -344,12 +390,13 @@ class AiAssistantViewModel : ViewModel() {
                 var finalText = ""
 
                 for (round in 1..maxRounds) {
+                    if (!turnGate.accepts(turn, boundStudentId)) return@launch
                     val roundStreamBuffer = StringBuilder()
                     var lastStreamFlushAt = 0L
                     val result = transport.completeStreaming(
                         settings = latestSettings,
                         apiKey = apiKey,
-                        messages = wireHistory,
+                        messages = turnWire,
                         tools = toolDefs,
                         onTextDelta = { delta ->
                             roundStreamBuffer.append(delta)
@@ -358,15 +405,16 @@ class AiAssistantViewModel : ViewModel() {
                                 lastStreamFlushAt = now
                                 val snapshotText = roundStreamBuffer.toString()
                                 withContext(Dispatchers.Main.immediate) {
-                                    updateAssistant(assistantId) {
-                                        it.copy(markdown = snapshotText)
+                                    if (turnGate.accepts(turn, boundStudentId)) {
+                                        updateAssistant(assistantId) { it.copy(markdown = snapshotText) }
                                     }
                                 }
                             }
                         }
                     )
 
-                    wireHistory.add(
+                    if (!turnGate.accepts(turn, boundStudentId)) return@launch
+                    turnWire.add(
                         WireMessage(
                             role = "assistant",
                             text = result.content,
@@ -386,6 +434,9 @@ class AiAssistantViewModel : ViewModel() {
 
                     // 每轮工具调用都读取最新快照，确保实时反映课表状态
                     val freshSnapshot = loadSnapshot()
+                    if (!turnGate.accepts(turn, boundStudentId) || freshSnapshot.studentId != turn.owner) {
+                        throw CancellationException("Account or turn changed")
+                    }
                     for (call in result.toolCalls) {
                         val trace = ToolCallTrace(
                             toolName = call.name,
@@ -413,6 +464,7 @@ class AiAssistantViewModel : ViewModel() {
                             )
                         }
 
+                        if (!turnGate.accepts(turn, boundStudentId)) return@launch
                         if (exec.proposal != null) {
                             collectedProposals.add(exec.proposal)
                             val coalesced = AiAssistantToolset.coalesceProposals(collectedProposals)
@@ -433,7 +485,7 @@ class AiAssistantViewModel : ViewModel() {
                             it.copy(toolTraces = traces.toList(), proposals = collectedProposals.toList())
                         }
 
-                        wireHistory.add(
+                        turnWire.add(
                             WireMessage(
                                 role = "tool",
                                 toolCallId = call.id,
@@ -454,16 +506,23 @@ class AiAssistantViewModel : ViewModel() {
                 }
 
                 // 当轮完成后把本次 user 消息里的 base64 也折叠，避免下一轮继续重传
-                if (userWireIdx in wireHistory.indices && wireHistory[userWireIdx].imageBase64Jpeg != null) {
-                    wireHistory[userWireIdx] = wireHistory[userWireIdx].withoutImage()
+                if (userWireIdx in turnWire.indices && turnWire[userWireIdx].imageBase64Jpeg != null) {
+                    turnWire[userWireIdx] = turnWire[userWireIdx].withoutImage()
                 }
 
+                if (!turnGate.accepts(turn, boundStudentId)) return@launch
+                val displayReply = finalText.ifBlank {
+                    if (collectedProposals.isNotEmpty()) "已为你生成课表变更卡片，请核对后点击下方按钮确认保存。"
+                    else "已完成处理。"
+                }
+                // A tool-limited round must end at a valid assistant boundary.
+                if (turnWire.lastOrNull()?.role != "assistant" || turnWire.lastOrNull()?.toolCalls?.isNotEmpty() == true) {
+                    turnWire.add(WireMessage(role = "assistant", text = displayReply))
+                }
+                wireHistory = turnWire
                 updateAssistant(assistantId) {
                     it.copy(
-                        markdown = finalText.ifBlank {
-                            if (collectedProposals.isNotEmpty()) "已为你生成课表变更卡片，请核对后点击下方按钮确认保存。"
-                            else "已完成处理。"
-                        },
+                        markdown = displayReply,
                         toolTraces = traces.map { t -> t.copy(isRunning = false) },
                         proposals = collectedProposals.toList(),
                         isLoading = false
@@ -471,35 +530,50 @@ class AiAssistantViewModel : ViewModel() {
                 }
 
                 // 仅当本轮成功完成回复后才保存/更新历史会话（新开对话或失败轮次绝不落盘）
-                persistCurrentSessionIfReady(snapshot.studentId)
+                try {
+                    persistCurrentSessionIfReady(turn)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (turnGate.accepts(turn, boundStudentId)) transientToast = "回复已完成，历史保存失败"
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (imageBmp != null && !imageBmp.isRecycled) imageBmp.recycle()
-                // 若本轮失败且最后一条是孤立 user/tool，回退到上一轮稳定边界
-                rollbackIncompleteTurn()
+                if (!turnGate.accepts(turn, boundStudentId)) return@launch
+                // The incomplete turn only touched its private buffer.
                 messages = messages.filterNot { it.id == assistantId } + AiChatMessage.Error(
                     message = e.message ?: "请求失败，请检查网络或 API Key 后重试",
                     showSettingsAction = (e.message.orEmpty().contains("Key", ignoreCase = true) ||
                         e.message.orEmpty().contains("模型"))
                 )
             } finally {
-                isResponding = false
-                activeJob = null
+                if (imageBmp != null && !imageBmp.isRecycled) imageBmp.recycle()
+                if (turnGate.accepts(turn, boundStudentId)) {
+                    isResponding = false
+                    activeJob = null
+                }
             }
         }
     }
 
     fun selectMoveCandidate(messageId: String, proposalId: String, cell: TimetableCell) {
+        val assistant = messages.firstOrNull { it.id == messageId } as? AiChatMessage.Assistant ?: return
+        if (assistant.isLoading) return
         updateProposal(messageId, proposalId) { prop ->
-            if (prop is TimetableActionProposal.MoveCourse) {
+            if (prop is TimetableActionProposal.MoveCourse &&
+                (prop.status == ProposalStatus.PENDING || prop.status == ProposalStatus.FAILED) &&
+                prop.candidates.any { it.id == cell.id }
+            ) {
                 val srcSummary = "第 ${prop.sourceWeek} 周 ${AiAssistantPrompt.weekdayCn(cell.day)} · 第 ${cell.sectionIndex} 大节 · ${cell.location.ifBlank { "待定教室" }}"
                 prop.copy(
                     courseName = cell.courseName,
                     sourceCell = cell,
                     sourceSummary = srcSummary,
-                    location = prop.location.ifBlank { cell.location },
-                    teacher = prop.teacher.ifBlank { cell.teacher },
+                    status = ProposalStatus.PENDING,
+                    statusMessage = "",
+                    targetSummary = moveTargetWithLocation(prop.targetSummary, resolveMoveField(prop.location, cell.location)),
                     isRoomOnlyChange = prop.targetWeek == prop.sourceWeek &&
                         prop.targetDay == cell.day &&
                         prop.targetSectionMode == "combine" &&
@@ -519,11 +593,17 @@ class AiAssistantViewModel : ViewModel() {
     }
 
     fun confirmProposal(messageId: String, proposalId: String) {
-        val currentProp = findProposal(messageId, proposalId) ?: return
-        if (currentProp.status != ProposalStatus.PENDING && currentProp.status != ProposalStatus.FAILED) return
-        if (currentProp is TimetableActionProposal.MoveCourse && currentProp.sourceCell == null) {
-            updateProposal(messageId, proposalId) {
-                it.withStatus(ProposalStatus.FAILED, "请先在上方点选具体要调整的原课程")
+        // Capture the owner at the user action, not after a suspend point.
+        val owner = boundStudentId?.takeUnless { it.isBlank() } ?: return
+        val assistant = messages.firstOrNull { it.id == messageId } as? AiChatMessage.Assistant ?: return
+        val currentProp = assistant.proposals.firstOrNull { it.id == proposalId } ?: return
+        val pending = currentProp.status == ProposalStatus.PENDING || currentProp.status == ProposalStatus.FAILED
+        val hasSource = currentProp !is TimetableActionProposal.MoveCourse || currentProp.sourceCell != null
+        if (!proposalCanConfirm(assistant.isLoading, pending, hasSource)) {
+            if (!assistant.isLoading && pending && !hasSource) {
+                updateProposal(messageId, proposalId) {
+                    it.withStatus(ProposalStatus.FAILED, "请先在上方点选具体要调整的原课程")
+                }
             }
             return
         }
@@ -534,12 +614,10 @@ class AiAssistantViewModel : ViewModel() {
             var committed = false
             try {
                 val prefs = app.preferencesManager.preferencesFlow.first()
-                val studentId = prefs.studentId
-                require(studentId.isNotBlank()) { "当前未登录教务账号，无法写入课表" }
-                if (boundStudentId != null && boundStudentId != studentId) {
-                    error("检测到账号已切换，请新建对话后再操作")
+                require(prefs.studentId == owner && boundStudentId == owner) {
+                    "检测到账号已切换，请新建对话后再操作"
                 }
-
+                val studentId = owner
                 val repo = app.academicRepository
                 app.database.withTransaction {
                     when (currentProp) {
@@ -581,8 +659,8 @@ class AiAssistantViewModel : ViewModel() {
                                     targetSectionMode = currentProp.targetSectionMode,
                                     targetCombineSection = currentProp.targetCombineSection,
                                     targetBaseSection = currentProp.targetBaseSection,
-                                    location = currentProp.location,
-                                    teacher = currentProp.teacher,
+                                    location = resolveMoveField(currentProp.location, cell.location),
+                                    teacher = resolveMoveField(currentProp.teacher, cell.teacher),
                                     note = currentProp.note
                                 )
                             )
@@ -624,12 +702,15 @@ class AiAssistantViewModel : ViewModel() {
                 } else {
                     "已写入课表（小组件或提醒刷新异常，可手动刷新）"
                 }
-                updateProposal(messageId, proposalId) { it.withStatus(ProposalStatus.APPLIED, okMsg) }
-                persistExistingSessionIfAny()
-                refreshSettingsAndWelcome()
+                if (boundStudentId == owner && messages.any { it.id == messageId }) {
+                    updateProposal(messageId, proposalId) { it.withStatus(ProposalStatus.APPLIED, okMsg) }
+                    persistExistingSessionIfAny()
+                    refreshSettingsAndWelcome()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (boundStudentId != owner || messages.none { it.id == messageId }) return@launch
                 if (committed) {
                     updateProposal(messageId, proposalId) {
                         it.withStatus(ProposalStatus.APPLIED, "已写入课表，后续刷新异常")
@@ -720,18 +801,6 @@ class AiAssistantViewModel : ViewModel() {
         return runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
     }
 
-    private fun rollbackIncompleteTurn() {
-        while (wireHistory.size > 1 && wireHistory.last().role != "assistant") {
-            wireHistory.removeAt(wireHistory.lastIndex)
-        }
-        if (wireHistory.size > 1 && wireHistory.last().toolCalls.isNotEmpty()) {
-            wireHistory.removeAt(wireHistory.lastIndex)
-            while (wireHistory.size > 1 && wireHistory.last().role != "assistant") {
-                wireHistory.removeAt(wireHistory.lastIndex)
-            }
-        }
-    }
-
     private fun updateAssistant(
         assistantId: String,
         transform: (AiChatMessage.Assistant) -> AiChatMessage.Assistant
@@ -767,15 +836,17 @@ class AiAssistantViewModel : ViewModel() {
         }
     }
 
-    private suspend fun persistCurrentSessionIfReady(studentId: String) {
+    private suspend fun persistCurrentSessionIfReady(turn: AiHistoryRequestGate.Ticket) {
+        if (!turnGate.accepts(turn, boundStudentId)) return
         val saved = historyStore.saveOrUpdateSession(
             sessionId = currentSessionId,
-            studentId = studentId,
-            messages = messages,
-            wireHistory = wireHistory,
-            existingCreatedAt = currentSessionCreatedAt
+            studentId = turn.owner,
+            messages = messages.toList(),
+            wireHistory = wireHistory.toList(),
+            existingCreatedAt = currentSessionCreatedAt,
+            updateTime = nextPersistTime()
         )
-        if (saved != null) {
+        if (saved != null && turnGate.accepts(turn, boundStudentId)) {
             currentSessionId = saved.id
             currentSessionCreatedAt = saved.createdAt
         }
@@ -783,19 +854,34 @@ class AiAssistantViewModel : ViewModel() {
 
     private fun persistExistingSessionIfAny() {
         val sid = currentSessionId ?: return
-        val studentId = boundStudentId ?: return
+        val studentId = boundStudentId?.takeUnless { it.isBlank() } ?: return
+        val snapshotMessages = messages.toList()
+        val snapshotWire = wireHistory.toList()
+        val createdAt = currentSessionCreatedAt
+        val updateTime = nextPersistTime()
         viewModelScope.launch {
-            historyStore.saveOrUpdateSession(
-                sessionId = sid,
-                studentId = studentId,
-                messages = messages,
-                wireHistory = wireHistory,
-                existingCreatedAt = currentSessionCreatedAt
-            )
+            try {
+                historyStore.saveOrUpdateSession(
+                    sessionId = sid,
+                    studentId = studentId,
+                    messages = snapshotMessages,
+                    wireHistory = snapshotWire,
+                    existingCreatedAt = createdAt,
+                    updateTime = updateTime
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (boundStudentId == studentId && currentSessionId == sid) transientToast = "历史保存失败"
+            }
         }
     }
 
     private fun resetConversationInternal(keepToast: Boolean) {
+        historyGate.invalidate()
+        turnGate.invalidate()
+        imageGate.invalidate()
+        isDecodingImage = false
         activeJob?.cancel()
         activeJob = null
         isResponding = false
@@ -803,6 +889,7 @@ class AiAssistantViewModel : ViewModel() {
         currentSessionCreatedAt = null
         wireHistory.clear()
         messages = emptyList()
+        inputText = ""
         replacePendingBitmap(null)
         ownedThumbnails.forEach { if (!it.isRecycled) it.recycle() }
         ownedThumbnails.clear()

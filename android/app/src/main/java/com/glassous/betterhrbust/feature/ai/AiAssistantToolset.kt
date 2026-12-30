@@ -868,20 +868,37 @@ object AiAssistantToolset {
         val targetWeek = args.intArg("target_week")?.coerceIn(1, snap.maxTeachingWeeks)
             ?: targetWeekDay?.first
             ?: sourceWeek
-        val targetDay = args.intArg("target_day")?.coerceIn(1, 7)
-            ?: targetWeekDay?.second
-            ?: refCell.day
+        val explicitDay = args.intArg("target_day")?.coerceIn(1, 7) ?: targetWeekDay?.second
+        val targetDay = explicitDay ?: refCell.day
 
         val targetBaseArg = args.intArg("target_base_section")?.coerceIn(1, BaseSlots.size)
         val targetCombineArg = args.intArg("target_combine_section")?.coerceIn(1, CombineSlots.size)
             ?: args.strArg("target_start_time")?.let { inferCombineSectionFromStartTime(it) }
 
+        val unresolved = ambiguousMoveTargetFields(
+            sourceDays = matched.map { it.day },
+            sourcePeriods = matched.map { it.sectionIndex },
+            explicitTargetDay = explicitDay != null,
+            explicitTargetPeriod = targetBaseArg != null || targetCombineArg != null
+        )
+        if (unresolved.isNotEmpty()) {
+            return ToolExecutionResult(
+                errorJson("匹配到多个原排课，且${unresolved.joinToString("、")}无法唯一确定。请先核对原课程或补充目标时段。"),
+                "需明确目标时段",
+                isError = true
+            )
+        }
         val targetMode = if (targetBaseArg != null && targetCombineArg == null) "base" else "combine"
         val targetCombine = if (targetMode == "base") ((targetBaseArg!! + 1) / 2) else (targetCombineArg ?: refCell.sectionIndex)
         val targetBase = if (targetMode == "base") targetBaseArg!! else ((targetCombine - 1) * 2 + 1)
 
-        val newLocation = args.strArg("location").orEmpty().trim().ifBlank { refCell.location }
-        val newTeacher = args.strArg("teacher").orEmpty().trim().ifBlank { refCell.teacher }
+        // A multi-match proposal carries only explicit requested metadata. Blank means
+        // inherit the source chosen on the confirmation card, not matched.first().
+        val requestedLocation = args.strArg("location").orEmpty().trim()
+        val requestedTeacher = args.strArg("teacher").orEmpty().trim()
+        val newLocation = if (chosen == null) requestedLocation else resolveMoveField(requestedLocation, chosen.location)
+        val newTeacher = if (chosen == null) requestedTeacher else resolveMoveField(requestedTeacher, chosen.teacher)
+        val displayedLocation = newLocation.ifBlank { if (chosen == null) "沿用所选原课程教室" else "待定教室" }
         val note = args.strArg("note").orEmpty().trim()
         val applicableClasses = args["applicable_classes"]?.let { el ->
             runCatching { el.jsonArray.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }.filter { it.isNotEmpty() } }.getOrNull()
@@ -921,13 +938,14 @@ object AiAssistantToolset {
             sourceWeek = sourceWeek,
             sourceCell = chosen,
             candidates = if (chosen == null) matched else emptyList(),
-            sourceSummary = "第 $sourceWeek 周 ${AiAssistantPrompt.weekdayCn(refCell.day)}$srcDateText · $srcSlotText · ${refCell.location.ifBlank { "待定教室" }}",
+            sourceSummary = if (chosen == null) "第 $sourceWeek 周 · 待选原排课（${matched.size} 门）"
+                else "第 $sourceWeek 周 ${AiAssistantPrompt.weekdayCn(refCell.day)}$srcDateText · $srcSlotText · ${refCell.location.ifBlank { "待定教室" }}",
             targetWeek = targetWeek,
             targetDay = targetDay,
             targetSectionMode = targetMode,
             targetCombineSection = targetCombine,
             targetBaseSection = targetBase,
-            targetSummary = "第 $targetWeek 周 ${AiAssistantPrompt.weekdayCn(targetDay)}$dstDateText · $dstSlotText · ${newLocation.ifBlank { "待定教室" }}",
+            targetSummary = "第 $targetWeek 周 ${AiAssistantPrompt.weekdayCn(targetDay)}$dstDateText · $dstSlotText · $displayedLocation",
             location = newLocation,
             teacher = newTeacher,
             note = note,
