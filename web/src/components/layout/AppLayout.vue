@@ -150,8 +150,8 @@ function dismissHint() {
 function activateHint() {
   const route = mascotHint.value?.route;
   dismissMascotHint();
-  if (route === 'settings') {
-    handleTabSelect('settings');
+  if (route === 'settings' || route === 'exam') {
+    handleTabSelect(route);
     nextTick(() => mainRef.value?.focus({ preventScroll: true }));
   }
   else if (route === 'ai') {

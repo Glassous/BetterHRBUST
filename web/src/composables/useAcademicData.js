@@ -573,6 +573,7 @@ export function useAcademicData() {
     hasCachedData,
     needsDailySync,
     lastSyncText,
+    syncMeta,
     syncing,
     syncError,
 

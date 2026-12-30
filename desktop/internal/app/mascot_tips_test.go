@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -171,5 +172,37 @@ func TestMascotTipUnconfiguredOpensOriginalSettings(t *testing.T) {
 				t.Fatal("ready user should return to real conversation")
 			}
 		})
+	}
+}
+
+func TestExamRoomMascotRechecksTheScheduleBeforeDisplay(t *testing.T) {
+	now := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
+	s := New(Options{DisableIO: true})
+	source := func(room string) *model.Snapshot {
+		row := model.ExamRecord{CourseName: "示例", Time: "2026-12-30 17:00--18:00", Location: room}
+		exams, _ := json.Marshal([]model.ExamRecord{row})
+		m, _ := json.Marshal(model.SyncMeta{LastSyncAt: uint64(now.UnixMilli())})
+		return model.NewFromPairs(t.TempDir(), map[string]string{model.KeyExams: string(exams), model.KeySyncMeta: string(m), model.KeySessionFlag: "true"})
+	}
+	s.Snapshot = source("")
+	s.DisableIO = true
+	s.NavID = "dashboard"
+	s.mascotTips.enter("dashboard", true)
+	if s.CurrentMascotTip(now) != NoMascotTip {
+		t.Fatal("first visit")
+	}
+	s.mascotTips.enter("settings", true)
+	s.mascotTips.enter("dashboard", true)
+	if s.CurrentMascotTip(now) != MascotTipExamRoom {
+		t.Fatal("missing room should surface")
+	}
+	s.Snapshot = source("H407")
+	if s.CurrentMascotTip(now) != NoMascotTip {
+		t.Fatal("do not keep an obsolete tip after room update")
+	}
+	s.mascotTips.visible = MascotTipExamRoom
+	s.OpenMascotTip(MascotTipExamRoom)
+	if s.NavID != "exams" {
+		t.Fatal(s.NavID)
 	}
 }

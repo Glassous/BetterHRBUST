@@ -9,21 +9,22 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
 (async()=>{
  const browser=await chromium.launch({...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),headless:true,args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND']});
  const errors=[],external=[],apiCalls=[];
- async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,hasTimetable=true,missingKey=false,fail=false,expired=false,tab='dashboard',motion='reduce'}={}){
+ async function fixture({width=1440,height=1000,mode='light',state=null,ready=false,hasTimetable=true,missingKey=false,examRows=[],fail=false,expired=false,tab='dashboard',motion='reduce'}={}){
   const context=await browser.newContext({viewport:{width,height},colorScheme:mode,reducedMotion:motion,timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
-  await context.addInitScript(({state,ready,hasTimetable,missingKey,fail,expired,key})=>{
+  await context.addInitScript(({state,ready,hasTimetable,missingKey,fail,expired,key,examRows,initial})=>{
    localStorage.setItem('better_hrbust_has_session','true');
-   localStorage.setItem('better_hrbust_cache_sync_meta',JSON.stringify({lastSyncDate:'2026-12-30'}));
+   localStorage.setItem('better_hrbust_cache_sync_meta',JSON.stringify({lastSyncDate:'2026-12-30',lastSyncAt:initial}));
    localStorage.setItem('better_hrbust_cached_profile',JSON.stringify({studentNumber:'fixture',internalId:'101',realName:'演示用户'}));
+   localStorage.setItem('better_hrbust_cache_exams',JSON.stringify(examRows));
    if(hasTimetable)localStorage.setItem('better_hrbust_cache_timetable',JSON.stringify({cells:[{courseName:'虚构课程',day:5,sectionIndex:1,sectionLabel:'第一大节',weeks:'1-20'}],unarranged:[]}));
    if(expired)localStorage.setItem('better_hrbust_session_expired','true');
    if(ready||missingKey)localStorage.setItem('better_hrbust_ai_config',JSON.stringify({enabled:true,consent:true,base_url:'https://ai-fixture.invalid/v1',model:'fake-model',...(ready?{api_key:'NOT-A-REAL-KEY'}:{})}));
    if(state!==null&&!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(state));
    if(fail){const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw Error('fixture quota');return old.call(this,k,v);};}
-  },{state,ready,hasTimetable,missingKey,fail,expired,key});
+  },{state,ready,hasTimetable,missingKey,fail,expired,key,examRows,initial});
   await context.route('**/*',route=>{
    const url=new URL(route.request().url()); if(url.origin!==origin){external.push(url.origin);return route.abort();}
-   const file=path.join(dist,['/','/dashboard','/timetable','/settings','/login'].includes(url.pathname)?'/index.html':url.pathname);
+   const file=path.join(dist,['/','/dashboard','/timetable','/settings','/login','/exam'].includes(url.pathname)?'/index.html':url.pathname);
    if(!fs.existsSync(file)){apiCalls.push(url.pathname);return route.fulfill({status:404,body:'fixture'});}
    return route.fulfill({status:200,contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
   });
@@ -46,6 +47,13 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
    });
  }
  try{
+  for(const [width,mode] of [[390,'dark'],[1280,'light']]){
+   const {context,page,hint}=await fixture({width,mode,examRows:[{courseId:'Q',courseName:'演示课程',time:'2026-12-30 15:30--17:10',location:'待定'}]});
+   await idle(page);await hint.waitFor();await assertTail(page);assert.match(await hint.innerText(),/没写考场/);
+   await hint.getByRole('button',{name:'看考试日程'}).click();
+   await page.getByRole('region',{name:'考试日程表'}).getByText('演示课程',{exact:true}).waitFor();
+   await hint.waitFor({state:"detached"});await context.close();
+  }
   // Existing real UI on desktop, no obstruction, keyboard close and persisted dedup.
   {
    const {context,page,hint}=await fixture();

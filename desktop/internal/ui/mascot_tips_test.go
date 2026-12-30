@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"github.com/Glassous/BetterHRBUST/core/model"
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -284,5 +286,36 @@ func TestMascotTipShortWindowAndKeyboard(t *testing.T) {
 	tt.Frame()
 	if !s.AISheetOpen || !s.AI.PanelOpen || s.AI.PanelTab != 1 {
 		t.Fatal("keyboard operation did not open AI settings")
+	}
+}
+
+func TestMascotOpensRealExamPageForMissingRoom(t *testing.T) {
+	now := time.Now().In(time.FixedZone("Harbin", 8*3600))
+	s := newFixtureState(t, true)
+	s.Snapshot = model.NewFromPairs(t.TempDir(), map[string]string{
+		model.KeySessionFlag: "true",
+		model.KeySyncMeta:    mustJSON(t, model.SyncMeta{LastSyncAt: uint64(now.UnixMilli())}),
+		model.KeyExams:       mustJSON(t, []model.ExamRecord{{CourseID: "Q", CourseName: "示例", Time: now.AddDate(0, 0, 1).Format("2006-01-02") + " 10:10--11:50", Location: "待通知"}}),
+	})
+	s.Navigate("settings")
+	s.Navigate("dashboard")
+	v := ui.NewTester(BuildView(s), 1150, 850)
+	v.Frame()
+	if hasMascotSpeech(v) {
+		t.Fatal("first dashboard visit must stay quiet")
+	}
+	s.Navigate("settings")
+	s.Navigate("dashboard")
+	v.SetDark(true)
+	v.Frame()
+	if !hasMascotSpeech(v) {
+		t.Fatal("missing room discovery should appear on a return visit")
+	}
+	if err := v.Click("从理工娘提示打开考试日程"); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	if s.NavID != "exams" || hasMascotSpeech(v) {
+		t.Fatalf("destination=%s or stale bubble", s.NavID)
 	}
 }

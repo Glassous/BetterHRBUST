@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/Glassous/BetterHRBUST/core/academic"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/store"
@@ -14,18 +15,20 @@ const (
 	NoMascotTip MascotTip = iota
 	MascotTipTheme
 	MascotTipAI
+	MascotTipExamRoom
 )
 const mascotPrefsKey = "desktop.mascot-tips.v1"
 
 type mascotTipPrefs struct {
-	Disabled bool  `json:"disabled,omitempty"`
-	ThemeAt  int64 `json:"theme_at,omitempty"`
-	AIAt     int64 `json:"ai_at,omitempty"`
+	Disabled   bool  `json:"disabled,omitempty"`
+	ThemeAt    int64 `json:"theme_at,omitempty"`
+	AIAt       int64 `json:"ai_at,omitempty"`
+	ExamRoomAt int64 `json:"exam_room_at,omitempty"`
 }
 
 type mascotTipsState struct {
 	prefs            mascotTipPrefs
-	visits           [3]uint8
+	visits           [4]uint8
 	pending, visible MascotTip
 	sessionUsed      bool
 }
@@ -41,6 +44,8 @@ func (m *mascotTipsState) enter(route string, manual bool) {
 		id = MascotTipAI
 	case "exams":
 		id = MascotTipTheme
+	case "dashboard":
+		id = MascotTipExamRoom
 	default:
 		return
 	}
@@ -64,10 +69,12 @@ func (m *mascotTipsState) next(now time.Time, blocked bool) (MascotTip, bool) {
 		return m.visible, false
 	}
 	ts := now.Unix()
-	last := max(m.prefs.ThemeAt, m.prefs.AIAt)
+	last := max(m.prefs.ThemeAt, m.prefs.AIAt, m.prefs.ExamRoomAt)
 	own := m.prefs.ThemeAt
 	if id == MascotTipAI {
 		own = m.prefs.AIAt
+	} else if id == MascotTipExamRoom {
+		own = m.prefs.ExamRoomAt
 	}
 	elapsed := func(stamp int64, days int64) bool { return stamp == 0 || (ts >= stamp && ts-stamp >= days*24*60*60) }
 	if ts <= 0 || !elapsed(last, 7) || !elapsed(own, 30) {
@@ -75,6 +82,8 @@ func (m *mascotTipsState) next(now time.Time, blocked bool) (MascotTip, bool) {
 	}
 	if id == MascotTipAI {
 		m.prefs.AIAt = ts
+	} else if id == MascotTipExamRoom {
+		m.prefs.ExamRoomAt = ts
 	} else {
 		m.prefs.ThemeAt = ts
 	}
@@ -117,10 +126,10 @@ func (s *State) DismissMascotTip() {
 	s.mascotTips.pending, s.mascotTips.visible = NoMascotTip, NoMascotTip
 }
 
-// Called only by the two opted-in pages. A currently visible tip is cleared when a
+// Only explicitly opted-in routes may present a tip. A currently visible tip is cleared when a
 // dialog/guide appears and is not replayed after dismissal. No timer, modal or service call.
 func (s *State) CurrentMascotTip(now time.Time) MascotTip {
-	blocked := s.NavID != "exams" && s.NavID != "timetable" || s.Snapshot == nil || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() ||
+	blocked := (s.NavID != "exams" && s.NavID != "timetable" && s.NavID != "dashboard") || s.Snapshot == nil || !s.Snapshot.LoggedIn() || s.Snapshot.SessionExpired() ||
 		s.Guide.Active || !s.Guide.Celebration.IsZero() || s.AISheetOpen || s.Syncing || s.ExportingCalendar ||
 		s.QuickLoginOpen || s.UpdateDialogOpen || s.ClearCacheConfirmOpen || s.ThemePopoverOpen || s.OAuth.PendingReq != nil ||
 		s.Portal.DetailOpen || s.Portal.NoticeOpen || s.NekoHub.PendingReq != nil || s.Timetable.DetailOpen || s.Timetable.WeekPopoverOpen ||
@@ -128,6 +137,9 @@ func (s *State) CurrentMascotTip(now time.Time) MascotTip {
 	// Do not count a hint as seen if the page restored a scrolled-down viewport.
 	if s.mascotTips.visible == NoMascotTip && ((s.NavID == "timetable" && s.TimetableScroll.Y > 0) || (s.NavID == "exams" && s.ExamsScroll.Y > 0)) {
 		blocked = true
+	}
+	if !blocked && s.NavID == "dashboard" && (s.mascotTips.pending == MascotTipExamRoom || s.mascotTips.visible == MascotTipExamRoom) {
+		blocked = !academic.HasExamWithoutRoom(s.Snapshot.Exams(), s.Snapshot.SyncMeta(), now)
 	}
 	id, shown := s.mascotTips.next(now, blocked)
 	if shown {
@@ -155,5 +167,7 @@ func (s *State) OpenMascotTip(id MascotTip) {
 		}
 	case MascotTipTheme:
 		s.Navigate("settings")
+	case MascotTipExamRoom:
+		s.Navigate("exams")
 	}
 }

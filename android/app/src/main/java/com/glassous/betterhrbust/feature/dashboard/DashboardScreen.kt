@@ -73,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -152,6 +153,9 @@ import com.glassous.betterhrbust.navigation.TimetableRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import com.glassous.betterhrbust.core.util.ExamRoomReminder
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
+import kotlinx.coroutines.flow.firstOrNull
 
 internal val DashboardHorizontalPadding = 8.dp
 
@@ -188,7 +192,10 @@ fun DashboardScreen(
 
     var timetable by remember { mutableStateOf<TimetableResult?>(null) }
     var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
-    var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
+    val owner = prefs?.studentId.orEmpty()
+    var exams by remember(owner) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var examCacheAt by remember(owner) { mutableLongStateOf(0L) }
+    val syncReport by syncManager.report.collectAsState()
     var curriculumPlan by remember { mutableStateOf<CurriculumPlanResult?>(null) }
     var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
     var activeNotice by remember { mutableStateOf<NoticeItem?>(null) }
@@ -214,7 +221,10 @@ fun DashboardScreen(
                         if (res is Resource.Success) scoreResult = res.data
                     }
                     academicRepo.getExams(currentPrefs.studentId, cacheOnly = true).collect { res ->
-                        if (res is Resource.Success) exams = res.data
+                        if (res is Resource.Success) {
+                            exams = res.data
+                            examCacheAt = app.database.examDao().getExams(currentPrefs.studentId).firstOrNull()?.updatedAt ?: 0L
+                        } else if (res is Resource.Error) { exams=emptyList(); examCacheAt=0L }
                     }
                     academicRepo.getCurriculumPlan(currentPrefs.studentId, cacheOnly = true).collect { res ->
                         if (res is Resource.Success) curriculumPlan = res.data
@@ -772,6 +782,9 @@ fun DashboardScreen(
             )
             DashboardCardId.EXAM -> ExamCountdownBentoCard(
                 upcomingExam = upcomingExam,
+                needsRoom = !isSyncing && owner.isNotBlank() && remember(exams,examCacheAt,clock,syncReport) {
+                    ExamRoomReminder.needed(exams,examCacheAt,syncReport?.failures?.containsKey(AcademicSyncManager.Item.EXAMS)==true,System.currentTimeMillis())
+                },
                 onClick = guardClick { onNavigate(ExamsRoute, null) }
             )
             DashboardCardId.PORTAL -> QuickFeatureBentoCard(
@@ -1372,6 +1385,7 @@ private fun SemesterWeekBentoCard(
 @Composable
 private fun ExamCountdownBentoCard(
     upcomingExam: ExamItem?,
+    needsRoom: Boolean,
     onClick: () -> Unit
 ) {
     if (upcomingExam == null) {
@@ -1489,6 +1503,7 @@ private fun ExamCountdownBentoCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (needsRoom) Text("有场考试还没写考场，出发前再核对。",style=MaterialTheme.typography.labelMedium,color=content)
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = upcomingExam.location.ifBlank { upcomingExam.time },

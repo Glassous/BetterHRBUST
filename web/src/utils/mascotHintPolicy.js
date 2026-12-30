@@ -3,6 +3,11 @@ export const HINT_STORAGE_KEY = 'better_hrbust_mascot_hints_v1';
 export const HINT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 export const HINTS = [
   {
+    id: 'exam-room-missing-v1', tab: 'dashboard', route: 'exam', needsMissingRoom: true,
+    text: '今明两天有场考试，日程里还没写考场。出发前记得再看一眼。',
+    action: '看考试日程'
+  },
+  {
     id: 'appearance-v1', tab: 'dashboard', route: 'settings',
     text: '你知道吗？设置里可以自己换外观哦！',
     action: '去设置'
@@ -33,6 +38,7 @@ export function chooseMascotHint(preference, context, now) {
   return HINTS.find(hint =>
     hint.tab === context.tab && !preference.seen.includes(hint.id)
     && (!hint.requiresTimetable || context.hasTimetable)
+    && (!hint.needsMissingRoom || context.missingRoom)
   ) || null;
 }
 

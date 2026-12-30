@@ -25,3 +25,14 @@ test('global interval, disabled status, seen hints, and clock rollback persist',
  assert.equal(chooseMascotHint({...p,enabled:false},timetable,now+2*HINT_COOLDOWN_MS),null);
  assert.deepEqual(recordMascotHint(p,'unknown',now),p);
 });
+test('triage real room gaps using the same cases as native clients',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {hasExamWithoutRoom}=await import('../src/utils/examRoomReminder.js');
+ const f=JSON.parse(await readFile(new URL('../../shared/parity/fixtures/exam-room-reminder.json',import.meta.url)));
+ const at=Date.parse(f.now);
+ for(const c of f.cases){
+  const missing=hasExamWithoutRoom(c.rows,at-c.ageHours*3600_000,c.failed?'partial':'',at);
+  assert.equal(missing,c.expected,c.title);
+  assert.equal(chooseMascotHint(parseHintPreference(null),{...dashboard,missingRoom:missing},at)?.id,missing?'exam-room-missing-v1':'appearance-v1');
+ }
+});

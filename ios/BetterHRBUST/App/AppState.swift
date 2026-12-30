@@ -48,6 +48,8 @@ final class AppState: ObservableObject {
     @Published var isSyncing = false
     @Published var syncMessage = ""
     @Published var lastSyncAt: Date?
+    @Published private(set) var examScheduleCheckedAt: Date?
+    private(set) var examScheduleOwner = ""
     @Published var syncBannerText = ""
     @Published var syncBannerIsError = false
     @Published var captchaImage: UIImage?
@@ -194,7 +196,8 @@ final class AppState: ObservableObject {
         }
         if args.contains("-atrust") {
             connectionMode = .atrust
-            isLoggedIn = false
+            examScheduleCheckedAt = nil; examScheduleOwner = ""
+        isLoggedIn = false
         }
         if args.contains("-guide") {
             showGuide = true
@@ -329,6 +332,7 @@ final class AppState: ObservableObject {
     func restoreCache() {
         timetable = CacheStore.load(TimetableResult.self, name: "timetable.json") ?? timetable
         scores = CacheStore.load([ScoreItem].self, name: "scores.json") ?? scores
+        examScheduleCheckedAt = nil; examScheduleOwner = ""
         exams = CacheStore.load([ExamItem].self, name: "exams.json") ?? exams
         profile = CacheStore.load(PersonalInfo.self, name: "profile.json") ?? profile
         courses = CacheStore.load([CurrentCourseItem].self, name: "courses.json") ?? courses
@@ -473,6 +477,7 @@ final class AppState: ObservableObject {
 
     func logout() async {
         if !isDemoMode { await http.logout() }
+        examScheduleCheckedAt = nil; examScheduleOwner = ""
         isLoggedIn = false
         #if DEBUG
         isDemoMode = false
@@ -492,6 +497,8 @@ final class AppState: ObservableObject {
     }
 
     func syncAll(manual: Bool) async {
+        examScheduleCheckedAt = nil; examScheduleOwner = ""
+        let examOwnerAtStart = studentId
         isSyncing = true
         syncMessage = "正在同步教务数据"
         defer {
@@ -577,6 +584,10 @@ final class AppState: ObservableObject {
             do {
                 let examHtml = try await http.get("manager/examstu/studentQueryAllExam.do?pagingNumberPerVLID=100", preferred: .utf8)
                 exams = AcademicParsers.parseExams(examHtml)
+                if studentId == examOwnerAtStart {
+                    examScheduleOwner = examOwnerAtStart
+                    examScheduleCheckedAt = Date()
+                }
             } catch let e as AcademicError {
                 if case .sessionExpired = e { throw e }
                 if case .vpnExpired = e { throw e }
