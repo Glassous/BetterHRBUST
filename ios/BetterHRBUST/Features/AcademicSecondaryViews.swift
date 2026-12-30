@@ -222,6 +222,8 @@ struct ClassroomsView: View {
     @State private var onlyFree = false
     @State private var loading = false
     @State private var visibleLimit = 40
+    @State private var slotRoomLimit = 30
+    @State private var expandedRoom: String?
 
     private var currentBuildingName: String {
         app.classroomOptions.buildings.first { $0.value == building }?.label ?? building
@@ -304,6 +306,10 @@ struct ClassroomsView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
+        .onChange(of: [area, building, week, day, searchText, String(minSpan), String(onlyFree)]) { _, _ in
+            expandedRoom = nil
+            slotRoomLimit = 30
+        }
         .navigationTitle("自习空教室")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -323,7 +329,7 @@ struct ClassroomsView: View {
                     StatusPill(text: currentBuildingName, color: AppTheme.brand)
                     StatusPill(text: "第 \(week) 周", color: .teal)
                     StatusPill(text: TimetableLogic.dayNames[max(0, min(6, (Int(day) ?? 1) - 1))], color: .indigo)
-                    Text("共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 可自习 \(studyableCount)")
+                    Text("共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -508,37 +514,44 @@ struct ClassroomsView: View {
                 }
 
                 if filteredRooms.isEmpty {
-                    Text("没有匹配的教室，换个关键字或放宽连续节次。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if !app.classroomRooms.isEmpty && (!searchText.isEmpty || onlyFree) {
+                        Text("没有符合当前筛选的教室。").font(.subheadline).foregroundStyle(.secondary)
+                        Button("查看所有教室") { searchText = ""; onlyFree = false }
+                    } else {
+                        Text("暂无教室排课记录").font(.subheadline).foregroundStyle(.secondary)
+                    }
                 } else {
-                    ForEach(filteredRooms.prefix(30)) { room in
-                        let slots = AcademicParsers.freeSlots(rooms: [room], day: d, minSpan: minSpan)
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(room.name).font(.subheadline.weight(.semibold))
-                                Text("已排 \(room.occupancy.filter { $0.day == d }.count) 节")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if slots.isEmpty {
-                                StatusPill(text: "已排满", color: .secondary)
+                    ForEach(filteredRooms.prefix(slotRoomLimit)) { room in
+                        let all = AcademicParsers.freeSlots(rooms: [room], day: d, minSpan: 1)
+                        let list = ClassroomSlotList(minimum: minSpan, all: all)
+                        let expanded = expandedRoom == room.id
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(room.name).font(.subheadline.weight(.semibold))
+                            if list.matches.isEmpty {
+                                Text(list.emptyDescription).font(.subheadline).foregroundStyle(.secondary)
                             } else {
-                                HStack(spacing: 4) {
-                                    ForEach(slots.prefix(2)) { slot in
-                                        StatusPill(text: "\(slot.start)-\(slot.start + slot.span - 1)节", color: AppTheme.emerald)
+                                let periods = list.visible(expanded: expanded).map(ClassroomSlotList.label)
+                                Text(periods.joined(separator: " · "))
+                                    .font(.subheadline.monospacedDigit())
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if list.matches.count > 2 {
+                                    Button(expanded ? "收起时段" : "展开其余 \(list.matches.count - 2) 段") {
+                                        expandedRoom = expanded ? nil : room.id
                                     }
-                                    if slots.count > 2 {
-                                        Text("+\(slots.count - 2)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(minHeight: 44)
+                                    .accessibilityHint("查看或收起" + room.name + "的空闲时段")
                                 }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(slots.isEmpty ? Color(.tertiarySystemGroupedBackground) : AppTheme.emerald.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if filteredRooms.count > slotRoomLimit {
+                        Button("再显示 \(min(30, filteredRooms.count - slotRoomLimit)) 间教室") {
+                            slotRoomLimit += 30
+                        }
                     }
                 }
             }
@@ -556,7 +569,7 @@ struct ClassroomsView: View {
     }
 
     private var classroomOnlyFreeToggle: some View {
-        Toggle("只看有空档", isOn: $onlyFree)
+        Toggle("只看符合条件", isOn: $onlyFree)
             .toggleStyle(.button)
             .controlSize(.mini)
             .fixedSize()

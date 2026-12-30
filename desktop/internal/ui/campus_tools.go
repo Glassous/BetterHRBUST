@@ -599,6 +599,8 @@ func buildClassroomsView(c *ui.Context, s *app.State) {
 						}
 						cs.DetailOpen = true
 						cs.Selected = fullRoom
+						cs.DetailTab = 0
+						cs.DetailSingle = false
 					},
 				}).FillWidth().Height(listHeight)
 			})
@@ -722,6 +724,49 @@ func buildQuickLoginDialog(c *ui.Context, s *app.State) {
 	s.Classroom.QuickLoginOpen = s.QuickLoginOpen
 }
 
+// Keep the detail's single-period preview local. Project each observed day's
+// own room through the same summary as the main list; a missing day is not free.
+func classroomSlotDayLines(state *app.ClassroomState, minimum int) (int, int, []string) {
+	var lines []string
+	total, confirmed := 0, 0
+	for day := 1; day <= academic.ClassroomDayCount; day++ {
+		if state.Day != 0 && state.Day != day {
+			continue
+		}
+		for _, result := range state.Schedule.Value.Days {
+			if result.Day != day {
+				continue
+			}
+			for _, room := range result.Rooms {
+				if state.Selected.ID != "" {
+					if room.ID != state.Selected.ID {
+						continue
+					}
+				} else if room.Name != state.Selected.Name {
+					continue
+				}
+				confirmed++
+				summary := academic.SummarizeDayClassrooms([]academic.ClassroomRoom{room}, day, academic.ClassroomScheduleOptions{MinSpan: minimum})[0]
+				periods := make([]string, 0, len(summary.FreeSlots))
+				for _, slot := range summary.FreeSlots {
+					if slot.Start == slot.End {
+						periods = append(periods, fmt.Sprintf("%d 节", slot.Start))
+					} else {
+						periods = append(periods, fmt.Sprintf("%d–%d 节", slot.Start, slot.End))
+					}
+				}
+				if len(periods) > 0 {
+					total += len(periods)
+					lines = append(lines, query.WeekdayNames[day]+" "+strings.Join(periods, " · "))
+				}
+				break
+			}
+			break
+		}
+	}
+	return total, confirmed, lines
+}
+
 func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]bool) {
 	th := md3e.CurrentTheme(c)
 	colors := th.Colors
@@ -739,6 +784,43 @@ func buildClassroomGrid(c *ui.Context, state *app.ClassroomState, known map[int]
 		Width:          660,
 		Content: func() ui.Element {
 			return ui.Column(c).FillWidth().Gap(10).Children(func() {
+				theme.GlassSegmentedTabs(c.Key("room-detail-tabs"), []md3e.TabItem{
+					{Key: "matrix", Label: "占用矩阵"},
+					{Key: "slots", Label: "空闲时段"},
+				}, md3e.PillTabsOptions{Selected: &state.DetailTab, Label: "教室详情视图"})
+				if state.DetailTab == 1 {
+					minimum := state.MinSpan
+					if state.DetailSingle || minimum < 1 {
+						minimum = 1
+					}
+					total, confirmed, days := classroomSlotDayLines(state, minimum)
+					if confirmed == 0 {
+						md3e.LabelText(c, "这间教室在所选日期还没有可确认的占用记录", md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
+						return
+					}
+					if state.Day == 0 && confirmed < academic.ClassroomDayCount {
+						md3e.LabelText(c, fmt.Sprintf("仅统计有记录的 %d 天，其他日期未查", confirmed), md3e.TextOptions{Role: tokens.BodySmall, Color: colors.OnSurfaceVariant})
+					}
+					md3e.LabelText(c, fmt.Sprintf("连续至少 %d 节 · %d 段", minimum, total), md3e.TextOptions{
+						Role: tokens.TitleSmall, Color: colors.OnSurface,
+					})
+					if total == 0 {
+						md3e.LabelText(c, "所查时段没有符合条件的空档", md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurfaceVariant})
+						if minimum > 1 {
+							if md3e.Button(c.Key("room-detail-single"), "查看单节空档", md3e.ButtonOptions{
+								Variant: md3e.ButtonTonal,
+							}).Clicked() {
+								state.DetailSingle = true
+							}
+						}
+					} else {
+						for _, day := range days {
+							md3e.LabelText(c, day, md3e.TextOptions{Role: tokens.BodyMedium, Color: colors.OnSurface})
+						}
+					}
+					return
+				}
+
 				// 图例
 				ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
 					occupancyLegendSwatch(c, "课程", "course", th.Dark)

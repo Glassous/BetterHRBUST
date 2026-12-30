@@ -327,6 +327,27 @@ struct FreeClassroomSlot: Equatable, Identifiable {
     var span: Int
 }
 
+/// Starts with all *reported* free periods for the selected room/day.
+struct ClassroomSlotList {
+    let minimum: Int
+    let all: [FreeClassroomSlot]
+
+    var matches: [FreeClassroomSlot] { all.filter { $0.span >= minimum } }
+    var emptyDescription: String {
+        if let longest = all.map(\.span).max(), longest > 0 { return "有空档，最长 \(longest) 节" }
+        return "未查到空档"
+    }
+
+    func visible(expanded: Bool) -> [FreeClassroomSlot] {
+        let slots = matches
+        return expanded ? slots : Array(slots.prefix(2))
+    }
+
+    static func label(_ slot: FreeClassroomSlot) -> String {
+        slot.span == 1 ? "第 \(slot.start) 节" : "第 \(slot.start)–\(slot.start + slot.span - 1) 节"
+    }
+}
+
 struct CourseSearchItem: Codable, Equatable, Identifiable {
     var id: String { "\(courseId)-\(courseSeq)-\(courseName)" }
     var courseId: String
