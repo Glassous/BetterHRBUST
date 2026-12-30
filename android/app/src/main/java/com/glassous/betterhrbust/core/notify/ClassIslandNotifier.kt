@@ -60,8 +60,18 @@ object ClassIslandNotifier {
         manager.createNotificationChannel(channel)
     }
 
+    /** 应用级通知权限与上课提示专属通道都可用才允许启动提醒；不修改用户的通道设置。 */
+    fun canPresent(context: Context): Boolean {
+        ensureChannel(context)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return isReminderNotificationAllowed(
+            NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            manager.getNotificationChannel(CHANNEL_ID)?.importance
+        )
+    }
+
     /**
-     * 构造当前时刻对应的上课提醒通知；未授予通知权限时返回 null。
+     * 构造当前时刻对应的上课提醒通知；应用通知或专属通道关闭时返回 null。
      * 同时供普通 `notify()` 与窗口级前台服务 `startForeground()` 复用。
      */
     fun buildNotification(
@@ -70,10 +80,8 @@ object ClassIslandNotifier {
         now: LocalDateTime,
         firstFloat: Boolean = false
     ): Notification? {
-        ensureChannel(context)
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) {
-            islandLog(context, "通知权限未授予，保持静默")
+        if (!canPresent(context)) {
+            islandLog(context, "通知权限或上课提示通道已关闭，保持静默")
             cancel(context)
             return null
         }
@@ -207,3 +215,7 @@ object ClassIslandNotifier {
         )
     }
 }
+
+/** 已静音/低重要性的通道仍可展示；只有明确屏蔽或通道不可用时停止。 */
+internal fun isReminderNotificationAllowed(appAllowed: Boolean, channelImportance: Int?): Boolean =
+    appAllowed && channelImportance != null && channelImportance != NotificationManager.IMPORTANCE_NONE

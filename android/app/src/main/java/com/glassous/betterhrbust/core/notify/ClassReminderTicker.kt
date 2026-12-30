@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.core.notify
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -211,11 +212,16 @@ object ClassReminderTicker {
                 val filter = IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_USER_PRESENT)
+                    addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+                    addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
                 }
                 ContextCompat.registerReceiver(
                     app,
                     object : BroadcastReceiver() {
                         override fun onReceive(context: Context, intent: Intent) {
+                            if (intent.action == NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED &&
+                                intent.getStringExtra(NotificationManager.EXTRA_NOTIFICATION_CHANNEL_ID) != ClassIslandNotifier.CHANNEL_ID
+                            ) return
                             refreshAsync(app, forceReschedule = false)
                         }
                     },
@@ -361,6 +367,11 @@ object ClassReminderTicker {
         val isFirstForCourse = lastCourseKey != courseKey
 
         if (!isFirstForCourse && lastMinutes == minutes) {
+            // 复用已有通知也必须遵守最新的系统通知权限和通道设置。
+            if (!ClassIslandNotifier.canPresent(app)) {
+                hide(app, "通知权限或上课提示通道已关闭")
+                return
+            }
             lastNotification?.let { ClassReminderService.startOrUpdate(app, upcoming, it) }
             return
         }
