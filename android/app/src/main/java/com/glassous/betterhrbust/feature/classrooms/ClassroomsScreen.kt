@@ -24,13 +24,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -44,11 +47,9 @@ import com.glassous.betterhrbust.core.model.ClassroomRoom
 import com.glassous.betterhrbust.core.model.NamedOption
 import com.glassous.betterhrbust.core.network.SessionExpiredException
 import com.glassous.betterhrbust.feature.auth.QuickLoginDialog
-import com.glassous.betterhrbust.core.parser.ClassroomFreeRange
 import com.glassous.betterhrbust.core.parser.ClassroomScheduleLogic
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
-import com.glassous.betterhrbust.core.ui.components.EmptyView
 import com.glassous.betterhrbust.core.ui.components.ErrorView
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.topbar.PageBackdropBox
@@ -63,18 +64,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** 教室 + 空闲时段汇总（UI 层模型） */
-private data class RoomSummary(
-    val room: ClassroomRoom,
-    val ranges: List<ClassroomFreeRange>,
-    val labels: List<String>,
-    val occupiedCount: Int,
-    val freeSpan: Int
-)
-
 private val WEEKDAY_TEXTS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 private const val ROOM_COLUMN_WIDTH = 108
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClassroomsScreen(
     onBack: () -> Unit,
@@ -135,6 +128,7 @@ fun ClassroomsScreen(
     var onlyFree by remember { mutableStateOf(false) }
     var minSpan by remember { mutableIntStateOf(2) }
     var visibleLimit by remember { mutableIntStateOf(40) }
+    var freeVisibleLimit by remember { mutableIntStateOf(30) }
 
     fun resetDayCache() {
         queryGate.invalidate(ClassroomQueryLane.DAY, ClassroomQueryLane.WEEK)
@@ -389,69 +383,35 @@ fun ClassroomsScreen(
 
     // ---------------- 派生数据 ----------------
 
-    val summaryRooms = remember(weekLoaded, selectedDay, dataVersion) {
-        val source: List<ClassroomRoom> = if (weekLoaded) {
-            val merged = LinkedHashMap<String, ClassroomRoom>()
-            (1..7).forEach { day ->
-                daySchedules[day]?.rooms?.forEach { room ->
-                    val key = room.id.ifBlank { room.name }
-                    val existing = merged[key]
-                    merged[key] = if (existing == null) {
-                        room
-                    } else {
-                        existing.copy(occupancy = existing.occupancy + room.occupancy)
-                    }
-                }
-            }
-            merged.values.toList()
-        } else {
-            schedule?.rooms.orEmpty()
-        }
-
-        source.map { room ->
-            val ranges = if (weekLoaded) {
-                ClassroomScheduleLogic.weekRanges(room.occupancy)
-            } else {
-                ClassroomScheduleLogic.dayRanges(room.occupancy, selectedDay)
-            }
-            RoomSummary(
-                room = room,
-                ranges = ranges,
-                labels = ranges.map(ClassroomScheduleLogic::formatRange),
-                occupiedCount = ClassroomScheduleLogic.occupiedSections(room.occupancy),
-                freeSpan = ranges.sumOf { it.span }
-            )
-        }.sortedWith(
-            compareByDescending<RoomSummary> { it.freeSpan }
-                .thenBy { it.occupiedCount }
-                .thenBy { it.room.name }
-        )
+    // Scope and date-header verification belong to the query/repository. The
+    // display consumes only actual cached day rows, rather than assuming all
+    // rooms occur on every day of a downloaded week.
+    val returnedSchedules = daySchedules.toMap()
+    val selectedSchedule = returnedSchedules[selectedDay]
+    val completeWeek = weekLoaded && ClassroomAvailability.WeekDays.all(returnedSchedules::containsKey)
+    val dayRooms = remember(selectedSchedule,selectedDay) {
+        ClassroomAvailability.summarize(
+            selectedSchedule?.let { mapOf(selectedDay to it) }.orEmpty(),setOf(selectedDay),selectedDay)
     }
-
-    val filteredRooms = remember(summaryRooms, searchQuery, onlyFree, minSpan) {
-        summaryRooms.mapNotNull { item ->
-            val keyword = searchQuery.trim()
-            if (keyword.isNotEmpty() &&
-                !item.room.name.contains(keyword, ignoreCase = true) &&
-                !item.room.roomType.contains(keyword, ignoreCase = true)
-            ) {
-                return@mapNotNull null
-            }
-            val visible = item.ranges.filter { it.span >= minSpan }
-            if (onlyFree && visible.isEmpty()) return@mapNotNull null
-            item.copy(
-                ranges = visible,
-                labels = visible.map(ClassroomScheduleLogic::formatRange)
-            )
-        }
+    val summaryRooms = remember(returnedSchedules,completeWeek,selectedDay,dayRooms) {
+        if (completeWeek) ClassroomAvailability.summarize(returnedSchedules,ClassroomAvailability.WeekDays,
+            selectedDay) else dayRooms
     }
-
-    val allDayFree = summaryRooms.count { it.occupiedCount == 0 }
-    val studyable = summaryRooms.count { it.ranges.any { range -> range.span >= 2 } }
+    val filteredRooms = remember(summaryRooms,searchQuery,onlyFree,minSpan) {
+        ClassroomAvailability.filter(summaryRooms,searchQuery,minSpan,onlyFree)
+    }
+    val allDayFree = dayRooms.count { it.complete && it.occupiedCount == 0 }
+    val studyable = dayRooms.count { item -> item.allRanges.any { it.span >= minSpan } }
+    val uncertainDayRooms = dayRooms.count { !it.complete }
+    val incompleteWeekRooms = if (completeWeek) summaryRooms.count { !it.complete } else 0
+    LaunchedEffect(selectedArea,selectedBuilding,selectedWeek,selectedDay) {
+        visibleLimit = 40; freeVisibleLimit = 30
+    }
+    LaunchedEffect(searchQuery,onlyFree,minSpan) { freeVisibleLimit = 30 }
 
     val dayLabel = WEEKDAY_TEXTS.getOrNull(selectedDay - 1) ?: ""
     val buildingName = buildings.firstOrNull { it.id == selectedBuilding }?.name
-        ?: schedule?.buildingName.orEmpty()
+        ?: selectedSchedule?.buildingName.orEmpty()
     val isDefaultBuilding = prefs?.let {
         it.classroomDefaultAreaId == selectedArea && it.classroomDefaultBuildingId == selectedBuilding
     } == true
@@ -486,7 +446,7 @@ fun ClassroomsScreen(
                     selectedDay = selectedDay,
                     isLoading = isLoadingOptions || isLoadingSchedule,
                     isWeekLoading = isWeekLoading,
-                    weekLoaded = weekLoaded,
+                    weekLoaded = completeWeek,
                     weekProgress = weekProgress,
                     isDefaultBuilding = isDefaultBuilding,
                     onToggleDefaultBuilding = ::toggleDefaultBuilding,
@@ -548,52 +508,50 @@ fun ClassroomsScreen(
             }
 
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (buildingName.isNotBlank()) BadgePill(buildingName)
-                    if (selectedWeek > 0) BadgePill("第 $selectedWeek 周")
-                    if (dayLabel.isNotBlank()) BadgePill("$dayLabel${schedule?.date?.let { "（$it）" } ?: ""}")
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = if (summaryRooms.isEmpty()) "" else
-                            "共 ${summaryRooms.size} 间 · 整天无课 $allDayFree · 可自习 $studyable",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        if (buildingName.isNotBlank()) BadgePill(buildingName)
+                        if (selectedWeek > 0) BadgePill("第 $selectedWeek 周")
+                        if (dayLabel.isNotBlank()) BadgePill("$dayLabel${selectedSchedule?.date?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}")
+                    }
+                    if (selectedSchedule != null && dayRooms.isNotEmpty()) {
+                        Text("当日共 ${dayRooms.size} 间 · 整日未占用 $allDayFree 间 · 连续≥${minSpan}节 $studyable 间",
+                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (uncertainDayRooms > 0) Text("其中 $uncertainDayRooms 间占用信息待确认",
+                            style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.error)
+                    }
+                    if (completeWeek) {
+                        Text("整周已加载 · 共 ${summaryRooms.size} 间教室",
+                            style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                        if (incompleteWeekRooms > 0) Text("$incompleteWeekRooms 间并非每天都返回完整记录，只统计已知日期。",
+                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
             item {
-                SectionCard(title = "教室占用矩阵") {
+                SectionCard(title = "${dayLabel.ifBlank { "当日" }}教室占用") {
                     when {
-                        (isLoadingSchedule || isLoadingOptions) && schedule == null -> LoadingView(
+                        (isLoadingSchedule || isLoadingOptions || isWeekLoading) && selectedSchedule == null -> LoadingView(
                             message = "正在读取教务排课…",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(220.dp)
                         )
-                        schedule == null -> EmptyView(
-                            title = "尚未查询",
-                            description = "选择教学区与教学楼后点击「查询」",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
+                        selectedSchedule == null -> ClassroomEmptyState(
+                            title = if (error.isNotBlank()) "未取得当日数据" else "尚未查询",
+                            description = if (error.isNotBlank()) "请先重试上方查询" else "选择教学区、教学楼和日期"
                         )
-                        summaryRooms.isEmpty() -> EmptyView(
+                        dayRooms.isEmpty() -> ClassroomEmptyState(
                             title = "暂无教室数据",
-                            description = "该教学楼在所选周次没有返回教室",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
+                            description = "该教学楼在所选日期没有返回教室"
                         )
                         else -> ClassroomMatrix(
-                            rooms = summaryRooms.take(visibleLimit),
+                            rooms = dayRooms.take(visibleLimit),
                             day = selectedDay,
-                            showMoreCount = (summaryRooms.size - visibleLimit).coerceAtLeast(0),
-                            onShowMore = { visibleLimit += 40 }
+                            showMoreCount = (dayRooms.size - visibleLimit).coerceAtLeast(0),
+                            onShowMore = { visibleLimit = ClassroomAvailability.nextLimit(visibleLimit,dayRooms.size,40) }
                         )
                     }
                 }
@@ -614,75 +572,55 @@ fun ClassroomsScreen(
                             shape = AppTextFieldShape
                         )
 
-                        // 横向可滚动：筛选项较多时不再压缩单个 Chip，最后一项不会被挤成多行
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(3) { index ->
-                                val span = index + 1
-                                FilterChip(
-                                    selected = minSpan == span,
-                                    onClick = { minSpan = span },
-                                    label = {
-                                        Text(
-                                            text = "连续≥${span}节",
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    },
-                                    shape = AppShapes.Pill,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
+                            verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            (1..3).forEach { span ->
+                                FilterChip(selected=minSpan==span,onClick={ minSpan=span },
+                                    label={Text("连续≥${span}节",style=MaterialTheme.typography.labelMedium)},
+                                    shape=AppShapes.Pill,modifier=Modifier.heightIn(min=48.dp),
+                                    colors=FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor=MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor=MaterialTheme.colorScheme.onPrimary))
                             }
-                            item {
-                                FilterChip(
-                                    selected = onlyFree,
-                                    onClick = { onlyFree = !onlyFree },
-                                    label = {
-                                        Text(
-                                            text = "只看有空档",
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    },
-                                    shape = AppShapes.Pill,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
+                            FilterChip(selected=onlyFree,onClick={ onlyFree=!onlyFree },
+                                label={Text("只看满足条件",style=MaterialTheme.typography.labelMedium)},
+                                shape=AppShapes.Pill,modifier=Modifier.heightIn(min=48.dp),
+                                colors=FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor=MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor=MaterialTheme.colorScheme.onPrimary))
                         }
 
-                        if (filteredRooms.isEmpty()) {
-                            EmptyView(
-                                title = "没有匹配的教室",
-                                description = "换个关键字或放宽连续节次",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(160.dp)
-                            )
-                        } else {
-                            filteredRooms.take(30).forEach { item ->
-                                RoomFreeRow(item)
-                            }
-                            if (filteredRooms.size > 30) {
-                                Text(
-                                    text = "仅显示前 30 间，请用关键字缩小范围",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        when {
+                            !completeWeek && selectedSchedule == null -> ClassroomEmptyState(
+                                title = if (isLoadingOptions || isLoadingSchedule || isWeekLoading) "等待当日数据" else "尚无可查询结果",
+                                description = "取得教务记录后，再计算有空档的教室")
+                            summaryRooms.isEmpty() -> ClassroomEmptyState(
+                                title="没有返回教室",description="请选择另一栋教学楼或日期")
+                            filteredRooms.isEmpty() -> ClassroomEmptyState(
+                                title="没有匹配的教室",description="换个关键字或放宽连续节次")
+                            else -> {
+                                Text("显示 ${minOf(freeVisibleLimit,filteredRooms.size)} / ${filteredRooms.size} 间",
+                                    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                filteredRooms.take(freeVisibleLimit).forEach { item ->
+                                    key(item.key) { RoomFreeRow(item,minSpan) }
+                                }
+                                val remaining=(filteredRooms.size-freeVisibleLimit).coerceAtLeast(0)
+                                if (remaining>0) {
+                                    TextButton(onClick={ freeVisibleLimit=ClassroomAvailability.nextLimit(freeVisibleLimit,filteredRooms.size) },
+                                        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                                        Text("再显示 ${minOf(remaining,30)} 间 · 还剩 $remaining 间")
+                                    }
+                                }
                             }
                         }
 
                         Text(
-                            text = if (weekLoaded) {
-                                "已加载整周（周一至周日），空闲时段为连续合并结果，最少 $minSpan 节。"
-                            } else {
-                                "当前为单日结果（$dayLabel）。点击「加载整周」可补齐周一至周日，用于规划整周自习。"
-                            } + "数据来自教务「教室时间占用」，座位数为教务登记值。",
+                            text = if (completeWeek) {
+                                "仅统计每间教室实际返回的日期，未返回的日期不推定为空闲。"
+                            } else if (selectedSchedule != null) {
+                                "空闲时段来自 $dayLabel 的教务记录。加载整周后可按已知日期规划。"
+                            } else "当前尚无有效的教务占用记录。",
+
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -710,6 +648,7 @@ fun ClassroomsScreen(
  * 筛选区
  * ------------------------------------------------------------------ */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterCard(
     areas: List<NamedOption>,
@@ -788,15 +727,14 @@ private fun FilterCard(
                 onSelected = { onDaySelected(it.toIntOrNull() ?: 1) }
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            FlowRow(modifier=Modifier.fillMaxWidth(),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Button(
                     onClick = onQuery,
                     enabled = selectedBuilding.isNotBlank() && !isLoading,
-                    shape = AppShapes.Pill
+                    shape = AppShapes.Pill,
+                    modifier = Modifier.heightIn(min=48.dp)
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
@@ -808,11 +746,10 @@ private fun FilterCard(
                     }
                     Text("查询", style = MaterialTheme.typography.labelLarge)
                 }
-                TextButton(onClick = onToday, enabled = !isLoading) {
+                TextButton(onClick = onToday, enabled = !isLoading, modifier=Modifier.heightIn(min=48.dp)) {
                     Text("今天", style = MaterialTheme.typography.labelLarge)
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onLoadWeek, enabled = !isWeekLoading && !weekLoaded && selectedBuilding.isNotBlank()) {
+                TextButton(onClick = onLoadWeek, enabled = !isWeekLoading && !weekLoaded && selectedBuilding.isNotBlank(), modifier=Modifier.heightIn(min=48.dp)) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
@@ -856,7 +793,16 @@ private fun FilterChipRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(52.dp)
         )
+        val rowState=rememberLazyListState()
+        LaunchedEffect(selected,items) {
+            val i=items.indexOfFirst { it.first==selected }
+            val layout=rowState.layoutInfo
+            val item=layout.visibleItemsInfo.firstOrNull{it.index==i}
+            if(i>=0 && (item==null || item.offset<layout.viewportStartOffset ||
+                    item.offset+item.size>layout.viewportEndOffset)) rowState.scrollToItem(i)
+        }
         LazyRow(
+            state=rowState,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.weight(1f)
         ) {
@@ -866,6 +812,7 @@ private fun FilterChipRow(
                     onClick = { onSelected(value) },
                     label = { Text(name, style = MaterialTheme.typography.labelMedium) },
                     shape = AppShapes.Pill,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -884,6 +831,7 @@ private fun FilterChipRow(
  * 占用矩阵
  * ------------------------------------------------------------------ */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClassroomMatrix(
     rooms: List<RoomSummary>,
@@ -896,15 +844,17 @@ private fun ClassroomMatrix(
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "占用标记：● 课程 / 考试 / 其它，浅绿为可自习",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            LegendItem("未占用",freeColor)
+            LegendItem("课程",occupancyColor("course"))
+            LegendItem("考试",occupancyColor("exam"))
+            LegendItem("其它占用",occupancyColor("other"))
+            LegendItem("待确认",MaterialTheme.colorScheme.outlineVariant)
+        }
 
         // 宽屏（平板 / 横屏）走矩阵，窄屏改为每间教室一张卡片，二者共用同一份占用数据
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth >= 600.dp) {
+            if (maxWidth >= 600.dp && LocalDensity.current.fontScale < 1.3f) {
                 val sectionCellSize = ((maxWidth - ROOM_COLUMN_WIDTH.dp) /
                     ClassroomScheduleLogic.SECTION_COUNT).coerceIn(24.dp, 56.dp)
                 Row(
@@ -980,7 +930,8 @@ private fun MatrixTable(
         }
 
         rooms.forEach { item ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.semantics(mergeDescendants=true) { contentDescription = roomDayDescription(item,day) },
+                verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     modifier = Modifier
                         .width(ROOM_COLUMN_WIDTH.dp)
@@ -989,9 +940,7 @@ private fun MatrixTable(
                     Text(
                         text = item.room.name,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = buildString {
@@ -999,26 +948,27 @@ private fun MatrixTable(
                             if (item.room.seats > 0) append(" · ${item.room.seats}座")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 (1..ClassroomScheduleLogic.SECTION_COUNT).forEach { section ->
                     val occupancy = occupancyAt(item.room, day, section)
                     Box(
                         modifier = Modifier
-                            .padding(1.dp)
-                            .size(sectionCellSize)
+                            .width(sectionCellSize)
                             .height(28.dp)
+                            .padding(1.dp)
                             .background(
-                                color = if (occupancy == null) freeColor else occupiedColor,
+                                color = if (day !in item.knownDays) MaterialTheme.colorScheme.outlineVariant
+                                    else if (occupancy == null) freeColor else occupiedColor,
                                 shape = MaterialTheme.shapes.extraSmall
                             )
                             .border(0.5.dp, borderColor, MaterialTheme.shapes.extraSmall),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (occupancy != null) {
+                        if (day !in item.knownDays) {
+                            Text("?",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (occupancy != null) {
                             Box(
                                 modifier = Modifier
                                     .size(6.dp)
@@ -1043,27 +993,15 @@ private fun MatrixCards(
     Column {
         rooms.forEachIndexed { index, item ->
             Spacer(modifier = Modifier.height(if (index == 0) 4.dp else 12.dp))
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = item.room.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = buildString {
-                            append(item.room.roomType.ifBlank { "类型未知" })
-                            if (item.room.seats > 0) append(" · ${item.room.seats}座")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants=true) {
+                contentDescription = roomDayDescription(item,day)
+            }) {
+                Text(item.room.name,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                Text(buildString {
+                    append(item.room.roomType.ifBlank { "类型未知" })
+                    if (item.room.seats>0) append(" · ${item.room.seats}座")
+                    if(day !in item.knownDays) append(" · 当日记录待确认")
+                },style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1076,12 +1014,15 @@ private fun MatrixCards(
                                 .weight(1f)
                                 .height(18.dp)
                                 .background(
-                                    color = if (occupancy == null) freeColor else occupiedColor,
+                                    color = if (day !in item.knownDays) MaterialTheme.colorScheme.outlineVariant
+                                    else if (occupancy == null) freeColor else occupiedColor,
                                     shape = MaterialTheme.shapes.extraSmall
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (occupancy != null) {
+                            if (day !in item.knownDays) {
+                                Box(Modifier.size(6.dp).border(1.dp,MaterialTheme.colorScheme.onSurfaceVariant,AppShapes.Pill))
+                            } else if (occupancy != null) {
                                 Box(
                                     modifier = Modifier
                                         .size(5.dp)
@@ -1129,74 +1070,55 @@ private fun occupancyColor(type: String): Color = when (type) {
  * 空闲时段行
  * ------------------------------------------------------------------ */
 
+private fun roomDayDescription(item: RoomSummary,day: Int): String {
+    val weekday=WEEKDAY_TEXTS.getOrNull(day-1).orEmpty()
+    if(day !in item.knownDays) return "${item.room.name}，$weekday，占用信息待确认"
+    val ranges=item.allRanges.filter{it.day==day}
+    val detail=if(ranges.isEmpty()) "所有已查节次均占用" else
+        ranges.joinToString("，") { range -> if(range.start==range.end) "第${range.start}节空闲"
+            else "第${range.start}至${range.end}节空闲" }
+    return "${item.room.name}，$weekday，$detail"
+}
+
 @Composable
-private fun RoomFreeRow(item: RoomSummary) {
-    val hasFreeSlot = item.labels.isNotEmpty()
-    val containerColor = if (hasFreeSlot) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+private fun LegendItem(label: String,color: Color) {
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(10.dp).background(color,AppShapes.Pill)
+            .border(.5.dp,MaterialTheme.colorScheme.outlineVariant,AppShapes.Pill))
+        Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val titleColor = if (hasFreeSlot) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val metaColor = if (hasFreeSlot) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+}
 
-    Surface(
-        shape = AppShapes.InnerCard,
-        color = containerColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.room.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = buildString {
-                        append(item.room.roomType.ifBlank { "类型未知" })
-                        if (item.room.seats > 0) append(" · ${item.room.seats} 座")
-                        if (item.occupiedCount > 0) append(" · 已排 ${item.occupiedCount} 节")
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = metaColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (item.labels.isEmpty()) {
-                    Text(
-                        text = "已排满",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = metaColor
-                    )
-                } else {
-                    item.labels.take(2).forEach { label ->
-                        FreeSlotChip(label)
-                    }
-                    if (item.labels.size > 2) {
-                        Text(
-                            text = "+${item.labels.size - 2}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = metaColor
-                        )
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoomFreeRow(item: RoomSummary,threshold: Int) {
+    val matching=item.status==RoomAvailabilityStatus.MATCHING
+    val colors=MaterialTheme.colorScheme
+    val container=if(matching) colors.secondaryContainer else colors.surfaceContainerHigh
+    val title=if(matching) colors.onSecondaryContainer else colors.onSurface
+    val meta=if(matching) colors.onSecondaryContainer else colors.onSurfaceVariant
+    val labels=item.labels
+    var expanded by remember(item.key,labels){mutableStateOf(false)}
+    Surface(shape=AppShapes.InnerCard,color=container,contentColor=title,modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
+            verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Text(item.room.name,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,color=title)
+            val metadata=buildList {
+                add(item.room.roomType.ifBlank { "类型未知" })
+                if(item.room.seats>0) add("${item.room.seats} 座")
+                if(item.expectedDays.size>1&&!item.complete) add("已知 ${item.knownDays.size}/${item.expectedDays.size} 天")
+                if(item.occupiedCount>0) add("已知占用 ${item.occupiedCount} 节")
+            }.joinToString(" · ")
+            Text(metadata,style=MaterialTheme.typography.labelMedium,color=meta)
+            if(labels.isEmpty()) {
+                Text(ClassroomAvailability.statusLabel(item.status,threshold),style=MaterialTheme.typography.labelLarge,color=meta)
+            } else {
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    (if(expanded)labels else labels.take(2)).forEach { FreeSlotChip(it) }
+                }
+                if(labels.size>2) {
+                    TextButton(onClick={expanded=!expanded},modifier=Modifier.heightIn(min=48.dp)) {
+                        Text(if(expanded) "收起其余空档" else "展开其余 ${labels.size-2} 个空档",color=title)
                     }
                 }
             }
@@ -1206,16 +1128,8 @@ private fun RoomFreeRow(item: RoomSummary) {
 
 @Composable
 private fun FreeSlotChip(label: String) {
-    Surface(
-        shape = AppShapes.Pill,
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+    Surface(shape=AppShapes.Pill,color=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface) {
+        Text(label,style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(horizontal=8.dp,vertical=5.dp))
     }
 }
 
@@ -1237,6 +1151,22 @@ private fun BadgePill(text: String) {
 /* ------------------------------------------------------------------ *
  * 通用卡片
  * ------------------------------------------------------------------ */
+
+/** Natural height keeps the explanatory text visible on a narrow screen or with large text. */
+@Composable
+private fun ClassroomEmptyState(title: String, description: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(vertical = 18.dp, horizontal = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(description, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
 
 @Composable
 private fun SectionCard(
