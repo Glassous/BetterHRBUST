@@ -121,14 +121,16 @@ type ClassroomState struct {
 
 // OpenQuickLogin 打开当前页面的就地快捷登录弹窗，并自动拉取验证码（若启用 AI 识码则自动识别）。
 func (s *State) OpenQuickLogin() {
+	if !s.LoginTransportReady() {
+		s.Navigate("login")
+		return
+	}
 	s.QuickLoginOpen = true
 	s.QuickLoginPrompted = true
 	s.Classroom.QuickLoginOpen = true
 	s.Classroom.QuickLoginPrompted = true
 	s.Login.Error = ""
-	if len(s.Login.CaptchaBytes) == 0 && !s.Login.CaptchaLoading {
-		s.RefreshCaptcha()
-	}
+	s.EnsureLoginCaptcha()
 }
 
 // OpenClassroomQuickLogin 保留别名，打开就地快捷登录弹窗。

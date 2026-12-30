@@ -22,10 +22,10 @@ func BuildView(s *app.State) func(c *ui.Context) {
 		s.SyncWindowTheme(th)
 
 		// 快捷键：Cmd/Ctrl + J 切换 AI 助手抽屉；Cmd/Ctrl + , 打开设置
-		if c.Shortcut(ui.Cmd, ui.KeyJ) {
+		if s.NavID != "login" && c.Shortcut(ui.Cmd, ui.KeyJ) {
 			s.AISheetOpen = !s.AISheetOpen
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyComma) {
+		if s.NavID != "login" && c.Shortcut(ui.Cmd, ui.KeyComma) {
 			s.Navigate("settings")
 		}
 
@@ -38,6 +38,9 @@ func BuildView(s *app.State) func(c *ui.Context) {
 }
 
 func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
+	if s.NavID == "login" {
+		s.AISheetOpen = false
+	}
 	cs := th.Colors
 	class := md3e.WindowSizeClassOf(c)
 
@@ -60,7 +63,9 @@ func buildShell(c *ui.Context, s *app.State, th *md3e.Theme) {
 			buildTitleBar(c, s, class)
 		},
 		Navigation: func() {
-			sidebarW = buildNavigation(c, s, th)
+			if s.NavID != "login" {
+				sidebarW = buildNavigation(c, s, th)
+			}
 		},
 	})
 }
@@ -92,7 +97,7 @@ func buildTitleBar(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.E
 				return buildTitleBarTrailing(c, s, class)
 			},
 		}
-		if class != md3e.WindowCompact {
+		if class != md3e.WindowCompact && s.NavID != "login" {
 			opts.Leading = func() ui.Element {
 				return ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 					buildSidebarToggle(c, s)
@@ -162,7 +167,7 @@ func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeCla
 			}
 		}
 
-		if s.Snapshot.LoggedIn() && class != md3e.WindowCompact {
+		if s.NavID != "login" && s.Snapshot.LoggedIn() && class != md3e.WindowCompact {
 			syncLabel := "同步"
 			if s.Syncing {
 				syncLabel = "同步中…"
@@ -197,7 +202,7 @@ func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeCla
 			}
 		}
 
-		if class == md3e.WindowCompact {
+		if s.NavID != "login" && class == md3e.WindowCompact {
 			aiVariant := md3e.ButtonTonal
 			if s.AISheetOpen {
 				aiVariant = md3e.ButtonFilled
@@ -224,7 +229,7 @@ func buildCustomTitleBar(c *ui.Context, s *app.State, cs tokens.ColorScheme, cla
 		FocusRing(false).
 		DragWindow()
 	root.Children(func() {
-		if class != md3e.WindowCompact {
+		if class != md3e.WindowCompact && s.NavID != "login" {
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Padding(0, 8, 0, 8).Children(func() {
 				buildSidebarToggle(c, s)
 				if s.NavID == "nekohub" {

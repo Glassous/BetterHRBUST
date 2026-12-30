@@ -17,7 +17,7 @@ import (
 func renderConnectionModeButtons(c *ui.Context, s *app.State, keyPrefix string) {
 	mode := s.ConnectionMode()
 	if mode != config.ConnectionModeCustom {
-		if (keyPrefix == "login" && mode == config.ConnectionModeDirect && s.Login.ShowAdvanced) ||
+		if (keyPrefix == "login" && s.Login.PendingCustomBase) ||
 			(keyPrefix == "settings" && s.Settings.ShowCustomBase) {
 			mode = config.ConnectionModeCustom
 		}
@@ -28,7 +28,7 @@ func renderConnectionModeButtons(c *ui.Context, s *app.State, keyPrefix string) 
 		Icon  md3e.IconDraw
 	}{
 		{config.ConnectionModeDirect, "校园网直连", symbols.Lan.Draw},
-		{config.ConnectionModeATrust, "校外 aTrust", symbols.VpnKey.Draw},
+		{config.ConnectionModeATrust, "aTrust", symbols.VpnKey.Draw},
 		{config.ConnectionModeCustom, "自定义地址", symbols.Tune.Draw},
 	}
 	for _, item := range modes {
@@ -41,6 +41,7 @@ func renderConnectionModeButtons(c *ui.Context, s *app.State, keyPrefix string) 
 			Variant:     variant,
 			Size:        tokens.SizeXS,
 			LeadingIcon: itemCopy.Icon,
+			Disabled:    s.ConnectionChangeLocked(),
 		}).Clicked() {
 			s.SetConnectionMode(itemCopy.ID)
 		}
@@ -59,259 +60,267 @@ func buildATrustPanel(c *ui.Context, s *app.State, keyPrefix string) {
 	th := md3e.CurrentTheme(c)
 	cs := th.Colors
 
-	ui.Column(c.Key(keyPrefix + "-atrust-panel")).
-		FillWidth().
-		Gap(10).
-		Background(cs.SurfaceContainerLow).
-		Radius(theme.ScaledRadius(c, theme.RadiusLarge)).
-		Padding(14).
-		Children(func() {
-			// 顶栏：标题 + 状态徽章
+	panel := ui.Column(c.Key(keyPrefix + "-atrust-panel")).FillWidth().Gap(10)
+	if keyPrefix != "login" {
+		panel.Background(cs.SurfaceContainerLow).Radius(theme.ScaledRadius(c, theme.RadiusLarge)).Padding(14)
+	}
+	panel.Children(func() {
+		if keyPrefix != "login" {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					md3e.TextWith(c, "校外校园 VPN（aTrust 免客户端通道）", md3e.TextOptions{
-						Role:       tokens.TitleSmall,
-						Emphasized: true,
-						Color:      cs.OnSurface,
-					})
-					md3e.TextWith(c, "直连 HTTPS 统一身份认证，支持内置账密与短信验证码，也可用内置浏览器兜底（退出教务不断开 VPN）", md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: cs.OnSurfaceVariant,
-					})
-				})
-				if s.ATrust.Connected {
-					label := "已连接"
-					if s.ATrust.Username != "" {
-						label = "已连接 · " + s.ATrust.Username
-					}
-					theme.StatusPill(c, label, theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
+				md3e.TitleText(c, "aTrust 校园通道", md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true, Color: cs.OnSurface})
+				if s.ATrust.Checking {
+					theme.StatusPill(c, "检测中", theme.StatusInfo, theme.StatusPillOptions{Dot: true})
+				} else if s.ATrust.Connected && s.ATrust.HasWebProxy {
+					theme.StatusPill(c, "已连接", theme.StatusSuccess, theme.StatusPillOptions{Dot: true})
 				} else {
-					theme.StatusPill(c, "未连接", theme.StatusWarning, theme.StatusPillOptions{Dot: true})
+					theme.StatusPill(c, "待连接", theme.StatusWarning, theme.StatusPillOptions{Dot: true})
 				}
 			})
-
-			// 已连接态：展示在线检查与断开操作
-			if s.ATrust.Connected {
-				ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					chkLabel := "检查在线状态"
-					if s.ATrust.Checking {
-						chkLabel = "检测中…"
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-check"), chkLabel, md3e.ButtonOptions{
-						Variant:     md3e.ButtonOutlined,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.Refresh.Draw,
-						Disabled:    s.ATrust.Checking || s.ATrust.Busy,
-					}).Clicked() {
-						s.CheckATrustOnline()
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-disconnect"), "断开 aTrust", md3e.ButtonOptions{
-						Variant:     md3e.ButtonOutlined,
-						Size:        tokens.SizeXS,
-						LeadingIcon: symbols.PowerSettingsNew.Draw,
-						Disabled:    s.ATrust.Busy,
-					}).Clicked() {
-						s.DisconnectATrust()
-					}
-				})
-				if s.ATrust.Error != "" {
-					md3e.TextWith(c, s.ATrust.Error, md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: cs.Error,
-					})
-				}
-				return
+		} else if !s.ATrust.Checking && !s.ATrust.Connected {
+			title := "统一身份认证"
+			if s.ATrust.NeedMFA {
+				title = "短信验证"
 			}
-
-			// 未连接态：原生 CAS 账号密码 + 可选图片验证码 + 短信二次验证表单（内置浏览器作为兜底）
+			md3e.TitleText(c, title, md3e.TextOptions{Role: tokens.TitleMedium, Emphasized: true})
 			if !s.ATrust.NeedMFA {
-				theme.TextInput(c, keyPrefix+"-atrust-user", &s.ATrust.Username, theme.TextInputOptions{
-					Label:       "统一身份认证学工号",
-					Placeholder: "请输入学号/工号（与智慧理工相同）",
-					LeadingIcon: symbols.Person.Draw,
-					Disabled:    s.ATrust.Busy,
-				})
-				eyeIcon := symbols.Visibility.Draw
-				eyeLabel := "显示密码"
-				if s.ATrust.ShowPassword {
-					eyeIcon = symbols.VisibilityOff.Draw
-					eyeLabel = "隐藏密码"
-				}
-				theme.TextInput(c, keyPrefix+"-atrust-pass", &s.ATrust.Password, theme.TextInputOptions{
-					Label:         "统一身份认证密码",
-					Placeholder:   "请输入智慧理工 / 统一身份认证密码",
-					LeadingIcon:   symbols.Lock.Draw,
-					TrailingIcon:  eyeIcon,
-					TrailingLabel: eyeLabel,
-					Password:      !s.ATrust.ShowPassword,
-					Disabled:      s.ATrust.Busy,
-					OnTrailing: func() {
-						s.ATrust.ShowPassword = !s.ATrust.ShowPassword
-					},
-					OnSubmitted: func(_ string) {
-						s.SubmitATrustPassword()
-					},
-				})
+				md3e.BodyText(c, "使用智慧理工账号，连接后再登录教务。", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+			}
+		}
 
-				if s.ATrust.NeedCaptcha {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
-						tf := theme.TextInput(c, keyPrefix+"-atrust-captcha", &s.ATrust.Captcha, theme.TextInputOptions{
-							Label:       "统一身份认证验证码",
-							Placeholder: "请输入右侧验证码",
-							Disabled:    s.ATrust.Busy,
-							OnSubmitted: func(_ string) {
-								s.SubmitATrustPassword()
-							},
-						})
-						tf.Grow(1)
-						md3e.Card(c.Key(keyPrefix+"-atrust-captcha-card"), func() {
-							ui.Box(c).Size(108, 44).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-								if s.ATrust.CaptchaBitmap != nil {
-									md3e.Image(c.Key(keyPrefix+"-atrust-captcha-img"), s.ATrust.CaptchaBitmap, md3e.ImageOptions{
-										Width:  104,
-										Height: 40,
-										Fit:    ui.Contain,
-										NoFade: true,
-										Label:  "统一身份认证验证码，点击刷新",
-									})
-								} else {
-									md3e.TextWith(c, "点击刷新", md3e.TextOptions{
-										Role:  tokens.LabelSmall,
-										Color: cs.Primary,
-									})
-								}
-							})
-						}, md3e.CardOptions{
-							Variant:        md3e.CardOutlined,
-							ContainerColor: cs.SurfaceContainerLowest,
-							Padding:        2,
-							Radius:         theme.RadiusMedium,
-							OnClick: func() {
-								s.RefreshATrustCaptcha()
-							},
-						})
-					})
-				}
-
-				ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					btnLabel := "连接校园 VPN（aTrust）"
-					if s.ATrust.Busy {
-						btnLabel = "正在认证…"
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-submit"), btnLabel, md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.VpnKey.Draw,
-						Disabled:    s.ATrust.Busy,
-					}).Clicked() {
-						s.SubmitATrustPassword()
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-browser"), "内置浏览器登录", md3e.ButtonOptions{
-						Variant:     md3e.ButtonOutlined,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.OpenInNew.Draw,
-						Disabled:    s.ATrust.Busy,
-					}).Clicked() {
-						s.OpenATrustBrowserLogin()
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-sync-browser"), "同步浏览器登录态", md3e.ButtonOptions{
-						Variant:  md3e.ButtonText,
-						Size:     tokens.SizeXS,
-						Disabled: s.ATrust.Busy,
-					}).Clicked() {
+		// 已连接态：展示在线检查与断开操作
+		if s.ATrust.Checking {
+			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-check-progress"), -1, md3e.ProgressOptions{Label: "正在检查校园通道"})
+			return
+		}
+		if s.ATrust.Connected {
+			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				if !s.ATrust.HasWebProxy {
+					if md3e.Button(c.Key(keyPrefix+"-atrust-complete"), "完成校园通道", md3e.ButtonOptions{Variant: md3e.ButtonFilled, Size: tokens.SizeS, Disabled: s.ConnectionChangeLocked()}).Clicked() {
 						s.SyncATrustFromBrowser()
 					}
-				})
-			} else {
-				// 短信二次验证表单
-				phoneHint := "当前账号触发统一身份认证短信二次验证"
-				if s.ATrust.MFA != nil && s.ATrust.MFA.MaskedPhone != "" {
-					phoneHint = "请向绑定手机 " + s.ATrust.MFA.MaskedPhone + " 获取动态短信验证码"
 				}
-				md3e.TextWith(c, phoneHint, md3e.TextOptions{
+				chkLabel := "检查在线状态"
+				if s.ATrust.Checking {
+					chkLabel = "检测中…"
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-check"), chkLabel, md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeXS,
+					LeadingIcon: symbols.Refresh.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.CheckATrustOnline()
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-disconnect"), "断开 aTrust", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeXS,
+					LeadingIcon: symbols.PowerSettingsNew.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.DisconnectATrust()
+				}
+			})
+			if s.ATrust.Error != "" {
+				md3e.TextWith(c, s.ATrust.Error, md3e.TextOptions{
 					Role:  tokens.BodySmall,
-					Color: cs.OnSurface,
+					Color: cs.Error,
 				})
+			}
+			return
+		}
+
+		// 未连接态：原生 CAS 账号密码 + 可选图片验证码 + 短信二次验证表单（内置浏览器作为兜底）
+		if !s.ATrust.NeedMFA {
+			theme.TextInput(c, keyPrefix+"-atrust-user", &s.ATrust.Username, theme.TextInputOptions{
+				Label:       "学号 / 工号",
+				Placeholder: "智慧理工账号",
+				LeadingIcon: symbols.Person.Draw,
+				Disabled:    s.ConnectionChangeLocked(),
+			})
+			eyeIcon := symbols.Visibility.Draw
+			eyeLabel := "显示密码"
+			if s.ATrust.ShowPassword {
+				eyeIcon = symbols.VisibilityOff.Draw
+				eyeLabel = "隐藏密码"
+			}
+			theme.TextInput(c, keyPrefix+"-atrust-pass", &s.ATrust.Password, theme.TextInputOptions{
+				Label: "智慧理工密码",
+
+				LeadingIcon:   symbols.Lock.Draw,
+				TrailingIcon:  eyeIcon,
+				TrailingLabel: eyeLabel,
+				Password:      !s.ATrust.ShowPassword,
+				Disabled:      s.ConnectionChangeLocked(),
+				OnTrailing: func() {
+					if !s.ConnectionChangeLocked() {
+						s.ATrust.ShowPassword = !s.ATrust.ShowPassword
+					}
+				},
+				OnSubmitted: func(_ string) {
+					s.SubmitATrustPassword()
+				},
+			})
+
+			if s.ATrust.NeedCaptcha {
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
-					tf := theme.TextInput(c, keyPrefix+"-atrust-sms", &s.ATrust.SMSCode, theme.TextInputOptions{
-						Label:       "短信验证码",
-						Placeholder: "请输入 6 位短信验证码",
-						Disabled:    s.ATrust.Busy,
+					tf := theme.TextInput(c, keyPrefix+"-atrust-captcha", &s.ATrust.Captcha, theme.TextInputOptions{
+						Label:       "统一身份认证验证码",
+						Placeholder: "请输入右侧验证码",
+						Disabled:    s.ConnectionChangeLocked(),
 						OnSubmitted: func(_ string) {
-							s.SubmitATrustSMSCode()
+							s.SubmitATrustPassword()
 						},
 					})
 					tf.Grow(1)
-					sendLabel := "发送短信验证码"
-					if s.ATrust.SendingSMS {
-						sendLabel = "发送中…"
-					} else if s.ATrust.SMSCooldown > 0 {
-						sendLabel = fmt.Sprintf("重新发送 (%ds)", s.ATrust.SMSCooldown)
-					} else if s.ATrust.SMSSent {
-						sendLabel = "重新发送"
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-send-sms"), sendLabel, md3e.ButtonOptions{
-						Variant:  md3e.ButtonTonal,
-						Size:     tokens.SizeS,
-						Disabled: s.ATrust.SendingSMS || s.ATrust.Busy || s.ATrust.SMSCooldown > 0,
-					}).Clicked() {
-						s.SendATrustSMSCode()
-					}
-				})
-				if s.ATrust.SMSMessage != "" {
-					md3e.TextWith(c, s.ATrust.SMSMessage, md3e.TextOptions{
-						Role:  tokens.LabelSmall,
-						Color: theme.SuccessColorsFor(th).Accent,
+					md3e.Card(c.Key(keyPrefix+"-atrust-captcha-card"), func() {
+						ui.Box(c).Size(108, 44).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+							if s.ATrust.CaptchaBitmap != nil {
+								md3e.Image(c.Key(keyPrefix+"-atrust-captcha-img"), s.ATrust.CaptchaBitmap, md3e.ImageOptions{
+									Width:  104,
+									Height: 40,
+									Fit:    ui.Contain,
+									NoFade: true,
+									Label:  "统一身份认证验证码，点击刷新",
+								})
+							} else {
+								md3e.TextWith(c, "点击刷新", md3e.TextOptions{
+									Role:  tokens.LabelSmall,
+									Color: cs.Primary,
+								})
+							}
+						})
+					}, md3e.CardOptions{
+						Variant:        md3e.CardOutlined,
+						ContainerColor: cs.SurfaceContainerLowest,
+						Padding:        2,
+						Radius:         theme.RadiusMedium,
+						OnClick: func() {
+							s.RefreshATrustCaptcha()
+						},
 					})
-				}
-				md3e.Checkbox(c.Key(keyPrefix+"-atrust-skip-reauth"), &s.ATrust.SkipTmpReAuth, md3e.CheckboxOptions{
-					Label:    "短期内免重复二次验证",
-					Disabled: s.ATrust.Busy,
-				})
-				ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					verifyLabel := "验证并连接 aTrust"
-					if s.ATrust.Busy {
-						verifyLabel = "正在换取通票…"
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-verify-sms"), verifyLabel, md3e.ButtonOptions{
-						Variant:     md3e.ButtonFilled,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.VpnKey.Draw,
-						Disabled:    s.ATrust.Busy,
-					}).Clicked() {
-						s.SubmitATrustSMSCode()
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-browser"), "改用内置浏览器", md3e.ButtonOptions{
-						Variant:     md3e.ButtonOutlined,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.OpenInNew.Draw,
-						Disabled:    s.ATrust.Busy,
-					}).Clicked() {
-						s.OpenATrustBrowserLogin()
-					}
-					if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-back"), "返回修改账号密码", md3e.ButtonOptions{
-						Variant:  md3e.ButtonText,
-						Size:     tokens.SizeXS,
-						Disabled: s.ATrust.Busy,
-					}).Clicked() {
-						s.CancelATrustMFA()
-					}
 				})
 			}
 
-			if s.ATrust.Busy && s.ATrust.StatusText != "" {
-				md3e.TextWith(c, s.ATrust.StatusText, md3e.TextOptions{
+			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				btnLabel := "连接 aTrust"
+				if s.ATrust.Busy {
+					btnLabel = "正在认证…"
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-submit"), btnLabel, md3e.ButtonOptions{
+					Variant:     md3e.ButtonFilled,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.VpnKey.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.SubmitATrustPassword()
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-browser"), "浏览器登录", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.OpenInNew.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.OpenATrustBrowserLogin()
+				}
+				if (keyPrefix != "login" || s.ATrust.FallbackBrowser || s.ATrust.HasPortal) && md3e.Button(c.Key(keyPrefix+"-atrust-sync-browser"), "同步浏览器登录态", md3e.ButtonOptions{
+					Variant:  md3e.ButtonText,
+					Size:     tokens.SizeXS,
+					Disabled: s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.SyncATrustFromBrowser()
+				}
+			})
+		} else {
+			// 短信二次验证表单
+			phoneHint := "当前账号触发统一身份认证短信二次验证"
+			if s.ATrust.MFA != nil && s.ATrust.MFA.MaskedPhone != "" {
+				phoneHint = "请向绑定手机 " + s.ATrust.MFA.MaskedPhone + " 获取动态短信验证码"
+			}
+			md3e.TextWith(c, phoneHint, md3e.TextOptions{
+				Role:  tokens.BodySmall,
+				Color: cs.OnSurface,
+			})
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
+				tf := theme.TextInput(c, keyPrefix+"-atrust-sms", &s.ATrust.SMSCode, theme.TextInputOptions{
+					Label:       "短信验证码",
+					Placeholder: "请输入 6 位短信验证码",
+					Disabled:    s.ConnectionChangeLocked(),
+					OnSubmitted: func(_ string) {
+						s.SubmitATrustSMSCode()
+					},
+				})
+				tf.Grow(1)
+				sendLabel := "发送短信验证码"
+				if s.ATrust.SendingSMS {
+					sendLabel = "发送中…"
+				} else if s.ATrust.SMSCooldown > 0 {
+					sendLabel = fmt.Sprintf("重新发送 (%ds)", s.ATrust.SMSCooldown)
+				} else if s.ATrust.SMSSent {
+					sendLabel = "重新发送"
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-send-sms"), sendLabel, md3e.ButtonOptions{
+					Variant:  md3e.ButtonTonal,
+					Size:     tokens.SizeS,
+					Disabled: s.ATrust.SendingSMS || s.ATrust.Busy || s.ATrust.SMSCooldown > 0,
+				}).Clicked() {
+					s.SendATrustSMSCode()
+				}
+			})
+			if s.ATrust.SMSMessage != "" {
+				md3e.TextWith(c, s.ATrust.SMSMessage, md3e.TextOptions{
 					Role:  tokens.LabelSmall,
-					Color: cs.Primary,
+					Color: theme.SuccessColorsFor(th).Accent,
 				})
 			}
-			if s.ATrust.Error != "" {
-				ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Padding(8, 10, 8, 10).Children(func() {
-					md3e.TextWith(c, s.ATrust.Error, md3e.TextOptions{
-						Role:  tokens.BodySmall,
-						Color: cs.OnErrorContainer,
-					})
+			md3e.Checkbox(c.Key(keyPrefix+"-atrust-skip-reauth"), &s.ATrust.SkipTmpReAuth, md3e.CheckboxOptions{
+				Label:    "短期内免重复二次验证",
+				Disabled: s.ConnectionChangeLocked(),
+			})
+			ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				verifyLabel := "验证并连接"
+				if s.ATrust.Busy {
+					verifyLabel = "正在换取通票…"
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-verify-sms"), verifyLabel, md3e.ButtonOptions{
+					Variant:     md3e.ButtonFilled,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.VpnKey.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.SubmitATrustSMSCode()
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-browser"), "浏览器登录", md3e.ButtonOptions{
+					Variant:     md3e.ButtonOutlined,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.OpenInNew.Draw,
+					Disabled:    s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.OpenATrustBrowserLogin()
+				}
+				if md3e.Button(c.Key(keyPrefix+"-atrust-mfa-back"), "返回修改账号密码", md3e.ButtonOptions{
+					Variant:  md3e.ButtonText,
+					Size:     tokens.SizeXS,
+					Disabled: s.ConnectionChangeLocked(),
+				}).Clicked() {
+					s.CancelATrustMFA()
+				}
+			})
+		}
+
+		if s.ATrust.Busy && s.ATrust.StatusText != "" {
+			md3e.LinearWavyProgress(c.Key(keyPrefix+"-atrust-progress"), -1, md3e.ProgressOptions{Label: "正在连接校园通道"})
+			md3e.TextWith(c, s.ATrust.StatusText, md3e.TextOptions{
+				Role:  tokens.LabelSmall,
+				Color: cs.Primary,
+			})
+		}
+		if s.ATrust.Error != "" {
+			ui.Box(c).FillWidth().Background(cs.ErrorContainer).Radius(theme.ScaledRadius(c, theme.RadiusMedium)).Padding(8, 10, 8, 10).Children(func() {
+				md3e.TextWith(c, s.ATrust.Error, md3e.TextOptions{
+					Role:  tokens.BodySmall,
+					Color: cs.OnErrorContainer,
 				})
-			}
-		})
+			})
+		}
+	})
 }

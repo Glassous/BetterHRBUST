@@ -8,7 +8,6 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/academic"
@@ -29,6 +28,10 @@ var ErrNoSession = errors.New("尚未登录教务系统")
 type SyncOptions struct {
 	// Account 是期望的学号，用于校验档案一致性（空则不校验）。
 	Account string
+	// OnProgress reports completed data-fetch tasks, including failures. It
+	// runs sequentially in the Sync caller, not in concurrent workers.
+	// A full count does not mean the final cache write succeeded.
+	OnProgress func(done, total int)
 }
 
 // SyncResult 是一次同步的结果。
@@ -163,12 +166,13 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 	}
 
 	results := make([]outcome, len(tasks))
-	var waitGroup sync.WaitGroup
+	completed := make(chan int, len(tasks))
+	if options.OnProgress != nil {
+		options.OnProgress(0, len(tasks))
+	}
 	for index := range tasks {
 		index := index
-		waitGroup.Add(1)
 		go func() {
-			defer waitGroup.Done()
 			taskCtx, taskCancel := contextWithTimeout(ctx, RequestTimeout*2)
 			set, runErr := tasks[index].run(taskCtx)
 			taskCancel()
@@ -177,9 +181,15 @@ func (s *Service) Sync(ctx context.Context, options SyncOptions) (SyncResult, er
 				err:  runErr,
 				gone: errors.Is(runErr, ErrSessionExpired),
 			}
+			completed <- index
 		}()
 	}
-	waitGroup.Wait()
+	for done := 1; done <= len(tasks); done++ {
+		<-completed
+		if options.OnProgress != nil {
+			options.OnProgress(done, len(tasks))
+		}
+	}
 
 	expired := false
 	for index, result := range results {

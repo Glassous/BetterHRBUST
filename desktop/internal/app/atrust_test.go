@@ -23,6 +23,8 @@ func TestDesktopConnectionModeAndATrustStatusSync(t *testing.T) {
 		t.Fatalf("initial mode = %q, want direct", got)
 	}
 
+	// Settings-page connection changes should not fetch a real captcha.
+	s.NavID = "settings"
 	// 切换到校外 aTrust 模式
 	s.SetConnectionMode(config.ConnectionModeATrust)
 	if got := s.ConnectionMode(); got != config.ConnectionModeATrust {
