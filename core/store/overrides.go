@@ -121,7 +121,10 @@ func (w *Writer) mutateOverrides(
 	transform func(cur *TimetableOverrides, nowMillis int64) (any, bool),
 ) (WriteReport, error) {
 	path := filepath.Join(w.dir, StorageFileName)
-	unlock := lockStorageFile(path)
+	unlock, err := lockStorageFile(path)
+	if err != nil {
+		return WriteReport{Path: path}, err
+	}
 	defer unlock()
 
 	cur, err := w.LoadTimetableOverrides()
