@@ -65,7 +65,20 @@ final class AppState: ObservableObject {
     @Published private(set) var gradeForecastIdentity: GradeForecastIdentity?
     private var gradeForecastGeneration = 0
     @Published var exams: [ExamItem] = []
+    @Published private(set) var examScheduleOwner = ""
+    @Published private(set) var examScheduleCheckedAt: Date? = nil
     @Published private(set) var examHistoryComplete = false
+    var processClassScope: String? {
+        ConfirmedProcessClass.scope(signedIn: isLoggedIn, username: username,
+                                    profileNumber: profile.studentNumber, demo: isDemoMode)
+    }
+    var confirmedProcessClass: ConfirmedProcessClass? { ConfirmedProcessClass.load(scope: processClassScope) }
+
+    func setTeachingProcessClass(_ choice: ConfirmedProcessClass?, for scope: String?) {
+        guard let scope, scope == processClassScope else { return }
+        objectWillChange.send()
+        ConfirmedProcessClass.save(choice, scope: scope)
+    }
     private var examHistoryOwner = ""
     private var examHistoryGeneration = 0
     @Published var curriculum = CurriculumPlanResult()

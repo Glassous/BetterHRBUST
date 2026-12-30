@@ -794,6 +794,43 @@ struct TimetableJumpTarget: Equatable {
     var message: String = ""
 }
 
+struct ConfirmedProcessClass: Codable, Hashable, Identifiable {
+    let campus: String
+    let name: String
+    var id: Self { self }
+
+    static func scope(signedIn: Bool, username: String, profileNumber: String, demo: Bool = false) -> String? {
+        let prefix = "teaching_process_class:v2:"
+        if demo { return prefix + "demo" }
+        guard signedIn else { return prefix + "guest" }
+        let account = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = profileNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !account.isEmpty, profile.isEmpty || profile == account else { return nil }
+        return prefix + "user:" + account
+    }
+
+    static func load(scope: String?, defaults: UserDefaults = .standard) -> Self? {
+        guard let scope, let data = defaults.data(forKey: scope),
+              let record = try? JSONDecoder().decode(Self.self, from: data), !record.name.isEmpty else { return nil }
+        return record
+    }
+
+    static func save(_ record: Self?, scope: String?, defaults: UserDefaults = .standard) {
+        guard let scope else { return }
+        if let record, let data = try? JSONEncoder().encode(record) {
+            defaults.set(data, forKey: scope)
+        } else {
+            defaults.removeObject(forKey: scope)
+        }
+    }
+
+    func resolve(in campuses: [ProcessCampus]) -> ProcessClass? {
+        let found = campuses.filter { campus.isEmpty || $0.name == campus }
+            .flatMap(\.classes).filter { $0.name == name }
+        return found.count == 1 ? found[0] : nil
+    }
+}
+
 struct AISettings: Codable, Equatable {
     static let defaultBaseUrl = "https://api.deepseek.com/chat/completions"
     static let defaultModel = "deepseek-flash"
