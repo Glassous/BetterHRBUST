@@ -9,9 +9,10 @@
  */
 
 import { semesterOn } from '@/utils/schoolCalendar.js';
-import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride } from '@/utils/termScopedOverrides.js';
+import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride, legacyOverrideOwner, pendingLegacyOverrides, adoptOneLegacyOverride } from '@/utils/termScopedOverrides.js';
 import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
+import { OFFICIAL_ACADEMIC_BASE, isATrustBase, ACADEMIC_BASE_KEY } from '@/services/academic/base.js';
 import { useSession } from '@/composables/useSession.js';
 import { registerDataCacheCleaner, clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
 import { registerCourseColors } from '@/utils/courseColors.js';
@@ -34,6 +35,7 @@ const CACHE_KEYS = {
   timetableCustomCourses: 'better_hrbust_cache_timetable_custom',
   timetableCancelledCourses: 'better_hrbust_cache_timetable_cancelled',
   overlayTerm: 'better_hrbust_cache_timetable_overlay_term',
+  legacyOverrideOwner: 'better_hrbust_cache_override_legacy_owner',
   exams: 'better_hrbust_cache_exams',
   notices: 'better_hrbust_cache_notices',
   noticeWeeks: 'better_hrbust_cache_notices_weeks',
@@ -102,6 +104,11 @@ const savedReschedules = ref([]);
 const savedCustomCourses = ref([]);
 const savedCancelled = ref([]);
 const verifiedOverlayTerm = ref(null);
+const legacyOwner = ref('');
+function officialLegacySource() {
+  const base = storageGetItem(ACADEMIC_BASE_KEY) || '';
+  return !base || base===OFFICIAL_ACADEMIC_BASE || isATrustBase(base);
+}
 const localOverlayScope = computed(() => {
   const { studentNumber, studentId, currentSemester } = useSession();
   return getOverlayScope(verifiedOverlayTerm.value, studentNumber.value, studentId.value,
@@ -130,6 +137,17 @@ function loadCache() {
   timetableCombine.value = normalizeTimetable(readJson(CACHE_KEYS.timetableCombine, { cells: [], unarranged: [] }));
   timetableBase.value = normalizeTimetable(readJson(CACHE_KEYS.timetableBase, { cells: [], unarranged: [] }));
   verifiedOverlayTerm.value = readJson(CACHE_KEYS.overlayTerm,null);
+  const ownerRaw = storageGetItem(CACHE_KEYS.legacyOverrideOwner);
+  if (ownerRaw === null || ownerRaw === undefined) {
+    const cachedProfile = readJson('better_hrbust_cached_profile',null);
+    // A custom source can reuse an ID; only a known original school profile can claim legacy records.
+    legacyOwner.value = officialLegacySource()
+      ? legacyOverrideOwner(cachedProfile?.studentNumber,cachedProfile?.internalId) : '';
+    try {
+      storageSetItem(CACHE_KEYS.legacyOverrideOwner,legacyOwner.value);
+      if (storageGetItem(CACHE_KEYS.legacyOverrideOwner)!==legacyOwner.value) legacyOwner.value='';
+    } catch { legacyOwner.value=''; }
+  } else { legacyOwner.value = ownerRaw; }
   const rawReschedules = readJson(CACHE_KEYS.timetableReschedules, []);
   savedReschedules.value = Array.isArray(rawReschedules)
     ? rawReschedules.filter(Boolean).map(raw=>recordForScope(raw,normalizeTimetableReschedule))
@@ -473,16 +491,19 @@ const overlayStores = {
   custom:[savedCustomCourses,CACHE_KEYS.timetableCustomCourses,normalizeCustomCourse],
   cancel:[savedCancelled,CACHE_KEYS.timetableCancelledCourses,normalizeCancelledCourse]
 };
-const legacyOverrides = computed(()=>Object.entries(overlayStores).flatMap(([kind,[records]])=>
-  records.value.filter(r=>!r.academicScope).map(record=>({kind,record}))));
+const legacyOverrides = computed(()=>!officialLegacySource()?[]:Object.entries(overlayStores).flatMap(([kind,[records]])=>
+  pendingLegacyOverrides(records.value,localOverlayScope.value,legacyOwner.value).map(record=>({kind,record}))));
 function adoptLegacyOverride(kind,id) {
   const store = overlayStores[kind];
   const scope = localOverlayScope.value;
-  if (!scope || !store) return false;
+  if (!scope || !store || !officialLegacySource()) return false;
   const [records,key] = store;
-  if (records.value.some(r=>r.id===id&&r.academicScope===scope)) return false;
-  records.value = records.value.map(r=>r.id===id&&!r.academicScope?{...r,academicScope:scope}:r);
-  writeJson(key,records.value);
+  const next = adoptOneLegacyOverride(records.value,id,scope,legacyOwner.value);
+  if (!next) return false;
+  try { storageSetItem(key,JSON.stringify(next)); }
+  catch { return false; }
+  if (storageGetItem(key)!==JSON.stringify(next)) return false;
+  records.value = next;
   return true;
 }
 
@@ -523,10 +544,10 @@ function addTimetableCancelledCourse(raw) {
 const removeTimetableCancelledCourse = id=>removeScoped('cancel',id);
 
 /** 清空全部本地数据缓存（退出登录 / 切换账号时调用） */
-function clearDataCache({preserveTimetableOverrides=false}={}) {
+function clearDataCache({preserveTimetableOverrides=true}={}) {
   ++cacheGeneration;
   syncing.value = false;
-  const kept = preserveTimetableOverrides ? Object.values(overlayStores).map(([,key])=>key) : [];
+  const kept = preserveTimetableOverrides ? [...Object.values(overlayStores).map(([,key])=>key),CACHE_KEYS.legacyOverrideOwner] : [];
   Object.values(CACHE_KEYS).forEach(key => {
     if (kept.includes(key)) return;
     try {
@@ -542,6 +563,7 @@ function clearDataCache({preserveTimetableOverrides=false}={}) {
   timetableBase.value = { cells: [], unarranged: [] };
   verifiedOverlayTerm.value = null;
   if (!preserveTimetableOverrides) {
+    legacyOwner.value = '';
     savedReschedules.value = [];
     savedCustomCourses.value = [];
     savedCancelled.value = [];

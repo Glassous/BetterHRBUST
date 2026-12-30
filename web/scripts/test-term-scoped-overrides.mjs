@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { termScope,getOverlayScope,recordForScope,visibleOverrides,replaceScopedOverride,removeScopedOverride } from '../src/utils/termScopedOverrides.js';
+import { termScope,getOverlayScope,recordForScope,visibleOverrides,replaceScopedOverride,removeScopedOverride,legacyOverrideOwner,pendingLegacyOverrides,adoptOneLegacyOverride } from '../src/utils/termScopedOverrides.js';
 const a=termScope('sample-a','1','2026','1'), next=termScope('sample-a','1','2026','2');
 const verified={scope:a,account:'sample-a',sid:'1',calendarLabel:'2026 秋',date:'2026-12-30'};
 test('offline cold start stays within verified calendar period; different term/account never uses old schedule',()=>{
@@ -21,4 +21,17 @@ test('legacy records retained without automatic assignment; term-specific editin
  assert.deepEqual(data.map(r=>r.id),['legacy','same']);
  assert.equal(data[0].academicScope,'');
  assert.equal(data[1].academicScope,a);
+});
+
+
+test('legacy ownership is captured once; B and unknown accounts cannot adopt A records',()=>{
+  const owner=legacyOverrideOwner('sample-a','1');
+  const b=termScope('sample-b','2','2026','2');
+  const original=[{id:'old',courseName:'旧实验',academicScope:''}];
+  assert.equal(pendingLegacyOverrides(original,b,owner).length,0);
+  assert.equal(adoptOneLegacyOverride(original,'old',b,owner),null);
+  assert.equal(adoptOneLegacyOverride(original,'old',a,''),null);
+  assert.deepEqual(adoptOneLegacyOverride(original,'old',a,owner),[{...original[0],academicScope:a}]);
+  assert.equal(adoptOneLegacyOverride([...original,...original],'old',a,owner),null);
+  assert.equal(adoptOneLegacyOverride(original,'missing',a,owner),null);
 });

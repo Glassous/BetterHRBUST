@@ -27,3 +27,25 @@ export function replaceScopedOverride(records, entry, scope) {
 export function removeScopedOverride(records,id,scope) {
   return scope ? records.filter(r=>!(r.academicScope===scope&&r.id===id)) : records;
 }
+
+
+// Capture the original owner before a new login replaces the old profile.
+export function legacyOverrideOwner(account,sid) {
+  const fields=[account,sid].map(v=>String(v??'').trim());
+  return fields.every(Boolean) ? JSON.stringify(fields) : '';
+}
+export function ownerForOverlayScope(scope) {
+  try {
+    const fields=JSON.parse(scope);
+    return Array.isArray(fields)&&fields.length===4 ? legacyOverrideOwner(fields[0],fields[1]) : '';
+  } catch { return ''; }
+}
+export function pendingLegacyOverrides(records,scope,owner) {
+  return owner&&owner===ownerForOverlayScope(scope) ? records.filter(r=>!r.academicScope) : [];
+}
+export function adoptOneLegacyOverride(records,id,scope,owner) {
+  if(!owner||owner!==ownerForOverlayScope(scope)||records.some(r=>r.id===id&&r.academicScope===scope)) return null;
+  const indexes=records.map((r,i)=>r.id===id&&!r.academicScope?i:-1).filter(i=>i>=0);
+  if(indexes.length!==1) return null;
+  return records.map((r,i)=>i===indexes[0]?{...r,academicScope:scope}:r);
+}

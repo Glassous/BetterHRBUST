@@ -51,7 +51,12 @@ try {
      data.addTimetableCancelledCourse({id:'cancel',sourceMatch,week:4});
      data.upsertCustomCourse({id:'lab',courseName:'第一学期实验',week:3,day:1,slotPeriod:3});
     },counts:()=>[data.timetableReschedules.value.length,data.timetableCancelledCourses.value.length,data.timetableCustomCourses.value.length],
-    async reauth(){return s.login({username:account,password:'synthetic',captcha:'0000'});}
+    async reauth(){return s.login({username:account,password:'synthetic',captcha:'0000'});},
+    async as(newAccount,newSid) {
+      await s.logout();
+      account=newAccount;sid=newSid;
+      return s.login({username:account,password:'synthetic',captcha:'0000'});
+    }
    };
    s.navigateTo('timetable');
   });
@@ -63,7 +68,7 @@ try {
  const legacy=page.locator('summary').filter({hasText:'旧版本的本地课程'});
  await legacy.click();
  const panel=legacy.locator('..');
- for(const width of [390,1280]){
+ if(!process.env.SKIP_VISUAL_CHECK)for(const width of [390,1280]){
    await page.setViewportSize({width,height:900});
    for(const theme of ['light','dark']){
     await page.evaluate(async t=>{ const {useTheme}=await import('/src/composables/useTheme.js'); useTheme().setTheme(t); },theme);
@@ -97,6 +102,18 @@ try {
  const cancelCard=page.getByRole('button',{name:'恢复显示',exact:true});
  const holiday2=page.getByRole('button',{name:'查看本学期课程表'});if(await holiday2.count())await holiday2.click();
  await cancelCard.first().click();assert.deepEqual(await page.evaluate(()=>flow.counts()),[1,0,2]);
+ assert.ok(await page.evaluate(()=>flow.data.legacyOverrides.value.length>0));
+ assert.equal((await page.evaluate(()=>flow.as('sample-b','b'))).success,true);
+ await page.evaluate(()=>flow.sync());
+ assert.deepEqual(await page.evaluate(()=>flow.counts()),[0,0,0],'B cannot read A archived timetable');
+ assert.equal(await page.evaluate(()=>flow.data.legacyOverrides.value.length),0,'B cannot read A pending legacy records');
+ assert.equal(await page.evaluate(()=>flow.data.adoptLegacyOverride('custom','legacy-0')),false,'B cannot claim A legacy records');
+ assert.equal((await page.evaluate(()=>flow.as('sample-a','a'))).success,true);
+ await page.evaluate(()=>flow.sync());
+ await page.evaluate(()=>flow.session.navigateTo('timetable'));
+ const holiday3=page.getByRole('button',{name:'查看本学期课程表'});if(await holiday3.count())await holiday3.click();
+ assert.deepEqual(await page.evaluate(()=>flow.counts()),[1,0,2],'A returns to preserved scoped archive');
+ assert.ok(await page.evaluate(()=>flow.data.legacyOverrides.value.length>0),'A pending legacy records still exist');
  const remaining=page.getByRole('button',{name:'恢复到本学期'});
  if(!(await remaining.first().isVisible()))await legacy.click();
  while(await remaining.count()) await remaining.first().click();
