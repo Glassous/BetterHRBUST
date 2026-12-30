@@ -1,6 +1,7 @@
 package com.glassous.betterhrbust.data.repository
 
 import android.util.Log
+import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,6 +38,11 @@ class FeedbackRepository(
 ) {
     companion object {
         private const val TAG = "FeedbackRepository"
+
+        private fun validServerTime(value: String?): Boolean {
+            if (value.isNullOrBlank()) return false
+            return runCatching { OffsetDateTime.parse(value) }.isSuccess
+        }
 
         /** 后端服务地址（与 Web/Admin 端同源反代到 /api 的 Go 服务）。 */
         const val BASE_URL = "https://bthadmin.vodyanitsa.top"
@@ -148,14 +154,15 @@ class FeedbackRepository(
                         )
                     }
 
-                    !response.isSuccessful || envelope.data?.id.isNullOrBlank() -> {
+                    !response.isSuccessful || envelope.data?.id.isNullOrBlank() ||
+                        !validServerTime(envelope.data?.createdAt) -> {
                         Log.w(TAG, "反馈提交未收到有效回执：HTTP ${response.code}")
                         Result.failure(IOException("未收到有效提交回执，请勿立即重复提交"))
                     }
 
                     else -> {
                         val receipt = requireNotNull(envelope.data)
-                        Result.success(FeedbackReceipt(receipt.id, receipt.createdAt))
+                        Result.success(FeedbackReceipt(receipt.id.trim(), receipt.createdAt))
                     }
                 }
             }
