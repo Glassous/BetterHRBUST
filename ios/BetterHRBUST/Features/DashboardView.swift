@@ -385,7 +385,7 @@ struct DashboardView: View {
                             }
                         }
                         if plan.entries.count > 3 {
-                            Text(L10n.isEnglish ? "\(plan.entries.count - 3) more classes · Tap for full schedule" : "还有 \(plan.entries.count - 3) 节课程 · 点击查看完整课表")
+                            Text(L10n.isEnglish ? "+\(plan.entries.count - 3) more · Tap for full schedule" : "还有 \(plan.entries.count - 3) 节课程 · 点击查看完整课表")
                                 .font(.caption2)
                                 .foregroundStyle(.white.opacity(0.76))
                         }

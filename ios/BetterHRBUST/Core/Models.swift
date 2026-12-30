@@ -229,11 +229,24 @@ struct RecommendStats: Equatable {
     var unknownCount: Int = 0
     var retakeWithinLimit: Bool? { retakeLimit.map { retakeCount <= $0 } }
     var statusLabel: String {
-        switch status { case "met": return "当前两项符合"; case "unmet": return "有条件未满足"; case "pending": return "待确认"; default: return "规则待确认" }
+        switch status {
+        case "met": return L10n.t("当前两项符合", "Both criteria met")
+        case "unmet": return L10n.t("有条件未满足", "Criteria not met")
+        case "pending": return L10n.t("待确认", "Pending")
+        default: return L10n.t("规则待确认", "Rule unconfirmed")
+        }
     }
-    var scopeLabel: String { policy?.title ?? "未匹配学院细则 · 显示必修记录" }
-    var retakeText: String { courseCount == 0 && retakeCount == 0 ? "—" : retakeLimit.map { "\(retakeCount)/\($0) 门" } ?? "\(retakeCount) 门" }
-    var passText: String { failedCount > 0 ? "\(failedCount) 门未通过" : confirmedCount > 0 ? "已确认的成绩均合格" : "暂无已确认成绩" }
+    var scopeLabel: String { policy?.title ?? L10n.t("未匹配学院细则 · 显示必修记录", "No college policy matched · Required courses shown") }
+    var retakeText: String {
+        courseCount == 0 && retakeCount == 0 ? "—" : retakeLimit.map {
+            L10n.isEnglish ? "\(retakeCount)/\($0) courses" : "\(retakeCount)/\($0) 门"
+        } ?? (L10n.isEnglish ? "\(retakeCount) courses" : "\(retakeCount) 门")
+    }
+    var passText: String {
+        if failedCount > 0 { return L10n.isEnglish ? "\(failedCount) failed" : "\(failedCount) 门未通过" }
+        if confirmedCount > 0 { return L10n.t("已确认的成绩均合格", "All confirmed grades passed") }
+        return L10n.t("暂无已确认成绩", "No confirmed grades yet")
+    }
 }
 
 struct RiskStats: Equatable {
@@ -378,8 +391,10 @@ struct ClassroomSlotList {
 
     var matches: [FreeClassroomSlot] { all.filter { $0.span >= minimum } }
     var emptyDescription: String {
-        if let longest = all.map(\.span).max(), longest > 0 { return "有空档，最长 \(longest) 节" }
-        return "未查到空档"
+        if let longest = all.map(\.span).max(), longest > 0 {
+            return L10n.isEnglish ? "Open slots, max \(longest)p" : "有空档，最长 \(longest) 节"
+        }
+        return L10n.t("未查到空档", "No open slots")
     }
 
     func visible(expanded: Bool) -> [FreeClassroomSlot] {
@@ -388,7 +403,10 @@ struct ClassroomSlotList {
     }
 
     static func label(_ slot: FreeClassroomSlot) -> String {
-        slot.span == 1 ? "第 \(slot.start) 节" : "第 \(slot.start)–\(slot.start + slot.span - 1) 节"
+        if L10n.isEnglish {
+            return slot.span == 1 ? "Period \(slot.start)" : "Periods \(slot.start)–\(slot.start + slot.span - 1)"
+        }
+        return slot.span == 1 ? "第 \(slot.start) 节" : "第 \(slot.start)–\(slot.start + slot.span - 1) 节"
     }
 }
 
@@ -519,12 +537,14 @@ enum PortalCatalog {
         UsefulArticle(id: "3453", title: "教学工作要点（三）", tag: "要点")
     ]
 
-    static let nativeEntries: [NativeEntry] = [
-        NativeEntry(moduleId: 2050, name: "学生选课", description: "选课、退课与课节分组", note: "非选课期进入会提示「现在不能选课」", icon: "checkmark.rectangle.stack"),
-        NativeEntry(moduleId: 2090, name: "等级考试报名", description: "四六级等等级考试报名与取消", note: "报名条件与时间由考试通知决定", icon: "doc.badge.plus"),
-        NativeEntry(moduleId: 2010, name: "重修重考报名", description: "重修、重考、补考与缓考申请", note: "管理员同意后不可自行取消", icon: "arrow.triangle.2.circlepath"),
-        NativeEntry(moduleId: 155, name: "修改密码", description: "教务在线登录密码修改", note: "会真实修改账号密码，请谨慎操作", icon: "key.fill")
-    ]
+    static var nativeEntries: [NativeEntry] {
+        [
+            NativeEntry(moduleId: 2050, name: L10n.t("学生选课", "Course Registration"), description: L10n.t("选课、退课与课节分组", "Add, drop, and section grouping"), note: L10n.t("非选课期进入会提示「现在不能选课」", "Outside the registration window the portal shows “Course registration is not open right now”"), icon: "checkmark.rectangle.stack"),
+            NativeEntry(moduleId: 2090, name: L10n.t("等级考试报名", "Proficiency Exam Registration"), description: L10n.t("四六级等等级考试报名与取消", "CET-4/6 and other proficiency exam sign-up and cancellation"), note: L10n.t("报名条件与时间由考试通知决定", "Eligibility and dates follow the official exam notice"), icon: "doc.badge.plus"),
+            NativeEntry(moduleId: 2010, name: L10n.t("重修重考报名", "Retake & Makeup Registration"), description: L10n.t("重修、重考、补考与缓考申请", "Retake, makeup exam, and deferred exam requests"), note: L10n.t("管理员同意后不可自行取消", "Cannot cancel yourself after an administrator approves"), icon: "arrow.triangle.2.circlepath"),
+            NativeEntry(moduleId: 155, name: L10n.t("修改密码", "Change Password"), description: L10n.t("教务在线登录密码修改", "Change the Academic Portal sign-in password"), note: L10n.t("会真实修改账号密码，请谨慎操作", "This changes the real account password; proceed carefully"), icon: "key.fill")
+        ]
+    }
 
     static func nativeEntryPath(moduleId: Int) -> String {
         "accessModule.do?moduleId=\(moduleId)"
@@ -743,7 +763,7 @@ enum ConnectionMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .direct: return L10n.t("校园网直连", "Campus Direct")
-        case .atrust: return L10n.t("校外 aTrust", "Off-Campus aTrust VPN")
+        case .atrust: return L10n.t("校外 aTrust", "aTrust VPN")
         case .custom: return L10n.t("自定义", "Custom")
         }
     }

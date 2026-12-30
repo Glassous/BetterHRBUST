@@ -116,8 +116,10 @@ enum ExamCalendarExport {
         let events = exams.compactMap(event)
         var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BetterHRBUST//Exams//ZH", "CALSCALE:GREGORIAN"]
         for e in events {
-            let title = "考试: " + e.exam.courseName + (e.allDay != nil ? "（时间待定）" : "")
-            lines += ["BEGIN:VEVENT", "UID:\(stableUid(title,e))", "DTSTAMP:\(format(now))"]
+            // The UID stays derived from the Chinese title so it matches other platforms in any language.
+            let uidTitle = "考试: " + e.exam.courseName + (e.allDay != nil ? "（时间待定）" : "")
+            let title = L10n.t("考试: ", "Exam: ") + e.exam.courseName + (e.allDay != nil ? L10n.t("（时间待定）", " (Time TBD)") : "")
+            lines += ["BEGIN:VEVENT", "UID:\(stableUid(uidTitle,e))", "DTSTAMP:\(format(now))"]
             if let day = e.allDay {
                 lines += ["DTSTART;VALUE=DATE:\(format(day,day:true))", "TRANSP:TRANSPARENT"]
             } else if let start = e.start {
@@ -125,7 +127,7 @@ enum ExamCalendarExport {
                 if let end = e.end { lines += ["DTEND:\(format(end))"] }
             }
             lines += ["SUMMARY:\(escape(title))", "LOCATION:\(escape(e.exam.location))",
-                      "DESCRIPTION:\(escape((e.exam.property + " 时间:" + e.exam.time).trimmingCharacters(in: .whitespacesAndNewlines)))"]
+                      "DESCRIPTION:\(escape((e.exam.property + L10n.t(" 时间:", " Time: ") + e.exam.time).trimmingCharacters(in: .whitespacesAndNewlines)))"]
             if e.allDay == nil {
                 lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT30M", "DESCRIPTION:\(escape(title))", "END:VALARM"]
             }

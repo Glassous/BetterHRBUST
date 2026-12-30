@@ -10,19 +10,29 @@ struct TimetableView: View {
     @State private var optionsScope: TimetableAcademicScope?
     @State private var legacyToRestore: TimetableLegacyItem?
     @State private var restoreError = ""
-    @State private var editorScope: TimetableAcademicScope?
     @State private var selectedCell: TimetableCell?
     @State private var selectedUnarranged: UnarrangedCourse?
     @State private var selectedLessonIndex: Int = 0
-    @State private var showAdd = false
-    @State private var addPrefillName = ""
-    @State private var addPrefillTeacher = ""
-    @State private var addDay = 1
-    @State private var addSection = 1
-    @State private var editingCustom: CustomCourseEntry?
+    @State private var addRequest: AddCourseRequest?
+    @State private var editRequest: EditCustomRequest?
     @State private var rescheduleRequest: RescheduleRequest?
     @State private var pendingMove: TimetableCell?
     @State private var toastMessage = ""
+
+    private struct AddCourseRequest: Identifiable {
+        var id = UUID()
+        var day: Int
+        var section: Int
+        var prefillName: String
+        var prefillTeacher: String
+        var expectedScope: TimetableAcademicScope?
+    }
+
+    private struct EditCustomRequest: Identifiable {
+        var id = UUID()
+        var entry: CustomCourseEntry
+        var expectedScope: TimetableAcademicScope?
+    }
 
     private struct RescheduleRequest: Identifiable {
         var id = UUID()
@@ -181,8 +191,7 @@ struct TimetableView: View {
                         week: app.selectedWeek,
                         onClose: { selectedCell = nil },
                         onEditCustom: { entry in
-                            editorScope = app.timetableEditingScope
-                            editingCustom = entry
+                            editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
                         },
                         onReschedule: { target in
                             rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
@@ -207,8 +216,7 @@ struct TimetableView: View {
                 cell: cell,
                 week: app.selectedWeek,
                 onEditCustom: { entry in
-                    editorScope = app.timetableEditingScope
-                    editingCustom = entry
+                    editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
                 },
                 onReschedule: { target in
                     rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
@@ -220,18 +228,24 @@ struct TimetableView: View {
                 openAddSheet(day: app.selectedDay, section: 1, name: item.courseName, teacher: item.teacher)
             }
         }
-        .sheet(isPresented: $showAdd) {
+        .sheet(item: $addRequest) { req in
             CustomCourseEditorSheet(
-                prefillName: addPrefillName,
-                prefillTeacher: addPrefillTeacher,
+                prefillName: req.prefillName,
+                prefillTeacher: req.prefillTeacher,
                 initialWeek: app.selectedWeek,
-                initialDay: addDay,
-                initialSection: addSection,
-                expectedScope: editorScope
+                initialDay: req.day,
+                initialSection: req.section,
+                expectedScope: req.expectedScope
             )
         }
-        .sheet(item: $editingCustom) { entry in
-            CustomCourseEditorSheet(editingEntry: entry, initialWeek: app.selectedWeek, initialDay: entry.day, initialSection: entry.sectionIndex, expectedScope: editorScope)
+        .sheet(item: $editRequest) { req in
+            CustomCourseEditorSheet(
+                editingEntry: req.entry,
+                initialWeek: app.selectedWeek,
+                initialDay: req.entry.day,
+                initialSection: req.entry.sectionIndex,
+                expectedScope: req.expectedScope
+            )
         }
         .sheet(item: $rescheduleRequest) { req in
             RescheduleCourseSheet(
@@ -791,8 +805,7 @@ struct TimetableView: View {
                     week: app.selectedWeek,
                     onClose: { selectedCell = nil },
                     onEditCustom: { entry in
-                        editorScope = app.timetableEditingScope
-                        editingCustom = entry
+                        editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
                     },
                     onReschedule: { target in
                         rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
@@ -1138,7 +1151,7 @@ struct TimetableView: View {
                                 lessonMetaChip(icon: "graduationcap", text: L10n.creditsLabel(credit))
                             }
                             if !cell.hoursType.isEmpty {
-                                lessonMetaChip(icon: "tag", text: cell.hoursType)
+                                lessonMetaChip(icon: "tag", text: cell.hoursType == "实验" ? L10n.t("实验", "Lab") : (cell.hoursType == "自定" ? L10n.t("自定", "Custom") : cell.hoursType))
                             }
                         }
                     }
@@ -1410,11 +1423,12 @@ struct TimetableView: View {
     }
 
     private func openAddSheet(day: Int, section: Int, name: String = "", teacher: String = "") {
-        editorScope = app.timetableEditingScope
-        addDay = day
-        addSection = section
-        addPrefillName = name
-        addPrefillTeacher = teacher
-        showAdd = true
+        addRequest = AddCourseRequest(
+            day: day,
+            section: section,
+            prefillName: name,
+            prefillTeacher: teacher,
+            expectedScope: app.timetableEditingScope
+        )
     }
 }

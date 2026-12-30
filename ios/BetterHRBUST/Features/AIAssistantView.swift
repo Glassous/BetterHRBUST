@@ -570,10 +570,12 @@ struct AIAssistantView: View {
     }
 
     private func prefersEnglishReply(for text: String) -> Bool {
-        let hasCJK = text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-        let hasLatin = text.unicodeScalars.contains { (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value) }
-        if hasCJK && !hasLatin { return false }
-        if hasLatin && !hasCJK { return true }
+        let cjkCount = text.unicodeScalars.filter { (0x4E00...0x9FFF).contains($0.value) }.count
+        let latinWords = text.split { !$0.isLetter }.filter { token in
+            token.unicodeScalars.allSatisfy { (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value) }
+        }.count
+        if cjkCount > 0 && cjkCount >= latinWords { return false }
+        if latinWords > cjkCount { return true }
         return L10n.isEnglish
     }
 
@@ -669,7 +671,7 @@ struct AIAssistantView: View {
         if !cells.isEmpty {
             let summary = cells.prefix(16).map {
                 L10n.isEnglish
-                    ? "D\($0.day) B\($0.sectionIndex): \($0.courseName) @ \($0.location)"
+                    ? "\(L10n.weekdayShort($0.day)) Block \($0.sectionIndex): \($0.courseName) @ \($0.location)"
                     : "周\($0.day)第\($0.sectionIndex)节:\($0.courseName)@\($0.location)"
             }.joined(separator: L10n.isEnglish ? "; " : "；")
             lines.append(L10n.isEnglish ? "This Week's Schedule: \(summary)" : "本周课表：\(summary)")

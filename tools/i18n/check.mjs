@@ -5,6 +5,7 @@
  * 1. Key parity between zh-CN.json and en.json (in shared/i18n and platform mirrors)
  * 2. Placeholder parity ({name}, %1$d, %s, etc.)
  * 3. Valid JSON syntax for iOS Localizable.xcstrings (if present)
+ * 4. Inline L10n.t(zh, en) pairs in iOS Swift sources
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,6 +90,31 @@ function checkXcstrings(rel) {
   }
 }
 
+// iOS UI text lives in L10n.t("中文", "English") calls, so check those pairs directly.
+function checkSwiftPairs(rel) {
+  const dir = path.join(root, rel);
+  if (!fs.existsSync(dir)) return 0;
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.swift'));
+  const literal = '"((?:[^"\\\\\\n]|\\\\.)*)"';
+  const pair = new RegExp(`L10n\\.t\\(\\s*${literal}\\s*,\\s*${literal}\\s*\\)`, 'g');
+  let count = 0;
+  let errors = 0;
+  for (const file of files) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const m of src.matchAll(pair)) {
+      count++;
+      const [, zh, en] = m;
+      if (!en.trim() || /[\u4e00-\u9fff]/.test(en)) {
+        const line = src.slice(0, m.index).split('\n').length;
+        console.error(`[FAIL] ${rel}/${file}:${line}: invalid English for "${zh}": "${en}"`);
+        errors++;
+      }
+    }
+  }
+  if (errors === 0) console.log(`[OK] ${rel}: ${count} L10n.t pairs verified`);
+  return errors;
+}
+
 let totalErrors = 0;
 totalErrors += checkPair('shared/i18n', 'shared/i18n/zh-CN.json', 'shared/i18n/en.json');
 totalErrors += checkPair('core/i18n', 'core/i18n/locales/zh-CN.json', 'core/i18n/locales/en.json');
@@ -96,6 +122,8 @@ totalErrors += checkPair('web/src/i18n', 'web/src/i18n/zh-CN.json', 'web/src/i18
 totalErrors += checkPair('admin/src/i18n', 'admin/src/i18n/zh-CN.json', 'admin/src/i18n/en.json');
 totalErrors += checkPair('landing/src/i18n', 'landing/src/i18n/zh-CN.json', 'landing/src/i18n/en.json');
 totalErrors += checkXcstrings('ios/BetterHRBUST/Resources/Localizable.xcstrings');
+totalErrors += checkXcstrings('ios/BetterHRBUST/Resources/InfoPlist.xcstrings');
+totalErrors += checkSwiftPairs('ios/BetterHRBUST');
 
 if (totalErrors > 0) {
   console.error(`\ni18n check failed with ${totalErrors} error(s).`);

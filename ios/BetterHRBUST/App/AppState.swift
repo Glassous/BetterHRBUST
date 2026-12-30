@@ -52,6 +52,8 @@ final class AppState: ObservableObject {
     @Published var syncBannerText = ""
     @Published var syncBannerIsError = false
     @Published var captchaImage: UIImage?
+    @Published var captchaLoading = false
+    @Published var captchaFailed = false
     #if DEBUG
     @Published var demoCaptchaCode = MockData.captcha
     #endif
@@ -585,6 +587,9 @@ final class AppState: ObservableObject {
 
     func refreshCaptcha() async {
         lastError = ""
+        captchaLoading = true
+        captchaFailed = false
+        defer { captchaLoading = false }
         #if DEBUG
         if isDemoMode || ProcessInfo.processInfo.arguments.contains("-login") {
             demoCaptchaCode = MockData.captcha
@@ -595,12 +600,21 @@ final class AppState: ObservableObject {
         if connectionMode == .atrust && !atrust.status.connected {
             lastError = L10n.t("请先连接校外 aTrust，再获取教务验证码。", "Connect Off-Campus aTrust VPN before fetching the captcha.")
             captchaImage = nil
+            captchaFailed = true
             return
         }
         do {
             let data = try await http.downloadCaptcha()
-            captchaImage = UIImage(data: data)
+            if let img = UIImage(data: data) {
+                captchaImage = img
+                captchaFailed = false
+            } else {
+                captchaImage = nil
+                captchaFailed = true
+                lastError = L10n.t("验证码图片无效，请重试。", "Invalid captcha image. Please try again.")
+            }
         } catch {
+            captchaFailed = true
             lastError = (error as? AcademicError)?.errorDescription ?? L10n.t("暂时无法取得教务验证码，请稍后重试。", "Unable to fetch the captcha right now. Please try again.")
         }
     }
@@ -669,7 +683,13 @@ final class AppState: ObservableObject {
             #endif
             let observed = TimetableAcademicScope.verify(realm: timetableRealm, account: self.username,
                 profileAccount: info.studentNumber, context: context, calendar: SchoolCalendar.load(), now: Date())
-            observeTimetableTerm(observed, clearUnverified: true)
+            observeTimetableTerm(observed, context: context)
+            // Same account signing in again: keep the cached term when the context page is temporarily unusable.
+            if observed == nil, context.studentId.isEmpty, let kept = timetable.verifiedScope {
+                self.studentId = kept.studentId
+                self.year = kept.year
+                self.term = kept.term
+            }
             self.sessionExpired = false
             self.showSessionBanner = false
             self.academicInitializedForStudent = ""
@@ -711,9 +731,14 @@ final class AppState: ObservableObject {
         courses = []
         curriculum = CurriculumPlanResult()
         exams = []
+        notices = []
+        evaluations = []
+        classroomRooms = []
         examHistoryOwner = ""
         examHistoryComplete = false
         reloadScopedOverrides()
+        // Legacy local classes are user data and may not have been migrated, so signing out keeps them.
+        CacheStore.clearAcademic(keepLegacyOverrides: true)
         #if DEBUG
         isDemoMode = false
         #endif
@@ -779,7 +804,6 @@ final class AppState: ObservableObject {
             guard requestEpoch == timetableEpoch, isLoggedIn, examGeneration == examHistoryGeneration else { return }
             let parsedProfile = AcademicParsers.parsePersonalInfo(profileHtml)
             guard !syncingAccount.isEmpty && parsedProfile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) == syncingAccount else {
-                observeTimetableTerm(nil, clearUnverified: false)
                 throw AcademicError.sessionExpired
             }
             profile = parsedProfile
@@ -788,10 +812,12 @@ final class AppState: ObservableObject {
             // 2. 获取学生上下文（currcourse 不可用时回退学籍页与成绩页，避免拖垮课表同步）
             var warnings: [String] = []
             var observedTerm: TimetableAcademicScope?
+            var observedContext: StudentContext?
             if let courseHtml = try? await http.get("student/currcourse/currcourse.jsdo", preferred: CharsetDecoder.gbk, sessionSensitive: false),
                !AcademicParsers.isLoginPage(courseHtml) {
                 guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                 let context = AcademicParsers.parseStudentContext(courseHtml)
+                observedContext = context
                 observedTerm = TimetableAcademicScope.verify(realm: timetableRealm, account: username,
                     profileAccount: parsedProfile.studentNumber, context: context, calendar: SchoolCalendar.load(), now: Date())
                 if !context.studentId.isEmpty { studentId = context.studentId }
@@ -815,7 +841,9 @@ final class AppState: ObservableObject {
                 }
             }
             guard requestEpoch == timetableEpoch, isLoggedIn else { return }
-            observeTimetableTerm(observedTerm, clearUnverified: false)
+            observeTimetableTerm(observedTerm, context: observedContext)
+            // A temporarily unavailable context page should not drop an already verified term.
+            let syncScope = observedTerm ?? (observedContext?.studentId.isEmpty ?? true ? verifiedTimetableScope() : nil)
             if studentId.isEmpty,
                let modifyHtml = try? await http.get("student/studentinfo/studentInfoModifyIndex.do", preferred: CharsetDecoder.gbk, sessionSensitive: false),
                let fallbackId = modifyHtml.firstMatch(#"name=["']stuUserId["'][^>]*value=["'](\d+)["']"#)
@@ -856,11 +884,20 @@ final class AppState: ObservableObject {
                     let timetableHtml = try await http.get(path + "COMBINE", preferred: CharsetDecoder.gbk)
                     guard requestEpoch == timetableEpoch, isLoggedIn else { return }
                     var combine = AcademicParsers.parseTimetable(timetableHtml, expectedRows: 6)
-                    let baseHtml = try await http.get(path + "BASE", preferred: CharsetDecoder.gbk)
+                    var baseResult: TimetableResult?
+                    do {
+                        let baseHtml = try await http.get(path + "BASE", preferred: CharsetDecoder.gbk)
+                        baseResult = AcademicParsers.parseTimetable(baseHtml, expectedRows: 12)
+                    } catch let e as AcademicError {
+                        if case .sessionExpired = e { throw e }
+                        if case .vpnExpired = e { throw e }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {}
                     guard requestEpoch == timetableEpoch, isLoggedIn else { return }
-                    var base = AcademicParsers.parseTimetable(baseHtml, expectedRows: 12)
-                    if TimetableAcademicScope.verifyTables(combine: combine, base: base) {
-                        if let scope = observedTerm, scope.studentId == studentId && scope.year == year && scope.term == term {
+                    let keptScope = verifiedTimetableScope().flatMap { $0.year == year && $0.term == term ? $0 : nil }
+                    if var base = baseResult, TimetableAcademicScope.verifyTables(combine: combine, base: base) {
+                        if let scope = syncScope, scope.studentId == studentId && scope.year == year && scope.term == term {
                             let pair = UUID().uuidString
                             combine.verifiedScope = scope
                             combine.syncPairID = pair
@@ -870,7 +907,19 @@ final class AppState: ObservableObject {
                         timetable = combine
                         baseTimetable = base
                         reloadScopedOverrides()
+                    } else if keptScope != nil {
+                        // Keep the last verified pair of this term so local classes stay visible and editable.
+                        warnings.append(L10n.t("课表", "Schedule"))
+                    } else if combine.completeGrid == true
+                                || (timetable.cells.isEmpty && !(combine.cells.isEmpty && combine.unarranged.isEmpty)) {
+                        // Keep showing the fetched COMBINE timetable, but leave editing disabled until BASE verifies.
+                        combine.verifiedScope = nil
+                        timetable = combine
+                        baseTimetable = TimetableResult()
+                        reloadScopedOverrides()
+                        warnings.append(L10n.t("课表校验", "Schedule verification"))
                     } else {
+                        // Error pages parse to an empty grid and must not replace the cached timetable.
                         warnings.append(L10n.t("课表", "Schedule"))
                     }
                 } catch let e as AcademicError {
@@ -957,12 +1006,10 @@ final class AppState: ObservableObject {
             showSessionBanner = false
             lastSyncAt = Date()
             lastError = ""
-            if manual {
-                if warnings.isEmpty {
-                    showSyncBanner(L10n.t("同步完成", "Sync Complete"), isError: false)
-                } else {
-                    showSyncBanner(L10n.isEnglish ? "Sync complete (not updated: \(warnings.joined(separator: ", ")))" : "同步完成（部分项未更新：\(warnings.joined(separator: "、"))）", isError: false)
-                }
+            if !warnings.isEmpty {
+                showSyncBanner(L10n.isEnglish ? "Sync complete (not updated: \(warnings.joined(separator: ", ")))" : "同步完成（部分项未更新：\(warnings.joined(separator: "、"))）", isError: false)
+            } else if manual {
+                showSyncBanner(L10n.t("同步完成", "Sync Complete"), isError: false)
             }
             persistCache()
             persistPreferences()
@@ -1302,19 +1349,22 @@ final class AppState: ObservableObject {
         activeTermScope = verifiedTimetableScope()
     }
 
-    private func observeTimetableTerm(_ observed: TimetableAcademicScope?, clearUnverified: Bool) {
-        let previous = timetable.verifiedScope
-        if let observed, previous?.archiveKey != observed.archiveKey {
+    /// Drops the cached timetable only when the portal reports a different student or term.
+    private func observeTimetableTerm(_ observed: TimetableAcademicScope?, context: StudentContext?) {
+        guard let previous = timetable.verifiedScope else { return reloadScopedOverrides() }
+        func differs(_ new: String, _ old: String) -> Bool { !new.isEmpty && new != old }
+        let changed: Bool
+        if let observed {
+            changed = previous.archiveKey != observed.archiveKey
+        } else if let context, !context.studentId.isEmpty {
+            changed = differs(context.studentId, previous.studentId) || differs(context.year, previous.year)
+                || differs(context.term, previous.term)
+        } else {
+            changed = false
+        }
+        if changed {
             timetable = TimetableResult()
             baseTimetable = TimetableResult()
-        } else if observed == nil {
-            if clearUnverified {
-                timetable = TimetableResult()
-                baseTimetable = TimetableResult()
-            } else {
-                timetable.verifiedScope = nil
-                baseTimetable.verifiedScope = nil
-            }
         }
         reloadScopedOverrides()
     }

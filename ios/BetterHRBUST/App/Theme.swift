@@ -123,7 +123,10 @@ struct IconTile: View {
 
 #if DEBUG
 struct DemoBanner: View {
+    @EnvironmentObject var app: AppState
+
     var body: some View {
+        let _ = app.effectiveLanguage
         Label(L10n.t("当前为演示数据，不连接真实教务", "Demo data active — not connected to the live Academic Portal"), systemImage: "info.circle.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
@@ -204,9 +207,60 @@ extension String {
     }
 }
 
-func formatCleanNumber(_ value: Double) -> String {
-    if value.rounded() == value {
-        return String(Int(value))
+// MARK: - Reusable Full Language Picker Menu
+
+/// Full selectable language menu (`跟随系统` / `System Default`, `简体中文`, `English`).
+/// Intentionally NOT a binary toggle so users can always switch back to System Default.
+struct LanguagePickerMenu: View {
+    @EnvironmentObject var app: AppState
+    var compact: Bool = false
+
+    private var selectionBinding: Binding<AppLanguage> {
+        Binding(
+            get: { app.languagePreference },
+            set: { app.setLanguage($0) }
+        )
     }
-    return String(format: "%.1f", value)
+
+    var body: some View {
+        Menu {
+            Picker(L10n.t("语言", "Language"), selection: selectionBinding) {
+                ForEach(AppLanguage.allCases) { option in
+                    Text(option.pickerOptionLabel).tag(option)
+                }
+            }
+        } label: {
+            if compact {
+                HStack(spacing: 4) {
+                    Image(systemName: "globe")
+                        .font(.caption.weight(.semibold))
+                    Text(app.languagePreference.menuLabel)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+            } else {
+                HStack(spacing: 12) {
+                    IconTile(systemImage: "globe", tint: .blue, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("语言", "Language"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Text(app.languagePreference.pickerOptionLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .accessibilityLabel(L10n.t("语言", "Language"))
+        .accessibilityIdentifier("language-picker")
+    }
 }

@@ -11,21 +11,21 @@ enum AcademicParsers {
     }
 
     static func parseLoginFailureReason(_ html: String?) -> String {
-        guard let html, !html.isEmpty else { return "登录失败，请检查学号与密码" }
+        guard let html, !html.isEmpty else { return L10n.t("登录失败，请检查学号与密码", "Sign-in failed. Please check your student ID and password.") }
         let text = (try? SwiftSoup.parse(html).text()) ?? html
         if text.range(of: #"锁定|已冻结|已禁用|accountLocked"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return "账号已被系统锁定，请稍后再试"
+            return L10n.t("账号已被系统锁定，请稍后再试", "This account is locked. Please try again later.")
         }
         if text.range(of: #"用户不存在|学号不存在|用户名不存在"#, options: .regularExpression) != nil {
-            return "该学号不存在"
+            return L10n.t("该学号不存在", "This student ID does not exist.")
         }
         if text.range(of: #"验证码\s*(?:输入|校验|验证)?\s*(错误|已?过期|失效|不正确|无效)|captcha\s*(invalid|incorrect|expired)"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return "验证码错误或已过期，请刷新重试"
+            return L10n.t("验证码错误或已过期，请刷新重试", "Verification code is incorrect or expired. Refresh and try again.")
         }
         if text.range(of: #"密码\s*(?:输入)?\s*(错误|不正确|无效)|badCredentials|Bad credentials"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return "学号或密码错误"
+            return L10n.t("学号或密码错误", "Incorrect student ID or password.")
         }
-        return "登录失败，请检查学号与密码"
+        return L10n.t("登录失败，请检查学号与密码", "Sign-in failed. Please check your student ID and password.")
     }
 
     static func parseStudentContext(_ html: String) -> StudentContext {
@@ -359,12 +359,12 @@ enum AcademicParsers {
 
     // Only return a complete history. The caller commits after this function succeeds.
     static func fetchCompleteExamHistory(readPage: (Int) async throws -> String) async throws -> [ExamItem] {
-        func failure(_ message: String) -> AcademicError { .message(message + "，已保留本地考试历史") }
+        func failure(_ message: String) -> AcademicError { .message(message + L10n.t("，已保留本地考试历史", ". Local exam history was kept.")) }
         func read(_ number: Int) async throws -> (ExamPage, ExamPagination) {
             let html = try await readPage(number)
             if isLoginPage(html) { throw AcademicError.sessionExpired }
             guard let page = parseExamHistoryPage(html), let pagination = page.pagination else {
-                throw failure("第 \(number) 页考试记录或分页信息无法识别")
+                throw failure(L10n.t("第 \(number) 页考试记录或分页信息无法识别", "Exam records or pagination on page \(number) could not be read"))
             }
             return (page, pagination)
         }
@@ -374,7 +374,7 @@ enum AcademicParsers {
             ((scope.current == 0 && scope.pages == 0) || (scope.current == 1 && scope.pages == 1)) { return history }
         guard scope.current == 1, (1...10_000).contains(scope.total), (1...100).contains(scope.pages),
               scope.pages <= scope.total, !history.isEmpty, history.count <= scope.total else {
-            throw failure("全部考试分页信息与记录不一致")
+            throw failure(L10n.t("全部考试分页信息与记录不一致", "All Exams pagination does not match the records"))
         }
         func key(_ exam: ExamItem) -> [String] { [exam.courseId, exam.courseName, exam.time, exam.location, exam.property] }
         var seen = Set(history.map(key))
@@ -383,15 +383,15 @@ enum AcademicParsers {
                 let (page, metadata) = try await read(number)
                 guard metadata.current == number, metadata.total == scope.total, metadata.pages == scope.pages,
                       !page.exams.isEmpty, history.count + page.exams.count <= scope.total else {
-                    throw failure("全部考试分页在读取过程中发生变化")
+                    throw failure(L10n.t("全部考试分页在读取过程中发生变化", "All Exams pagination changed while reading"))
                 }
                 let keys = page.exams.map(key)
-                guard !keys.contains(where: seen.contains) else { throw failure("全部考试返回重复或重叠分页") }
+                guard !keys.contains(where: seen.contains) else { throw failure(L10n.t("全部考试返回重复或重叠分页", "All Exams returned duplicate or overlapping pages")) }
                 seen.formUnion(keys)
                 history.append(contentsOf: page.exams)
             }
         }
-        guard history.count == scope.total else { throw failure("全部考试记录数与声明总数不一致") }
+        guard history.count == scope.total else { throw failure(L10n.t("全部考试记录数与声明总数不一致", "All Exams record count does not match the declared total")) }
         return history
     }
 

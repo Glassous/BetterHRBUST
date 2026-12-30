@@ -60,7 +60,7 @@ enum CharsetDecoder {
 enum L10n {
  static func t(_ zh: String, _ en: String) -> String { zh }
 }
-'''+m[m.index('enum AcademicError: LocalizedError'):]+g[g.index('extension String {'):g.index('extension ScoreItem:')])
+'''+m[m.index('enum AcademicError: LocalizedError'):m.index('/// The account realm')]+g[g.index('extension String {'):g.index('extension ScoreItem:')])
 swift=os.environ.get('SWIFTC','swiftc')
 subprocess.run([str(swift),'-swift-version','5','-o',str(dest/'runner'),*[str(x) for x in dest.glob('*.swift')],str(r/'ios/scripts/ATrustOnlineProofFixture.swift')],check=True)
 subprocess.run([str(dest/'runner')],check=True)

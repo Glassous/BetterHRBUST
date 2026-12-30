@@ -49,3 +49,4 @@ targets:
         CODE_SIGN_IDENTITY: ""
         DEVELOPMENT_TEAM: ""
         ENABLE_PREVIEWS: YES
+    scheme: {}

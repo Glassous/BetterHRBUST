@@ -315,16 +315,26 @@ struct ClassroomsView: View {
     @ViewBuilder
     private var summaryBar: some View {
         if !app.classroomRooms.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            let pills = HStack(spacing: 8) {
+                StatusPill(text: currentBuildingName, color: AppTheme.brand)
+                StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
+                StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
+            }
+            let summary = Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) all-day free · \(studyableCount) with 2+ free" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    StatusPill(text: currentBuildingName, color: AppTheme.brand)
-                    StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
-                    StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
-                    Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) free all day · \(studyableCount) with 2+ open periods" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    pills
+                    summary.lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) { pills }
+                    summary.fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
         }
     }
@@ -336,10 +346,13 @@ struct ClassroomsView: View {
                     Picker(L10n.t("教学区", "Campus"), selection: $area) {
                         ForEach(app.classroomOptions.areas) { Text($0.label).tag($0.value) }
                     }
+                    .lineLimit(1)
                     Spacer()
                     Picker(L10n.t("教学楼", "Building"), selection: $building) {
                         ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     Button {
                         if isDefaultBuilding {
                             app.defaultAreaId = ""
@@ -1394,7 +1407,7 @@ struct TeachingProcessView: View {
                     }
                 }
                 if progress.week != nil {
-                    Text(currentLabel ?? L10n.t("原表未列本周安排", "Not listed for this week"))
+                    Text(currentLabel.map(TeachingProcessDecoder.displayStageLabel) ?? L10n.t("原表未列本周安排", "Not listed for this week"))
                         .font(.headline)
                         .foregroundStyle(AppTheme.brand)
                 }
@@ -1409,7 +1422,7 @@ struct TeachingProcessView: View {
                             .font(.caption.weight(isCurrent ? .bold : .medium))
                             .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
                             .frame(width: 60, alignment: .leading)
-                        Text(stage ?? L10n.t("原表未列安排", "Not listed"))
+                        Text(stage.map(TeachingProcessDecoder.displayStageLabel) ?? L10n.t("原表未列安排", "Not listed"))
                             .font(.caption.weight(isCurrent ? .semibold : .regular))
                         Spacer()
                         Text("\(week.mon)~\(week.sun)")

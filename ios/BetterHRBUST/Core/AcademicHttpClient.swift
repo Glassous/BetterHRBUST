@@ -197,7 +197,7 @@ final class AcademicHttpClient {
         let (data, response) = try await request(url: url, method: "GET", body: nil, contentType: nil, referer: referer, sessionSensitive: false, preferred: .utf8, baseSnapshot: baseSnapshot)
         let type = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         if !type.contains("image") && data.count < 20 {
-            throw AcademicError.message("验证码图片无效，请重新获取")
+            throw AcademicError.message(L10n.t("验证码图片无效，请重新获取", "Captcha image is invalid. Please fetch a new one."))
         }
         return data
     }
@@ -333,12 +333,12 @@ final class AcademicHttpClient {
 
     private func resolveRequestUrl(_ path: String, baseSnapshot: String) throws -> URL {
         guard let base = URL(string: baseSnapshot) else {
-            throw AcademicError.message("教务地址无效")
+            throw AcademicError.message(L10n.t("教务地址无效", "Invalid Academic Portal URL"))
         }
         let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
         let resolved: URL
         if path.hasPrefix("http://") || path.hasPrefix("https://") {
-            guard let parsed = URL(string: path) else { throw AcademicError.message("教务地址无效") }
+            guard let parsed = URL(string: path) else { throw AcademicError.message(L10n.t("教务地址无效", "Invalid Academic Portal URL")) }
             if aTrustContext,
                parsed.host?.lowercased() == "jwzx.hrbust.edu.cn",
                isAllowedPath(parsed.path, base: base),
@@ -351,13 +351,13 @@ final class AcademicHttpClient {
             let origin = URL(string: "\(base.scheme ?? "http")://\(base.host ?? "jwzx.hrbust.edu.cn")\(base.port.map { ":\($0)" } ?? "")/")
             let cleaned = path.hasPrefix("/") ? path : "/\(path)"
             guard let portalUrl = URL(string: cleaned, relativeTo: origin)?.absoluteURL else {
-                throw AcademicError.message("门户地址无效")
+                throw AcademicError.message(L10n.t("门户地址无效", "Invalid portal URL"))
             }
             resolved = portalUrl
         } else {
             let trimmed = path.hasPrefix("/academic/") ? String(path.dropFirst("/academic/".count)) : path
             guard let academicUrl = URL(string: trimmed, relativeTo: base)?.absoluteURL else {
-                throw AcademicError.message("教务地址无效")
+                throw AcademicError.message(L10n.t("教务地址无效", "Invalid Academic Portal URL"))
             }
             resolved = academicUrl
         }
@@ -366,19 +366,19 @@ final class AcademicHttpClient {
               resolved.password == nil,
               isAllowedPath(resolved.path, base: base),
               let normalized = rewriteOrigin(resolved, to: base) else {
-            throw AcademicError.message("拒绝请求非同源教务地址")
+            throw AcademicError.message(L10n.t("拒绝请求非同源教务地址", "Refused a cross-origin Academic Portal request"))
         }
         return normalized
     }
 
     private func resolveRedirectTarget(_ target: URL, baseSnapshot: String) throws -> URL {
         guard let base = URL(string: baseSnapshot) else {
-            throw AcademicError.message("教务地址无效")
+            throw AcademicError.message(L10n.t("教务地址无效", "Invalid Academic Portal URL"))
         }
         let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
         if aTrustContext && ATrustClient.isATrustLoginRedirect(target) {
             onVpnExpired?()
-            throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+            throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
         }
         if aTrustContext && ATrustClient.isATrustVerifyUrl(target) {
             return target
@@ -512,7 +512,7 @@ final class AcademicHttpClient {
             let cookie = cookieHeader(for: current, aTrustContext: aTrustContext)
             if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let (data, response) = try await session.data(for: req)
-            guard let http = response as? HTTPURLResponse else { throw AcademicError.message("无效响应") }
+            guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("无效响应", "Invalid response")) }
             storeCookies(from: http, url: current, aTrustContext: aTrustContext)
             if [301, 302, 303, 307, 308].contains(http.statusCode) {
                 let location = http.value(forHTTPHeaderField: "Location")
@@ -520,21 +520,21 @@ final class AcademicHttpClient {
                 if aTrustContext, let target {
                     if ATrustClient.isATrustLoginRedirect(target) {
                         onVpnExpired?()
-                        throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+                        throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
                     }
                     if currentMethod == "POST" && ATrustClient.isATrustVerifyUrl(target) {
                         onVpnExpired?()
-                        throw AcademicError.vpnExpired("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                        throw AcademicError.vpnExpired(L10n.t("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交", "Off-Campus aTrust VPN ticket needs renewal. Reconnect or refresh before submitting."))
                     }
                 }
                 if currentMethod == "POST" && (http.statusCode == 307 || http.statusCode == 308) {
-                    throw AcademicError.message("教务要求重新提交表单，已停止以避免重复提交")
+                    throw AcademicError.message(L10n.t("教务要求重新提交表单，已停止以避免重复提交", "The Academic Portal asked to resubmit the form. Stopped to avoid a duplicate submit."))
                 }
                 if currentMethod == "POST" && current.path.hasPrefix("/academic/eva/") {
                     return (Data(), http)
                 }
-                guard location != nil else { throw AcademicError.message("教务跳转缺少目标地址") }
-                guard let target else { throw AcademicError.message("教务跳转地址无效") }
+                guard location != nil else { throw AcademicError.message(L10n.t("教务跳转缺少目标地址", "Academic Portal redirect is missing a target URL")) }
+                guard let target else { throw AcademicError.message(L10n.t("教务跳转地址无效", "Academic Portal redirect URL is invalid")) }
                 // 校外登录的 302 可能指向代理之外的门户。Cookie 已保存，
                 // 只跟进教务登录页以读取失败原因，其余落地页交给上层用个人资料接口核验。
                 let cleanTargetPath = target.path.split(separator: ";", maxSplits: 1).first.map(String.init) ?? target.path
@@ -556,7 +556,7 @@ final class AcademicHttpClient {
             }
             if aTrustContext && ATrustClient.isATrustPortalUrl(current) {
                 onVpnExpired?()
-                throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+                throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
             }
             let respContentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
             let isImageResponse = respContentType.hasPrefix("image/")
@@ -566,7 +566,7 @@ final class AcademicHttpClient {
                    let jsVerify = ATrustClient.extractVerifyJsRedirect(html: html, currentUrl: current) {
                     if currentMethod == "POST" {
                         onVpnExpired?()
-                        throw AcademicError.vpnExpired("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交")
+                        throw AcademicError.vpnExpired(L10n.t("校外 aTrust 通票需要续签，请先重新连接或刷新后再提交", "Off-Campus aTrust VPN ticket needs renewal. Reconnect or refresh before submitting."))
                     }
                     current = jsVerify
                     currentMethod = "GET"
@@ -577,7 +577,7 @@ final class AcademicHttpClient {
                 }
                 if aTrustContext && ATrustClient.looksLikeATrustPortalHtml(html) {
                     onVpnExpired?()
-                    throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+                    throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
                 }
                 // 网关跳转、门户地址和壳页已在上方判定；正常教务代理也是 aTrust 子域，这里只判断教务会话。
                 if sessionSensitive && !isAuthEndpoint(url) {
@@ -592,6 +592,6 @@ final class AcademicHttpClient {
             }
             return (data, http)
         }
-        throw AcademicError.message("重定向次数过多")
+        throw AcademicError.message(L10n.t("重定向次数过多", "Too many redirects"))
     }
 }

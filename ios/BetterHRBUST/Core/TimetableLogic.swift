@@ -3,7 +3,7 @@ import Foundation
 enum SectionMode: String, CaseIterable, Identifiable {
     case combine, base
     var id: String { rawValue }
-    var label: String { self == .combine ? "大节" : "小节" }
+    var label: String { self == .combine ? L10n.t("大节", "Block") : L10n.t("小节", "Period") }
 }
 
 enum TimetableViewMode: String, CaseIterable, Identifiable {
@@ -11,9 +11,9 @@ enum TimetableViewMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .week: return "周"
-        case .day: return "日"
-        case .lesson: return "课"
+        case .week: return L10n.t("周", "Wk")
+        case .day: return L10n.t("日", "Day")
+        case .lesson: return L10n.t("课", "List")
         }
     }
 }
@@ -44,8 +44,21 @@ struct TimeSlot: Identifiable {
 
 enum TimetableLogic {
     static let maxTeachingWeek = 20
-    static let dayNames = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-    static let dayShortNames = ["一", "二", "三", "四", "五", "六", "日"]
+    static var dayNames: [String] { (1...7).map { L10n.weekdayShort($0) } }
+    static var dayShortNames: [String] {
+        L10n.isEnglish ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["一", "二", "三", "四", "五", "六", "日"]
+    }
+
+    static func rescheduleSlotLabel(week: Int?, day: Int, section: Int) -> String {
+        let dayName = dayNames[max(0, min(6, day - 1))]
+        let weekPrefix: String
+        if let week {
+            weekPrefix = L10n.isEnglish ? "Week \(week) " : "第\(week)周 "
+        } else {
+            weekPrefix = ""
+        }
+        return "\(weekPrefix)\(dayName) \(L10n.blockLabel(section))"
+    }
 
     static let combineSlots = [
         TimeSlot(period: 1, start: "08:10", end: "09:50"),
@@ -141,20 +154,20 @@ enum TimetableLogic {
 
     static func courseStatusLabel(cell: TimetableCell, week: Int, currentWeek: Int, now: Date = Date()) -> (label: String, isOngoing: Bool, isFinished: Bool) {
         let todayDay = todayDayOfWeek(date: now)
-        if week < currentWeek { return ("已结束", false, true) }
-        if week > currentWeek { return ("后续课程", false, false) }
-        if cell.day < todayDay { return ("已结束", false, true) }
-        if cell.day > todayDay { return ("后续课程", false, false) }
+        if week < currentWeek { return (L10n.t("已结束", "Done"), false, true) }
+        if week > currentWeek { return (L10n.t("后续课程", "Upcoming"), false, false) }
+        if cell.day < todayDay { return (L10n.t("已结束", "Done"), false, true) }
+        if cell.day > todayDay { return (L10n.t("后续课程", "Upcoming"), false, false) }
         let range = slotTimeRange(for: cell)
         guard let s = minutes(from: range.start), let e = minutes(from: range.end) else {
-            return ("今日课程", false, false)
+            return (L10n.t("今日课程", "Today's Class"), false, false)
         }
         let comps = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-        if nowMin >= e { return ("已结束", false, true) }
-        if nowMin >= s { return ("上课中", true, false) }
-        if s - nowMin <= 30 { return ("即将开始", false, false) }
-        return ("待上课", false, false)
+        if nowMin >= e { return (L10n.t("已结束", "Done"), false, true) }
+        if nowMin >= s { return (L10n.t("上课中", "Ongoing"), true, false) }
+        if s - nowMin <= 30 { return (L10n.t("即将开始", "Starting Soon"), false, false) }
+        return (L10n.t("待上课", "Upcoming"), false, false)
     }
 
     static func isCourseActiveInWeek(_ weeksExpr: String?, targetWeek: Int) -> Bool {
@@ -193,16 +206,14 @@ enum TimetableLogic {
             let targetW = move.effectiveTargetWeek
             if move.week == week, let idx = result.firstIndex(where: { $0.id == move.cellId }) {
                 result[idx].isMovedOut = true
-                let destDay = dayNames[max(0, min(6, move.toDay - 1))]
-                let weekPrefix = targetW != move.week ? "第\(targetW)周 " : ""
-                result[idx].movedToLabel = "\(weekPrefix)\(destDay) 第\(move.toSection)大节"
+                result[idx].movedToLabel = rescheduleSlotLabel(week: targetW != move.week ? targetW : nil, day: move.toDay, section: move.toSection)
             }
             if targetW == week, let origin = cells.first(where: { $0.id == move.cellId }) {
                 var moved = origin
                 moved.id = "\(move.cellId)-moved-\(move.id)"
                 moved.day = move.toDay
                 moved.sectionIndex = move.toSection
-                moved.sectionLabel = "第\(move.toSection)大节"
+                moved.sectionLabel = L10n.blockLabel(move.toSection)
                 if let loc = move.newLocation, !loc.isEmpty { moved.location = loc }
                 if let t = move.newTeacher, !t.isEmpty { moved.teacher = t }
                 if let n = move.note, !n.isEmpty { moved.note = n }
@@ -210,9 +221,7 @@ enum TimetableLogic {
                 moved.rescheduleId = move.id
                 moved.isMovedOut = false
                 moved.isCancelled = false
-                let fromDayName = dayNames[max(0, min(6, move.fromDay - 1))]
-                let fromWeekPrefix = targetW != move.week ? "第\(move.week)周 " : ""
-                moved.originSummary = "\(fromWeekPrefix)\(fromDayName) 第\(move.fromSection)大节"
+                moved.originSummary = rescheduleSlotLabel(week: targetW != move.week ? move.week : nil, day: move.fromDay, section: move.fromSection)
                 result.append(moved)
             }
         }
@@ -223,7 +232,7 @@ enum TimetableLogic {
                     courseId: custom.id,
                     day: custom.day,
                     sectionIndex: custom.sectionIndex,
-                    sectionLabel: "第\(custom.sectionIndex)大节",
+                    sectionLabel: L10n.blockLabel(custom.sectionIndex),
                     courseName: custom.courseName,
                     courseSeq: "",
                     location: custom.location,
@@ -279,8 +288,8 @@ enum TimetableLogic {
                 isTomorrow: false,
                 isSameWeek: true,
                 entries: todayRemaining,
-                headerPrefix: "下一节",
-                pillLabel: "\(todayRemaining.count) 节待上"
+                headerPrefix: L10n.t("下一节", "Next Class"),
+                pillLabel: L10n.isEnglish ? "\(todayRemaining.count) left today" : "\(todayRemaining.count) 节待上"
             )
         }
 
@@ -298,8 +307,8 @@ enum TimetableLogic {
                         isTomorrow: isTomorrow,
                         isSameWeek: true,
                         entries: dayList,
-                        headerPrefix: isTomorrow ? "明日第一节" : "\(weekday)第一节",
-                        pillLabel: isTomorrow ? "明日 \(dayList.count) 节" : "\(weekday) \(dayList.count) 节"
+                        headerPrefix: isTomorrow ? L10n.t("明日第一节", "Tomorrow's First Class") : (L10n.isEnglish ? "First Class on \(weekday)" : "\(weekday)第一节"),
+                        pillLabel: isTomorrow ? (L10n.isEnglish ? "Tomorrow · \(dayList.count) \(dayList.count == 1 ? "class" : "classes")" : "明日 \(dayList.count) 节") : (L10n.isEnglish ? "\(weekday) · \(dayList.count) \(dayList.count == 1 ? "class" : "classes")" : "\(weekday) \(dayList.count) 节")
                     )
                 }
             }
@@ -316,13 +325,13 @@ enum TimetableLogic {
                         let weekday = dayNames[day - 1]
                         let prefix: String
                         if isNextWeek && isTomorrow {
-                            prefix = "下周 · 明日第一节"
+                            prefix = L10n.t("下周 · 明日第一节", "Next Week · Tomorrow")
                         } else if isNextWeek {
-                            prefix = "下\(weekday)第一节"
+                            prefix = L10n.isEnglish ? "First Class Next \(weekday)" : "下\(weekday)第一节"
                         } else if isTomorrow {
-                            prefix = "第 \(week) 周 · 明日第一节"
+                            prefix = L10n.isEnglish ? "Week \(week) · Tomorrow" : "第 \(week) 周 · 明日第一节"
                         } else {
-                            prefix = "第 \(week) 周\(weekday)第一节"
+                            prefix = L10n.isEnglish ? "Week \(week) \(weekday)" : "第 \(week) 周\(weekday)第一节"
                         }
                         return UpcomingPlan(
                             targetWeek: week,
@@ -332,7 +341,7 @@ enum TimetableLogic {
                             isSameWeek: false,
                             entries: dayList,
                             headerPrefix: prefix,
-                            pillLabel: "第 \(week) 周 · \(dayList.count) 节"
+                            pillLabel: L10n.isEnglish ? "Week \(week) · \(dayList.count) \(dayList.count == 1 ? "class" : "classes")" : "第 \(week) 周 · \(dayList.count) 节"
                         )
                     }
                 }
@@ -369,22 +378,26 @@ enum TimetableLogic {
 
     static func monthTitle(week: Int, currentWeek: Int, now: Date = Date()) -> String {
         let start = dateFor(week: week, day: 1, currentWeek: currentWeek, now: now)
-        return "\(Calendar.current.component(.month, from: start))月"
+        let month = Calendar.current.component(.month, from: start)
+        if L10n.isEnglish {
+            let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            return names[max(0, min(11, month - 1))]
+        }
+        return "\(month)月"
     }
 
     static func monthDayText(_ date: Date) -> String {
-        let cal = Calendar.current
-        return "\(cal.component(.month, from: date))月\(cal.component(.day, from: date))日"
+        L10n.shortDate(date)
     }
 
     static func greeting(for date: Date = Date()) -> String {
         let hour = Calendar.current.component(.hour, from: date)
         switch hour {
-        case 5..<9: return "早上好"
-        case 9..<12: return "上午好"
-        case 12..<14: return "中午好"
-        case 14..<18: return "下午好"
-        default: return "晚上好"
+        case 5..<9: return L10n.t("早上好", "Good morning")
+        case 9..<12: return L10n.t("上午好", "Good morning")
+        case 12..<14: return L10n.t("中午好", "Good afternoon")
+        case 14..<18: return L10n.t("下午好", "Good afternoon")
+        default: return L10n.t("晚上好", "Good evening")
         }
     }
 }
@@ -441,8 +454,8 @@ enum SchoolCalendar {
 enum VacationKind: Equatable {
     case winter, summer
 
-    var title: String { self == .winter ? "寒假快乐" : "暑假快乐" }
-    var subtitle: String { self == .winter ? "去享受寒假吧" : "去享受暑假吧" }
+    var title: String { self == .winter ? L10n.t("寒假快乐", "Happy Winter Break") : L10n.t("暑假快乐", "Happy Summer Break") }
+    var subtitle: String { self == .winter ? L10n.t("去享受寒假吧", "Enjoy your winter break") : L10n.t("去享受暑假吧", "Enjoy your summer break") }
     var mascotAsset: String { self == .winter ? "holiday_winter" : "holiday_summer" }
 }
 
@@ -585,45 +598,45 @@ enum FestivalTheme {
         guard let y = comps.year, let m = comps.month, let d = comps.day else { return nil }
 
         if m == 1 && d == 1 {
-            return FestivalInfo(id: "new_year", label: "元旦", title: "元旦快乐", subtitle: "新年伊始，万事胜意，祝你元旦快乐！", mascotAsset: "holiday_new_year", isWinterSnowSeason: true)
+            return FestivalInfo(id: "new_year", label: L10n.t("元旦", "New Year's Day"), title: L10n.t("元旦快乐", "Happy New Year"), subtitle: L10n.t("新年伊始，万事胜意，祝你元旦快乐！", "A fresh start and every good wish — Happy New Year!"), mascotAsset: "holiday_new_year", isWinterSnowSeason: true)
         }
         if let spring = lunarToSolar(year: y, month: 1, day: 1) {
             if let chuxi = gregorian.date(byAdding: .day, value: -1, to: spring), sameDay(chuxi, date) {
-                return FestivalInfo(id: "chuxi", label: "除夕", title: "除夕快乐", subtitle: "辞旧迎新，阖家团圆，祝你除夕夜平安顺遂！", mascotAsset: "holiday_chuxi", isWinterSnowSeason: true)
+                return FestivalInfo(id: "chuxi", label: L10n.t("除夕", "Chinese New Year's Eve"), title: L10n.t("除夕快乐", "Happy Chinese New Year's Eve"), subtitle: L10n.t("辞旧迎新，阖家团圆，祝你除夕夜平安顺遂！", "Farewell to the old year, reunion with family — a peaceful New Year's Eve!"), mascotAsset: "holiday_chuxi", isWinterSnowSeason: true)
             }
             if sameDay(spring, date) {
-                return FestivalInfo(id: "spring_festival", label: "春节", title: "春节快乐", subtitle: "岁岁常欢愉，年年皆胜意，祝你新春快乐！", mascotAsset: "holiday_spring_festival", isWinterSnowSeason: true)
+                return FestivalInfo(id: "spring_festival", label: L10n.t("春节", "Spring Festival"), title: L10n.t("春节快乐", "Happy Spring Festival"), subtitle: L10n.t("岁岁常欢愉，年年皆胜意，祝你新春快乐！", "Joy in every year and success in every season — Happy Spring Festival!"), mascotAsset: "holiday_spring_festival", isWinterSnowSeason: true)
             }
         }
         if sameDay(setsubunDate(year: y), date) {
-            return FestivalInfo(id: "setsubun", label: "节分", title: "节分快乐", subtitle: "福气临门，驱邪纳吉，祝你节分迎春顺遂！", mascotAsset: "holiday_setsubun", isWinterSnowSeason: true)
+            return FestivalInfo(id: "setsubun", label: L10n.t("节分", "Setsubun"), title: L10n.t("节分快乐", "Happy Setsubun"), subtitle: L10n.t("福气临门，驱邪纳吉，祝你节分迎春顺遂！", "Good fortune at the door — a smooth Setsubun and a welcome spring!"), mascotAsset: "holiday_setsubun", isWinterSnowSeason: true)
         }
         if sameDay(lunarToSolar(year: y, month: 1, day: 15), date) {
-            return FestivalInfo(id: "lantern_festival", label: "元宵节", title: "元宵节快乐", subtitle: "花好月圆，灯火可亲，祝你元宵节快乐！", mascotAsset: "holiday_lantern_festival", isWinterSnowSeason: true)
+            return FestivalInfo(id: "lantern_festival", label: L10n.t("元宵节", "Lantern Festival"), title: L10n.t("元宵节快乐", "Happy Lantern Festival"), subtitle: L10n.t("花好月圆，灯火可亲，祝你元宵节快乐！", "Full moon, warm lanterns — Happy Lantern Festival!"), mascotAsset: "holiday_lantern_festival", isWinterSnowSeason: true)
         }
         if sameDay(easterSunday(year: y), date) {
-            return FestivalInfo(id: "easter", label: "复活节", title: "复活节快乐", subtitle: "春意盎然，愿惊喜与好运常伴！", mascotAsset: "holiday_easter", isWinterSnowSeason: false)
+            return FestivalInfo(id: "easter", label: L10n.t("复活节", "Easter"), title: L10n.t("复活节快乐", "Happy Easter"), subtitle: L10n.t("春意盎然，愿惊喜与好运常伴！", "Spring is here — may surprises and good luck stay with you!"), mascotAsset: "holiday_easter", isWinterSnowSeason: false)
         }
         if sameDay(lunarToSolar(year: y, month: 5, day: 5), date) {
-            return FestivalInfo(id: "dragon_boat", label: "端午节", title: "端午安康", subtitle: "粽香飘溢，龙舟竞渡，祝你端午安康顺遂！", mascotAsset: "holiday_dragon_boat", isWinterSnowSeason: false)
+            return FestivalInfo(id: "dragon_boat", label: L10n.t("端午节", "Dragon Boat Festival"), title: L10n.t("端午安康", "Happy Dragon Boat Festival"), subtitle: L10n.t("粽香飘溢，龙舟竞渡，祝你端午安康顺遂！", "Zongzi and racing boats — health and ease this Dragon Boat Festival!"), mascotAsset: "holiday_dragon_boat", isWinterSnowSeason: false)
         }
         if sameDay(lunarToSolar(year: y, month: 8, day: 15), date) {
-            return FestivalInfo(id: "mid_autumn", label: "中秋节", title: "中秋快乐", subtitle: "但愿人长久，千里共婵娟，祝你中秋快乐！", mascotAsset: "holiday_mid_autumn", isWinterSnowSeason: false)
+            return FestivalInfo(id: "mid_autumn", label: L10n.t("中秋节", "Mid-Autumn Festival"), title: L10n.t("中秋快乐", "Happy Mid-Autumn Festival"), subtitle: L10n.t("但愿人长久，千里共婵娟，祝你中秋快乐！", "May we live long and share this moon — Happy Mid-Autumn Festival!"), mascotAsset: "holiday_mid_autumn", isWinterSnowSeason: false)
         }
         if m == 10 && d == 31 {
-            return FestivalInfo(id: "halloween", label: "万圣节", title: "万圣节快乐", subtitle: "不给糖就捣蛋，祝你今晚开心！", mascotAsset: "holiday_halloween", isWinterSnowSeason: false)
+            return FestivalInfo(id: "halloween", label: L10n.t("万圣节", "Halloween"), title: L10n.t("万圣节快乐", "Happy Halloween"), subtitle: L10n.t("不给糖就捣蛋，祝你今晚开心！", "Trick or treat — have a fun night!"), mascotAsset: "holiday_halloween", isWinterSnowSeason: false)
         }
         if sameDay(yiPengDate(year: y), date) {
-            return FestivalInfo(id: "yi_peng", label: "天灯节", title: "天灯节快乐", subtitle: "万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！", mascotAsset: "holiday_yi_peng", isWinterSnowSeason: false)
+            return FestivalInfo(id: "yi_peng", label: L10n.t("天灯节", "Yi Peng"), title: L10n.t("天灯节快乐", "Happy Yi Peng"), subtitle: L10n.t("万盏天灯祈愿，水灯随波照夜，祝你岁岁平安！", "Sky lanterns and floating lights — peace in every year!"), mascotAsset: "holiday_yi_peng", isWinterSnowSeason: false)
         }
         if sameDay(thanksgivingDay(year: y), date) {
-            return FestivalInfo(id: "thanksgiving", label: "感恩节", title: "感恩节快乐", subtitle: "心怀感恩，岁岁温暖，祝你感恩节快乐！", mascotAsset: "holiday_thanksgiving", isWinterSnowSeason: false)
+            return FestivalInfo(id: "thanksgiving", label: L10n.t("感恩节", "Thanksgiving"), title: L10n.t("感恩节快乐", "Happy Thanksgiving"), subtitle: L10n.t("心怀感恩，岁岁温暖，祝你感恩节快乐！", "Gratitude and warmth — Happy Thanksgiving!"), mascotAsset: "holiday_thanksgiving", isWinterSnowSeason: false)
         }
         if m == 12 && d == 24 {
-            return FestivalInfo(id: "christmas_eve", label: "平安夜", title: "平安夜快乐", subtitle: "岁岁平安，夜夜好梦，祝你平安夜快乐！", mascotAsset: "holiday_christmas_eve", isWinterSnowSeason: true)
+            return FestivalInfo(id: "christmas_eve", label: L10n.t("平安夜", "Christmas Eve"), title: L10n.t("平安夜快乐", "Merry Christmas Eve"), subtitle: L10n.t("岁岁平安，夜夜好梦，祝你平安夜快乐！", "Peace each year and sweet dreams — Merry Christmas Eve!"), mascotAsset: "holiday_christmas_eve", isWinterSnowSeason: true)
         }
         if m == 12 && d == 25 {
-            return FestivalInfo(id: "christmas", label: "圣诞节", title: "圣诞快乐", subtitle: "愿冬日暖意与好运常伴，祝你圣诞快乐！", mascotAsset: "holiday_christmas", isWinterSnowSeason: true)
+            return FestivalInfo(id: "christmas", label: L10n.t("圣诞节", "Christmas"), title: L10n.t("圣诞快乐", "Merry Christmas"), subtitle: L10n.t("愿冬日暖意与好运常伴，祝你圣诞快乐！", "Winter warmth and good luck — Merry Christmas!"), mascotAsset: "holiday_christmas", isWinterSnowSeason: true)
         }
         return nil
     }
@@ -643,10 +656,10 @@ enum TeachingProcessDecoder {
         let week: Int?
         var label: String {
             switch phase {
-            case "active": return "第 \(week ?? 0) 周"
-            case "upcoming": return "该学期尚未开始"
-            case "ended": return "该学期已结束"
-            default: return "原表未覆盖今天"
+            case "active": return L10n.weekLabel(week ?? 0)
+            case "upcoming": return L10n.t("该学期尚未开始", "Term not started")
+            case "ended": return L10n.t("该学期已结束", "Term ended")
+            default: return L10n.t("原表未覆盖今天", "No entry for today")
             }
         }
     }
@@ -677,6 +690,51 @@ enum TeachingProcessDecoder {
         guard week > 0, cells.indices.contains(week - 1) else { return nil }
         return label(for: cells[week - 1])
     }
+
+    /// Display-only mapping. `label(for:)` / `classStage` stay Chinese for tests and comparisons.
+    static func displayStageLabel(_ raw: String) -> String {
+        guard L10n.isEnglish else { return raw }
+        return raw.split(separator: " / ", omittingEmptySubsequences: false).map { segment in
+            String(segment).split(separator: "、", omittingEmptySubsequences: false).map { mapStageName(String($0)) }.joined(separator: ", ")
+        }.joined(separator: " / ")
+    }
+
+    private static func mapStageName(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let mapped = stageNameMap[trimmed] { return mapped }
+        if let (zh, en) = stageNameMap.filter({ trimmed.hasPrefix($0.key) }).max(by: { $0.key.count < $1.key.count }) {
+            return en + String(trimmed.dropFirst(zh.count))
+        }
+        return raw
+    }
+
+    private static let stageNameMap: [String: String] = [
+        "科研训练": "Research Training",
+        "理论教学": "Theory Classes",
+        "课程设计": "Course Design",
+        "毕业设计": "Graduation Project",
+        "学年设计": "Year Design",
+        "认识实习": "Introductory Internship",
+        "电工电子实习": "Electrical & Electronic Practice",
+        "计算机实践": "Computer Practice",
+        "工程训练": "Engineering Training",
+        "生产实习": "Production Internship",
+        "入学教育": "Orientation",
+        "考试": "Exam",
+        "军训": "Military Training",
+        "毕业教育": "Graduation Education",
+        "假期": "Break",
+        "常规教学": "Regular Classes",
+        "运动会/节假日": "Sports Meet / Holidays",
+        "外地教学": "Off-campus Teaching",
+        "技能训练": "Skills Training",
+        "课程实践": "Course Practice",
+        "专业实习": "Major Internship",
+        "专业实践": "Major Practice",
+        "语言实践": "Language Practice",
+        "综合实践": "Comprehensive Practice",
+        "创新创业实践": "Innovation & Entrepreneurship Practice"
+    ]
 
     private static let glyphs: [(String, String)] = [
         ("::", "科研训练"), ("□", "理论教学"), ("口", "理论教学"), ("※", "课程设计"),

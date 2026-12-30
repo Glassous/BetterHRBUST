@@ -117,7 +117,7 @@ verify("academic-stats"){i in
     // The iOS data model exposes the operands, not these two derived JSON fields.
     result["earnedRatio"]=stats.totalCredits > 0 ? stats.earnedCredits / stats.totalCredits : 0
     var recommend=result["recommend"] as! [String:Any]
-    recommend["retakeWithinLimit"]=stats.recommend.retakeCount <= stats.recommend.retakeLimit
+    recommend["retakeWithinLimit"]=stats.recommend.retakeLimit.map { stats.recommend.retakeCount <= $0 } as Any? ?? NSNull()
     result["recommend"]=recommend
     return result
 }

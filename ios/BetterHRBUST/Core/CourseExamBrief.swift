@@ -12,12 +12,14 @@ struct CourseExamBrief {
 
     var label: String {
         switch status {
-        case .undated: return "已列入考试日程，时间待定"
-        case .ambiguous: return "同名课程缺少课程号，请核对考试日程"
+        case .undated: return L10n.t("已列入考试日程，时间待定", "Listed in exam schedule; time TBD")
+        case .ambiguous: return L10n.t("同名课程缺少课程号，请核对考试日程", "Duplicate course name without code; check exam schedule")
         case .next, .ongoing:
-            let heading = status == .ongoing ? "正在考试：" : "下一场考试："
-            let whereText = conflictingRoom ? "同一时间的考场记录不一致" : (room.isEmpty ? "考场待定" : room)
-            return heading + text + (dateOnly ? " · 时段待定" : "") + " · " + whereText
+            let heading = status == .ongoing ? L10n.t("正在考试：", "In progress: ") : L10n.t("下一场考试：", "Next exam: ")
+            let whereText = conflictingRoom
+                ? L10n.t("同一时间的考场记录不一致", "Conflicting room records for this time")
+                : (room.isEmpty ? L10n.t("考场待定", "Room TBD") : room)
+            return heading + text + (dateOnly ? L10n.t(" · 时段待定", " · Time TBD") : "") + " · " + whereText
         }
     }
 

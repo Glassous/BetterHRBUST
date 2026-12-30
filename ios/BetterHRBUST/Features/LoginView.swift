@@ -157,7 +157,7 @@ struct LoginView: View {
                                             .frame(width: 96, height: 36)
                                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     } else {
-                                        Text((app.lastError.contains("验证码") || app.lastError.localizedCaseInsensitiveContains("captcha")) ? L10n.t("重试", "Retry") : L10n.t("获取中…", "Loading…"))
+                                        Text(app.captchaFailed ? L10n.t("重试", "Retry") : L10n.t("获取中…", "Loading…"))
                                             .font(.caption2)
                                             .frame(width: 96, height: 36)
                                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -645,8 +645,10 @@ struct LoginView: View {
     }
 
     private var atrustStatusDetail: String {
-        let fallback = atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接"
-        if atrust.status.message == fallback {
+        let fallback = atrust.status.connected
+            ? ["校外 aTrust 已连接", "Off-Campus aTrust VPN connected"]
+            : ["校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected"]
+        if fallback.contains(atrust.status.message) {
             return atrust.status.connected ? L10n.t("教务请求将通过校外通道访问。", "Academic requests will route through aTrust.") : L10n.t("连接成功后，教务请求将通过校外通道访问。", "Once connected, academic requests will route through aTrust.")
         }
         return atrust.status.message
@@ -709,7 +711,7 @@ struct LoginView: View {
                                 .frame(width: 108, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            Text((app.lastError.contains("验证码") || app.lastError.localizedCaseInsensitiveContains("captcha")) ? L10n.t("点击重试", "Tap to Retry") : L10n.t("获取中…", "Loading…"))
+                            Text(app.captchaFailed ? L10n.t("点击重试", "Tap to Retry") : L10n.t("获取中…", "Loading…"))
                                 .font(.caption)
                                 .frame(width: 108, height: 42)
                                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
