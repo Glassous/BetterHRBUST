@@ -343,9 +343,9 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 		components.Part{Width: columns[1], Content: cell("学位绩点",
 			academic.FormatGPA(stats.Degree.GPA), qualify(stats.Degree.Qualified), okIf(stats.Degree.Qualified))},
 		components.Part{Width: columns[2], Content: cell("推免自检",
-			qualify(stats.Recommend.Qualified),
-			fmt.Sprintf("重修 %d/%d 门", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-			okIf(stats.Recommend.Qualified))},
+			stats.Recommend.StatusLabel(),
+			recommendDetail(stats.Recommend),
+			recommendLevel(stats.Recommend))},
 	)
 
 	barWidth := maxInt(6, inner-12)

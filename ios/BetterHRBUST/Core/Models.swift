@@ -198,13 +198,30 @@ struct DegreeStats: Equatable {
     var qualified: Bool
 }
 
+struct RecommendPolicy: Equatable {
+    var id: String; var title: String; var date: String; var reference: String
+}
+
 struct RecommendStats: Equatable {
-    var gpa: Double
+    var gpa: Double?
     var courseCount: Int
-    var allPassed: Bool
+    var allPassed: Bool?
     var retakeCount: Int
-    var retakeLimit: Int
-    var qualified: Bool
+    var retakeLimit: Int?
+    var qualified: Bool?
+    var policy: RecommendPolicy? = nil
+    var status: String = "rule-unknown"
+    var confirmedCount: Int = 0
+    var failedCount: Int = 0
+    var pendingCount: Int = 0
+    var unknownCount: Int = 0
+    var retakeWithinLimit: Bool? { retakeLimit.map { retakeCount <= $0 } }
+    var statusLabel: String {
+        switch status { case "met": return "当前两项符合"; case "unmet": return "有条件未满足"; case "pending": return "待确认"; default: return "规则待确认" }
+    }
+    var scopeLabel: String { policy?.title ?? "未匹配学院细则 · 显示必修记录" }
+    var retakeText: String { courseCount == 0 && retakeCount == 0 ? "—" : retakeLimit.map { "\(retakeCount)/\($0) 门" } ?? "\(retakeCount) 门" }
+    var passText: String { failedCount > 0 ? "\(failedCount) 门未通过" : confirmedCount > 0 ? "已确认的成绩均合格" : "暂无已确认成绩" }
 }
 
 struct RiskStats: Equatable {

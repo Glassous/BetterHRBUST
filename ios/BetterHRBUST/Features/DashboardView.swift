@@ -77,7 +77,7 @@ struct DashboardView: View {
         .alert("GPA 计算说明", isPresented: $showGpaHelp) {
             Button("知道了", role: .cancel) {}
         } message: {
-            Text("首页展示必修课平均学分绩点（5.0 分制）。学位绩点、推免资格自检与学业风险预警可在「学业 → 成绩单 → 特色算法详情」查看。")
+            Text("首页展示必修课平均学分绩点（5.0 分制）。学位绩点、推免成绩条件自检与学业风险预警可在「学业 → 成绩单 → 特色算法详情」查看。")
         }
         .sheet(item: $selectedNotice) { notice in
             NoticeDetailSheet(notice: notice)

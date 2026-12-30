@@ -98,7 +98,11 @@ final class AppState: ObservableObject {
     let http = AcademicHttpClient()
     let atrust = ATrustClient()
 
-    var stats: ScoreStats { GpaCalculator.buildStats(scores) }
+    var stats: ScoreStats {
+        let account = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let verified = isLoggedIn && !account.isEmpty && profile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) == account
+        return GpaCalculator.buildStats(scores, profile: verified ? profile : nil)
+    }
     var credits: CreditsProgress {
         GpaCalculator.computeCreditsProgress(scores: scores, groups: curriculum.groups, planTotalCredits: curriculum.totalRequiredCredits)
     }

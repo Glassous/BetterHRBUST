@@ -592,10 +592,12 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 		} else {
 			degCol = dangerPal.Accent
 		}
-		if stats.Recommend.Qualified {
-			retakeCol = okPal.Accent
-		} else {
-			retakeCol = dangerPal.Accent
+		if stats.Recommend.Policy != nil {
+			if stats.Recommend.Status == "met" {
+				retakeCol = okPal.Accent
+			} else if stats.Recommend.Status == "unmet" {
+				retakeCol = dangerPal.Accent
+			}
 		}
 		if stats.Risk.Level == "none" {
 			failCol = cs.OnSurface
@@ -623,7 +625,7 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 
 			ui.Grid(c.Key("dash-audit-grid")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(8).Children(func() {
 				auditSubTile(c, cs, "学位绩点", fmt.Sprintf("%.2f", stats.Degree.GPA), degCol)
-				auditSubTile(c, cs, "补考/重修", fmt.Sprintf("%d", stats.RetakeCount), retakeCol)
+				auditSubTile(c, cs, "补考/重修", stats.Recommend.RetakeText(), retakeCol)
 				auditSubTile(c, cs, "挂科学分", app.FormatCredits(stats.Risk.FailedCredits), failCol)
 			})
 		})

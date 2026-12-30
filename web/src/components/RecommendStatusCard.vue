@@ -29,7 +29,7 @@
         <span>待出分</span><strong class="num-tabular">{{ result.pendingCount }} 门</strong>
       </div>
       <div v-if="result.unknownCount" class="flex items-baseline justify-between gap-1.5 text-[var(--md-sys-color-on-surface-variant)]">
-        <span>课程属性待核对</span><strong class="num-tabular">{{ result.unknownCount }} 门</strong>
+        <span>课程信息待核对</span><strong class="num-tabular">{{ result.unknownCount }} 门</strong>
       </div>
     </div>
 

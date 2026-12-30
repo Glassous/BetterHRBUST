@@ -66,7 +66,7 @@ func (s *Service) Summary(options Options) SummaryData {
 		Date:          today.String(),
 		IsToday:       isToday,
 		Semester:      block,
-		Stats:         academic.BuildAcademicStats(s.Snapshot.Scores()),
+		Stats:         academic.BuildAcademicStats(s.Snapshot.Scores(), s.recommendProfile()),
 		TodayCourses:  courses,
 		UpcomingExams: s.recentExams(today, days),
 	}
@@ -312,7 +312,7 @@ func (s *Service) Scores(options Options) ScoresData {
 	}
 
 	return ScoresData{
-		Stats:        academic.BuildAcademicStats(all),
+		Stats:        academic.BuildAcademicStats(all, s.recommendProfile()),
 		Scores:       records,
 		Courses:      courses,
 		Total:        len(all),
@@ -598,4 +598,14 @@ func (s *Service) Courses(options Options) CoursesData {
 // containsFold 是大小写无关的子串判断。
 func containsFold(text, keyword string) bool {
 	return strings.Contains(strings.ToLower(text), strings.ToLower(keyword))
+}
+
+// The saved login may change before profile synchronization finishes. Do not
+// apply the previous account's college policy to the current score records.
+func (s *Service) recommendProfile() model.Profile {
+	profile := s.Snapshot.Profile()
+	if saved, ok := s.Snapshot.Get(model.KeySavedNumber); ok && strings.TrimSpace(saved) != "" && strings.TrimSpace(saved) != strings.TrimSpace(profile.StudentNumber) {
+		return model.Profile{}
+	}
+	return profile
 }

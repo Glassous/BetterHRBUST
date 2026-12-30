@@ -8,6 +8,7 @@ package screens
 
 import (
 	"fmt"
+	"github.com/Glassous/BetterHRBUST/core/academic"
 	"os"
 	"path/filepath"
 	"strings"
@@ -241,4 +242,22 @@ func exportIcsCmd(filename, content string) tea.Cmd {
 		}
 		return ui.ToastMsg{Text: fmt.Sprintf("已导出 %s（%s）", filename, target), Level: "ok"}
 	}
+}
+
+func recommendLevel(stats academic.RecommendStats) string {
+	switch stats.Status {
+	case "met":
+		return "ok"
+	case "unmet":
+		return "fail"
+	default:
+		return ""
+	}
+}
+
+func recommendDetail(stats academic.RecommendStats) string {
+	if stats.Policy != nil {
+		return stats.RetakeText() + " · 计算机2024起"
+	}
+	return stats.RetakeText() + " · 必修记录"
 }

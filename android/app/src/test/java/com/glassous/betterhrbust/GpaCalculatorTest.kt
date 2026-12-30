@@ -2,6 +2,7 @@ package com.glassous.betterhrbust
 
 import com.glassous.betterhrbust.core.model.CurriculumGroup
 import com.glassous.betterhrbust.core.model.PlanCourseDetail
+import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.util.GpaCalculator
 import org.junit.Assert.assertEquals
@@ -21,7 +22,7 @@ class GpaCalculatorTest {
         for (count in 0..3) {
             val stats=com.glassous.betterhrbust.core.model.RecommendStats(retakeCount=count,retakeLimit=2,allPassed=false,qualified=false)
             org.junit.Assert.assertEquals(count <= 2,stats.retakeWithinLimit)
-            org.junit.Assert.assertFalse(stats.qualified)
+            org.junit.Assert.assertEquals(false, stats.qualified)
         }
     }
 
@@ -141,7 +142,7 @@ class GpaCalculatorTest {
         assertEquals(3.0, stats.totalCredits, 0.001)
         assertEquals(3.0, stats.earnedCredits, 0.001)
         assertFalse(stats.degree.qualified)
-        assertTrue(stats.recommend.qualified)
+        assertEquals(null, stats.recommend.qualified)
         assertTrue(stats.earlyGraduation.qualified)
     }
 
@@ -259,13 +260,13 @@ class GpaCalculatorTest {
             item("C04", score = "75", credit = 2.0, property = "必修", examType = "补考", passed = true),
             item("E01", score = "55", credit = 1.0, property = "任选", passed = false)
         )
-        val stats = GpaCalculator.buildStats(scores)
-        // 3 门补考/重修 > 上限 2 → 不符合推免资格
-        assertEquals(3, stats.recommend.retakeCount)
+        val stats = GpaCalculator.buildStats(scores, PersonalInfo(college="计算机科学与技术学院", grade="2024级", studentType="本科"))
+        // 3 门补考/重修加1门不合格任选，共4门，超过适用细则上限
+        assertEquals(4, stats.recommend.retakeCount)
         assertEquals(2, stats.recommend.retakeLimit)
-        assertFalse(stats.recommend.qualified)
-        // 选修课完全不参与统计，只有必修课计入
-        assertTrue(stats.recommend.allPassed)
+        assertEquals(false,stats.recommend.qualified)
+        // 非任选课程通过状态与重修计数分别核对
+        assertEquals(true,stats.recommend.allPassed)
         assertEquals(4, stats.recommend.courseCount)
     }
 
@@ -276,9 +277,9 @@ class GpaCalculatorTest {
             item("C02", score = "70", credit = 3.0, property = "必修", examType = "补考", passed = true),
             item("E01", score = "60", credit = 1.0, property = "任选", passed = true)
         )
-        val stats = GpaCalculator.buildStats(scores)
+        val stats = GpaCalculator.buildStats(scores, PersonalInfo(college="计算机科学与技术学院", grade="2024级", studentType="本科"))
         assertEquals(1, stats.recommend.retakeCount)
-        assertTrue(stats.recommend.qualified)
+        assertEquals(true,stats.recommend.qualified)
     }
 
     // ---------------- 特色算法 ③ 学业风险预警 ----------------

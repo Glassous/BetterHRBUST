@@ -7,6 +7,8 @@ import com.glassous.betterhrbust.core.model.DedupedScore
 import com.glassous.betterhrbust.core.model.DegreeStats
 import com.glassous.betterhrbust.core.model.EarlyGradStats
 import com.glassous.betterhrbust.core.model.RecommendStats
+import com.glassous.betterhrbust.core.model.RecommendPolicy
+import com.glassous.betterhrbust.core.model.PersonalInfo
 import com.glassous.betterhrbust.core.model.RiskStats
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreStats
@@ -61,7 +63,7 @@ object GpaCalculator {
         }
 
     /** 学业统计口径说明文案（全部指标仅统计必修课） */
-    const val STATS_SCOPE_NOTE = "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险与推免按必修课统计"
+    const val STATS_SCOPE_NOTE = "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险按必修课统计；推免按适用学院细则核对"
 
     /**
      * 是否参与学业统计的课程。
@@ -285,10 +287,10 @@ object GpaCalculator {
     /**
      * 学业统计总入口（五分制 GPA + 必修课学分 + 四项特色算法）
      */
-    fun buildStats(scores: List<ScoreItem>): ScoreStats =
-        buildStatsFromDeduped(dedupeScores(scores), scores.size)
+    fun buildStats(scores: List<ScoreItem>, profile: PersonalInfo? = null): ScoreStats =
+        buildStatsFromDeduped(dedupeScores(scores), scores.size, profile, scores)
 
-    internal fun buildStatsFromDeduped(deduped: List<DedupedScore>, rawCount: Int): ScoreStats {
+    internal fun buildStatsFromDeduped(deduped: List<DedupedScore>, rawCount: Int, profile: PersonalInfo? = null, rawScores: List<ScoreItem> = deduped.map { it.item }): ScoreStats {
         // 统计口径：仅统计必修课（限选 / 任选均不参与任何计算）
         val requiredRecords = deduped.filter { isRequired(it.item.property) && it.item.credit > 0 }
         val requiredCourses = requiredRecords.map { it.item }
@@ -310,12 +312,6 @@ object GpaCalculator {
         val degreeCredits = selectedDegreeCourses.filter { it.credit > 0 && parseScoreValue(it.score).estimated != null }.sumOf { it.credit }
         val degreeRawGpa = if (degreeCredits > 0) selectedDegreeCourses.sumOf { it.credit.coerceAtLeast(0.0) * gradePoint(it.score) } / degreeCredits else 0.0
         val degreeQualified = degreeCredits > 0 && degreeRawGpa >= DEGREE_GPA_THRESHOLD
-
-        // ---- 特色算法 ② 推免 / 保研（必修课口径，统计补考 + 重修门数） ----
-        val retakeCount = requiredRecords.count { it.isRetake }
-        val recommendAllPassed = requiredCourses.isNotEmpty() && failedCourses.isEmpty()
-        val recommendRetakeOk = retakeCount <= RECOMMEND_RETAKE_LIMIT
-        val recommendQualified = requiredCourses.isNotEmpty() && recommendAllPassed && recommendRetakeOk
 
         // ---- 特色算法 ③ 学业风险预警 ----
         val riskLevel = when {
@@ -362,14 +358,7 @@ object GpaCalculator {
                 threshold = DEGREE_GPA_THRESHOLD,
                 qualified = degreeQualified
             ),
-            recommend = RecommendStats(
-                gpa = overall.gpa,
-                courseCount = requiredCourses.size,
-                allPassed = recommendAllPassed,
-                retakeCount = retakeCount,
-                retakeLimit = RECOMMEND_RETAKE_LIMIT,
-                qualified = recommendQualified
-            ),
+            recommend = RecommendAcademicStatus.build(rawScores, profile),
             risk = RiskStats(
                 failedCredits = failedCredits,
                 downgradeLine = RISK_DOWNGRADE_CREDITS,
@@ -489,5 +478,47 @@ object GpaCalculator {
             } else 0,
             requiredOnly = requiredOnly
         )
+    }
+}
+
+
+/** 计算机学院2024级起细则的成绩条件，完整使用原始成绩尝试记录。 */
+object RecommendAcademicStatus {
+    fun policyFor(profile: PersonalInfo?): RecommendPolicy? {
+        profile ?: return null
+        val grade = Regex("^(\\d{4})\\s*级?$").matchEntire(profile.grade.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val type = profile.studentType.trim()
+        if (profile.college.trim() != "计算机科学与技术学院" || grade < 2024 || !type.contains("本科") || type.contains("非本科") || type.contains("研究生")) return null
+        return RecommendPolicy("hrbust-cs-2024", "计算机学院 · 2024级起", "2026-10-26", "https://cs.hrbust.edu.cn/2026/1026/c3708a109329/pagem.htm")
+    }
+    private fun key(item: ScoreItem): String = item.courseId.trim().ifEmpty { item.courseName }
+    private fun type(item: ScoreItem): String = when {
+        item.property.contains("必修") -> "required"
+        item.property.contains("限选") -> "limited"
+        item.property.contains("任选") || item.property.contains("公选") -> "elective"
+        else -> "unknown"
+    }
+    fun build(raw: List<ScoreItem>, profile: PersonalInfo?): RecommendStats {
+        val policy = policyFor(profile)
+        val released = raw.filterNot { it.pending }.groupBy(::key)
+        val deduped = GpaCalculator.dedupeScores(raw).map { entry ->
+            val known = released[key(entry.item)].orEmpty()
+            if (entry.item.pending && known.isNotEmpty()) entry.copy(item = GpaCalculator.dedupeScores(known).first().item) else entry
+        }
+        val checked = deduped.filter { if (policy != null) type(it.item) in listOf("required", "limited") else GpaCalculator.isRequired(it.item.property) && it.item.credit > 0 }
+        val allRelevant = if (policy != null) deduped else checked
+        val pending = allRelevant.count { it.item.pending }
+        val unknown = if (policy != null) deduped.count { type(it.item) == "unknown" || it.item.courseId.isBlank() } + raw.count { key(it).isEmpty() } else 0
+        val failed = checked.count { !it.item.pending && !it.item.passed }
+        val confirmed = checked.count { !it.item.pending }
+        val retakes = allRelevant.filter { it.isRetake }.map { key(it.item) }.toMutableSet()
+        if (policy != null) raw.filter { type(it) == "elective" && !it.pending && !it.passed }.mapTo(retakes, ::key)
+        retakes.remove("")
+        val limit = GpaCalculator.RECOMMEND_RETAKE_LIMIT
+        val within = retakes.size <= limit
+        val allPassed = when { failed > 0 -> false; confirmed == 0 || checked.any { it.item.pending } || unknown > 0 -> null; else -> true }
+        val qualified = when { policy == null -> null; allPassed == false || !within -> false; allPassed == true && pending == 0 && unknown == 0 -> true; else -> null }
+        val status = when { policy == null -> "rule-unknown"; qualified == false -> "unmet"; qualified == true -> "met"; else -> "pending" }
+        return RecommendStats(null, checked.size, allPassed, retakes.size, limit.takeIf { policy != null }, qualified, policy, status, confirmed, failed, pending, unknown)
     }
 }

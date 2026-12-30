@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
+import com.glassous.betterhrbust.core.model.PersonalInfo
+import com.glassous.betterhrbust.core.model.RecommendStats
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
 import com.glassous.betterhrbust.core.model.ScoreStats
@@ -82,7 +84,17 @@ fun ScoresScreen(
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
-    var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
+    var scoreResult by remember(prefs?.username, prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf<ScoreResult?>(null) }
+    var policyProfile by remember(prefs?.username, prefs?.studentId, prefs?.lastLoginAt) { mutableStateOf<PersonalInfo?>(null) }
+    LaunchedEffect(prefs?.username, prefs?.studentId, prefs?.lastLoginAt, prefs?.lastFullSyncDate) {
+        val owner = prefs?.username.orEmpty().trim()
+        policyProfile = null
+        if (owner.isNotEmpty()) try {
+            academicRepo.getPersonalInfo(owner, cacheOnly = true).collect { result ->
+                if (result is Resource.Success && result.data.studentNumber.trim() == owner) policyProfile = result.data
+            }
+        } catch (_: AccountSwitchedException) { /* The new account has its own profile state. */ }
+    }
     var cacheError by remember { mutableStateOf("") }
     val syncReport by syncManager.report.collectAsState()
     val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
@@ -163,8 +175,8 @@ fun ScoresScreen(
     val dedupedScores = remember(scoreResult) {
         scoreResult?.scores?.let { GpaCalculator.dedupeScores(it) } ?: emptyList()
     }
-    val stats = remember(scoreResult) {
-        scoreResult?.scores?.let { GpaCalculator.buildStatsFromDeduped(dedupedScores, it.size) }
+    val stats = remember(scoreResult, policyProfile) {
+        scoreResult?.scores?.let { GpaCalculator.buildStatsFromDeduped(dedupedScores, it.size, policyProfile, it) }
     }
 
     // 数值刷新时滚动过渡，避免直接跳变
@@ -365,15 +377,7 @@ fun ScoresScreen(
                                             } ?: "暂无数据"
                                         )
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        FeatureAlgorithmRow(
-                                            title = "② 推免资格自检",
-                                            value = stats?.recommend?.let { "${it.retakeCount}/${it.retakeLimit}" } ?: "--",
-                                            qualified = stats?.recommend?.retakeWithinLimit == true,
-                                            statusText = stats?.recommend?.let { if (it.retakeWithinLimit) "良好" else "超过上限 / 需注意" } ?: "暂无数据",
-                                            detail = stats?.recommend?.let {
-                                                "补考 + 重修累计，上限 ${it.retakeLimit} 门 · " + if (it.courseCount == 0) "暂无必修成绩记录" else if (it.allPassed) "必修成绩全部合格" else "仍有未合格的必修成绩"
-                                            } ?: "暂无数据"
-                                        )
+                                        RecommendConditionPanel(stats?.recommend ?: RecommendStats())
                                         Spacer(modifier = Modifier.height(12.dp))
                                         FeatureAlgorithmRow(
                                             title = "③ 学业风险预警",

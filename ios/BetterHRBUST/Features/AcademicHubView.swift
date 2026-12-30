@@ -245,13 +245,7 @@ struct ScoresView: View {
                             ok: s.degree.qualified
                         )
 
-                        algorithmRow(
-                            title: "② 推免资格自检",
-                            detail: "补考 + 重修累计，上限 \(s.recommend.retakeLimit) 门 · \(s.recommend.allPassed ? "必修成绩全部合格" : "仍有未合格必修")",
-                            value: "\(s.recommend.retakeCount)/\(s.recommend.retakeLimit)",
-                            status: s.recommend.qualified ? "良好" : "需注意",
-                            ok: s.recommend.qualified
-                        )
+                        RecommendConditionView(result: s.recommend)
 
                         algorithmRow(
                             title: "③ 学业风险预警",
@@ -765,5 +759,31 @@ struct ExamHistoryView: View {
                 .background(selected ? AppTheme.brand : Color(.secondarySystemGroupedBackground), in: Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct RecommendConditionView: View {
+    let result: RecommendStats
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 8) {
+                Text("推免成绩条件自检").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                StatusPill(text: result.statusLabel, color: result.status == "met" ? AppTheme.emerald : result.status == "unmet" ? .red : .secondary)
+            }
+            Text(result.scopeLabel).font(.caption).foregroundStyle(.secondary)
+            Text(result.retakeText).font(.title2.monospacedDigit().bold())
+            Text(result.policy == nil ? "已记录的必修补考/重修门数" : "补考/重修课程数（含不合格任选）").font(.caption).foregroundStyle(.secondary)
+            Text((result.policy == nil ? "必修成绩" : "非任选成绩") + " · " + result.passText).font(.subheadline)
+            if result.pendingCount > 0 { Text("待出分 \(result.pendingCount) 门").font(.caption).foregroundStyle(.secondary) }
+            if result.unknownCount > 0 { Text("课程信息待核对 \(result.unknownCount) 门").font(.caption).foregroundStyle(.secondary) }
+            if let policy=result.policy, let url=URL(string:policy.reference) {
+                Text("核对第4条两项成绩条件，不含排名及其他资格条件。").font(.caption).foregroundStyle(.secondary)
+                Link(destination:url) { Label("学院细则 · \(policy.date)",systemImage:"arrow.up.right.square").font(.caption.weight(.semibold)) }
+            } else { Text("正式条件请查看所在学院对应年级的细则。").font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

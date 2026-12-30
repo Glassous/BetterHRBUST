@@ -339,7 +339,7 @@ export function buildAcademicStats(scores, { profile } = {}) {
   const degreeQualified = hasCredits(selectedDegreeCourses) && gpaOf(selectedDegreeCourses) >= DEGREE_GPA_THRESHOLD;
 
   // 推免成绩条件独立于全局 GPA；仅为已核实的学院和年级使用具体规则。
-  const recommend = buildRecommendStatus({ scores: list, deduped, requiredCourses,
+  const recommend = buildRecommendStatus({ scores: list, deduped, parseScoreValue,
     limit: RECOMMEND_RETAKE_LIMIT, profile });
 
   // ---- 特色算法 ③ 学业风险预警 ----
@@ -381,7 +381,7 @@ export function buildAcademicStats(scores, { profile } = {}) {
     },
 
     // 特色算法 ② 推免 / 保研
-    recommend: { gpa: overall.gpa, ...recommend },
+    recommend: { gpa: null, ...recommend },
 
     // 特色算法 ③ 学业风险预警
     risk: {

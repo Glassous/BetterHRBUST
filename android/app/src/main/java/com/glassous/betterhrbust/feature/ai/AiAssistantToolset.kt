@@ -273,7 +273,7 @@ object AiAssistantToolset {
             emptyList()
         }
 
-        val stats = snap.scores?.takeIf { it.isNotEmpty() }?.let { GpaCalculator.buildStats(it) }
+        val stats = snap.scores?.takeIf { it.isNotEmpty() }?.let { GpaCalculator.buildStats(it, verifiedRecommendProfile(snap)) }
         val upcomingExams = snap.exams.orEmpty().filter { exam ->
             val d = parseExamDate(exam.time)
             if (d == null) exam.isUpcoming
@@ -440,7 +440,7 @@ object AiAssistantToolset {
                 displaySummary = "暂无成绩缓存",
                 isError = true
             )
-        val stats = GpaCalculator.buildStats(scores)
+        val stats = GpaCalculator.buildStats(scores, verifiedRecommendProfile(snap))
         val deduped = GpaCalculator.dedupeScores(scores)
         val keyword = args.strArg("course_keyword").orEmpty().trim()
         val semester = args.strArg("semester").orEmpty().trim()
@@ -1545,6 +1545,10 @@ object AiAssistantToolset {
         }.getOrNull()
     }
 
+    private fun verifiedRecommendProfile(snapshot: AcademicAssistantSnapshot): PersonalInfo? = snapshot.profile?.takeIf {
+        snapshot.username.trim().isNotEmpty() && it.studentNumber.trim() == snapshot.username.trim()
+    }
+
     private fun buildStatsJson(stats: com.glassous.betterhrbust.core.model.ScoreStats): JsonObject = buildJsonObject {
         put("requiredGpa", stats.gpa)
         put("weightedAvg", stats.weightedAvg)
@@ -1556,7 +1560,14 @@ object AiAssistantToolset {
         put("degreeGpa", stats.degree.gpa)
         put("degreeQualified", stats.degree.qualified)
         put("recommendQualified", stats.recommend.qualified)
+        put("recommendStatus", stats.recommend.status)
+        put("recommendPolicy", stats.recommend.policy?.id)
+        put("recommendRuleReference", stats.recommend.policy?.reference)
+        put("recommendPendingCount", stats.recommend.pendingCount)
+        put("recommendUnknownCount", stats.recommend.unknownCount)
         put("recommendRetakeCount", stats.recommend.retakeCount)
+        put("recommendRetakeLimit", stats.recommend.retakeLimit.takeIf { stats.recommend.policy != null })
+        put("recommendScope", if (stats.recommend.policy == null) "未匹配对应学院细则；只报告本地必修记录" else "仅核对适用细则第4条两项成绩条件；不含排名和其他资格")
         put("riskLevel", stats.risk.level)
         put("riskLabel", stats.risk.label)
         put("riskDescription", stats.risk.description)
