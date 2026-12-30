@@ -645,8 +645,10 @@ struct LoginView: View {
     }
 
     private var atrustStatusDetail: String {
-        let fallback = atrust.status.connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接"
-        if atrust.status.message == fallback {
+        let fallback = atrust.status.connected
+            ? ["校外 aTrust 已连接", "Off-Campus aTrust VPN connected"]
+            : ["校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected"]
+        if fallback.contains(atrust.status.message) {
             return atrust.status.connected ? L10n.t("教务请求将通过校外通道访问。", "Academic requests will route through aTrust.") : L10n.t("连接成功后，教务请求将通过校外通道访问。", "Once connected, academic requests will route through aTrust.")
         }
         return atrust.status.message

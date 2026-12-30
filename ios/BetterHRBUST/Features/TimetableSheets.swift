@@ -72,7 +72,7 @@ struct CourseDetailContent: View {
                     LabeledContent(L10n.t("原排课", "Original Slot"), value: cell.originSummary)
                 }
                 if !cell.hoursType.isEmpty {
-                    LabeledContent(L10n.t("课程类型", "Course Type"), value: cell.hoursType)
+                    LabeledContent(L10n.t("课程类型", "Course Type"), value: cell.hoursType == "实验" ? L10n.t("实验", "Lab") : (cell.hoursType == "自定" ? L10n.t("自定", "Custom") : cell.hoursType))
                 }
                 if !cell.note.isEmpty {
                     LabeledContent(L10n.t("备注", "Note"), value: cell.note)

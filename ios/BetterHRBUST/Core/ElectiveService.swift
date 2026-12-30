@@ -166,7 +166,7 @@ final class ElectiveService {
     static func parseEntry(_ html: String, entryUrl: String = "") -> ElectiveMeta {
         let text = html.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
-            return ElectiveMeta(state: .closed, message: "选课页面返回空内容", entryUrl: entryUrl)
+            return ElectiveMeta(state: .closed, message: L10n.t("选课页面返回空内容", "The registration page returned empty content"), entryUrl: entryUrl)
         }
         let title = firstCapture(in: text, pattern: "(?is)<title[^>]*>([\\s\\S]*?)</title>")
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
@@ -179,13 +179,13 @@ final class ElectiveService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let hasShell = text.contains("electiveMgs.do")
         if !hasShell && (visible.contains("选课已超时") || visible.contains("请重新登录") || visible.contains("登录信息失效")) {
-            return ElectiveMeta(state: .sessionExpired, message: visible.isEmpty ? "请重新登录" : visible, entryUrl: entryUrl)
+            return ElectiveMeta(state: .sessionExpired, message: visible.isEmpty ? L10n.t("请重新登录", "Please sign in again") : visible, entryUrl: entryUrl)
         }
         if !hasShell && (title == "错误提示" || title == "提示信息" || visible.contains("现在不能选课") || visible.contains("不在选课时间") || visible.contains("选课未开始") || visible.contains("选课已结束")) {
             let err = firstCapture(in: text, pattern: "(?is)id=[\"']content_margin[\"'][^>]*>([\\s\\S]*?)</")
                 .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            return ElectiveMeta(state: .closed, message: err.isEmpty ? (visible.isEmpty ? "现在不能选课！" : visible) : err, entryUrl: entryUrl)
+            return ElectiveMeta(state: .closed, message: err.isEmpty ? (visible.isEmpty ? L10n.t("现在不能选课！", "Course registration is not open right now.") : visible) : err, entryUrl: entryUrl)
         }
 
         func strVar(_ name: String) -> String {
@@ -255,9 +255,9 @@ final class ElectiveService {
     }
 
     static func checkCanDrop(status: ElectiveStatus, visibleMap: [String: Any]?, prop: Int, commitor: String, epdel: String) -> (Bool, String) {
-        if status.isDel != "0" { return (false, "当前阶段不允许退课") }
-        if status.admIsDel != "1" && commitor != "0" { return (false, "非本人提交课程，不允许退课") }
-        if epdel == "1" { return (false, "该课程班已禁止退课") }
+        if status.isDel != "0" { return (false, L10n.t("当前阶段不允许退课", "Dropping is not allowed in the current phase")) }
+        if status.admIsDel != "1" && commitor != "0" { return (false, L10n.t("非本人提交课程，不允许退课", "You cannot drop a course submitted by someone else")) }
+        if epdel == "1" { return (false, L10n.t("该课程班已禁止退课", "This class section cannot be dropped")) }
         let vis: String
         switch prop {
         case 0: vis = stringValue(visibleMap?["mVisible"])
@@ -265,7 +265,7 @@ final class ElectiveService {
         case 2: vis = stringValue(visibleMap?["fVisible"])
         default: vis = ""
         }
-        return vis == "0" ? (true, "") : (false, "当前类别不允许退课")
+        return vis == "0" ? (true, "") : (false, L10n.t("当前类别不允许退课", "Dropping is not allowed for this category"))
     }
 
     static func filterCourses(
@@ -373,7 +373,7 @@ final class ElectiveService {
             return ElectiveOverview(meta: meta, messages: messages)
         }
         if (statusObj["status"] as? Int) == -1 || Self.stringValue(statusObj["status"]) == "-1" {
-            let errMsg = Self.stringValue(statusObj["message"]).isEmpty ? "当前选课通道未开放" : Self.stringValue(statusObj["message"])
+            let errMsg = Self.stringValue(statusObj["message"]).isEmpty ? L10n.t("当前选课通道未开放", "The registration channel is not open") : Self.stringValue(statusObj["message"])
             meta.state = (errMsg.contains("超时") || errMsg.contains("最大在线")) ? .timeout : .closed
             meta.message = errMsg
             return ElectiveOverview(meta: meta, messages: messages)
@@ -524,7 +524,7 @@ final class ElectiveService {
                 .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
             let chk = try await client.post("manager/electcourse/checkCaptcha.do?captchaCode=\(encoded)", fields: [:], preferred: .utf8)
             if chk.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != "true" {
-                return (-1, "验证码不正确，请刷新重试")
+                return (-1, L10n.t("验证码不正确，请刷新重试", "Incorrect verification code. Refresh and try again."))
             }
         }
         let joined = epids.joined(separator: ",").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""

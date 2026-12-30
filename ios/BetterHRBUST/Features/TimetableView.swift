@@ -1151,7 +1151,7 @@ struct TimetableView: View {
                                 lessonMetaChip(icon: "graduationcap", text: L10n.creditsLabel(credit))
                             }
                             if !cell.hoursType.isEmpty {
-                                lessonMetaChip(icon: "tag", text: cell.hoursType)
+                                lessonMetaChip(icon: "tag", text: cell.hoursType == "实验" ? L10n.t("实验", "Lab") : (cell.hoursType == "自定" ? L10n.t("自定", "Custom") : cell.hoursType))
                             }
                         }
                     }

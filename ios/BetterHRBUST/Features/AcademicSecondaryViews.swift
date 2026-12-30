@@ -352,7 +352,7 @@ struct ClassroomsView: View {
                         ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
                     }
                     .lineLimit(1)
-                    .layoutPriority(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     Button {
                         if isDefaultBuilding {
                             app.defaultAreaId = ""
@@ -1407,7 +1407,7 @@ struct TeachingProcessView: View {
                     }
                 }
                 if progress.week != nil {
-                    Text(currentLabel ?? L10n.t("原表未列本周安排", "Not listed for this week"))
+                    Text(currentLabel.map(TeachingProcessDecoder.displayStageLabel) ?? L10n.t("原表未列本周安排", "Not listed for this week"))
                         .font(.headline)
                         .foregroundStyle(AppTheme.brand)
                 }
@@ -1422,7 +1422,7 @@ struct TeachingProcessView: View {
                             .font(.caption.weight(isCurrent ? .bold : .medium))
                             .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
                             .frame(width: 60, alignment: .leading)
-                        Text(stage ?? L10n.t("原表未列安排", "Not listed"))
+                        Text(stage.map(TeachingProcessDecoder.displayStageLabel) ?? L10n.t("原表未列安排", "Not listed"))
                             .font(.caption.weight(isCurrent ? .semibold : .regular))
                         Spacer()
                         Text("\(week.mon)~\(week.sun)")

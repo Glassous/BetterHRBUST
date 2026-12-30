@@ -4,7 +4,7 @@ import UIKit
 
 struct ATrustStatus: Equatable {
     var connected: Bool = false
-    var message: String = "校外 aTrust 未连接"
+    var message: String = L10n.t("校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected")
 }
 
 enum ATrustLoginOutcome {
@@ -203,10 +203,10 @@ final class ATrustClient: ObservableObject {
 
     static func encryptCasPassword(password: String, salt: String) throws -> String {
         let keyStr = salt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if keyStr.isEmpty { throw AcademicError.message("统一身份认证加密盐为空，拒绝以明文提交密码") }
+        if keyStr.isEmpty { throw AcademicError.message(L10n.t("统一身份认证加密盐为空，拒绝以明文提交密码", "CAS encryption salt is empty; refusing to submit the password in plaintext")) }
         let keyBytes = Array(keyStr.utf8)
         guard [16, 24, 32].contains(keyBytes.count) else {
-            throw AcademicError.message("统一身份认证加密盐长度异常（\(keyBytes.count) 字节）")
+            throw AcademicError.message(L10n.t("统一身份认证加密盐长度异常（\(keyBytes.count) 字节）", "CAS encryption salt length is invalid (\(keyBytes.count) bytes)"))
         }
         let prefix = randomAesString(64)
         let ivStr = randomAesString(16)
@@ -224,7 +224,7 @@ final class ATrustClient: ObservableObject {
             &out, out.count,
             &outLen
         )
-        guard status == kCCSuccess else { throw AcademicError.message("统一身份认证密码加密失败") }
+        guard status == kCCSuccess else { throw AcademicError.message(L10n.t("统一身份认证密码加密失败", "CAS password encryption failed")) }
         return Data(out.prefix(outLen)).base64EncodedString()
     }
 
@@ -236,10 +236,10 @@ final class ATrustClient: ObservableObject {
     func snapshotLocalStatus() {
         // 仅在持有有效 sdp_user_token 通票时判定为已连接，避免残留未完成 sid 误报“已连接”。
         let connected = hasWebProxyToken()
-        status = ATrustStatus(connected: connected, message: connected ? "校外 aTrust 已连接" : "校外 aTrust 未连接")
+        status = ATrustStatus(connected: connected, message: connected ? L10n.t("校外 aTrust 已连接", "Off-Campus aTrust VPN connected") : L10n.t("校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected"))
     }
 
-    func markDisconnected(_ reason: String = "校外 aTrust 会话已过期，请重新连接") {
+    func markDisconnected(_ reason: String = L10n.t("校外 aTrust 会话已过期，请重新连接", "Off-Campus aTrust VPN session expired. Please reconnect.")) {
         cookies.clear()
         casCookies.clear()
         resetNativeChallenge()
@@ -265,21 +265,21 @@ final class ATrustClient: ObservableObject {
 
     func submitPassword(username: String, password: String, captcha: String = "") async throws -> ATrustLoginOutcome {
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        if user.isEmpty { throw AcademicError.message("请输入统一身份认证学工号") }
-        if password.isEmpty { throw AcademicError.message("请输入统一身份认证密码") }
+        if user.isEmpty { throw AcademicError.message(L10n.t("请输入统一身份认证学工号", "Please enter your CAS student/staff ID")) }
+        if password.isEmpty { throw AcademicError.message(L10n.t("请输入统一身份认证密码", "Please enter your CAS password")) }
         pendingUsername = user
         pendingPassword = password
         #if DEBUG
         if demoMode {
             let trimmed = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
-                return .needCaptcha(DemoCaptcha.image(code: "2468"), "统一身份认证需要输入图片验证码")
+                return .needCaptcha(DemoCaptcha.image(code: "2468"), L10n.t("统一身份认证需要输入图片验证码", "CAS requires an image verification code"))
             }
             if trimmed != "2468" {
-                throw AcademicError.message("认证验证码错误")
+                throw AcademicError.message(L10n.t("认证验证码错误", "Incorrect verification code"))
             }
             mfaMaskedPhone = "138****5678"
-            return .needSms(maskedPhone: mfaMaskedPhone, message: "统一身份认证要求短信验证码二次验证")
+            return .needSms(maskedPhone: mfaMaskedPhone, message: L10n.t("统一身份认证要求短信验证码二次验证", "CAS requires SMS verification"))
         }
         #endif
 
@@ -290,7 +290,7 @@ final class ATrustClient: ObservableObject {
         }
         let trimmedCaptcha = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedCaptcha.isEmpty, let img = try await fetchCasCaptchaIfNeeded(username: user) {
-            return .needCaptcha(img, "统一身份认证需要输入图片验证码")
+            return .needCaptcha(img, L10n.t("统一身份认证需要输入图片验证码", "CAS requires an image verification code"))
         }
 
         let encrypted = try Self.encryptCasPassword(password: password, salt: challengeSalt)
@@ -305,7 +305,7 @@ final class ATrustClient: ObservableObject {
             "execution": challengeExecution
         ]
         guard let postUrl = URL(string: challengeLoginUrl) else {
-            throw AcademicError.message("统一身份认证登录地址无效")
+            throw AcademicError.message(L10n.t("统一身份认证登录地址无效", "CAS sign-in URL is invalid"))
         }
         let (data, http) = try await rawRequest(
             url: postUrl,
@@ -325,12 +325,12 @@ final class ATrustClient: ObservableObject {
         let tip = extractCasErrorTip(html)
         if tip.contains("验证码") {
             let img = try? await fetchCasCaptcha()
-            return .needCaptcha(img, tip.isEmpty ? "统一身份认证需要输入图片验证码" : tip)
+            return .needCaptcha(img, tip.isEmpty ? L10n.t("统一身份认证需要输入图片验证码", "CAS requires an image verification code") : tip)
         }
         if let img = try? await fetchCasCaptchaIfNeeded(username: user) {
-            return .needCaptcha(img, tip.isEmpty ? "统一身份认证需要输入图片验证码" : tip)
+            return .needCaptcha(img, tip.isEmpty ? L10n.t("统一身份认证需要输入图片验证码", "CAS requires an image verification code") : tip)
         }
-        throw AcademicError.message(tip.isEmpty ? "统一身份认证登录失败（HTTP \(http.statusCode)），请检查学工号与密码" : tip)
+        throw AcademicError.message(tip.isEmpty ? L10n.t("统一身份认证登录失败（HTTP \(http.statusCode)），请检查学工号与密码", "CAS sign-in failed (HTTP \(http.statusCode)). Check your student/staff ID and password.") : tip)
     }
 
     func fetchCasCaptcha() async throws -> Data {
@@ -340,7 +340,7 @@ final class ATrustClient: ObservableObject {
         let endpoint = URL(string: "\(Self.casBase)/authserver/getCaptcha.htl?_t=\(Int(Date().timeIntervalSince1970 * 1000))")!
         let (data, http) = try await rawRequest(url: endpoint, method: "GET", body: nil, contentType: nil, useStagingJar: true)
         if http.statusCode >= 400 || data.isEmpty {
-            throw AcademicError.message("获取统一身份认证验证码失败（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("获取统一身份认证验证码失败（HTTP \(http.statusCode)）", "Failed to fetch the CAS verification code (HTTP \(http.statusCode))"))
         }
         return data
     }
@@ -348,11 +348,11 @@ final class ATrustClient: ObservableObject {
     func sendSmsCode() async throws -> (mobile: String, message: String, cooldown: Int) {
         #if DEBUG
         if demoMode {
-            return ("138****5678", "短信验证码已发送", 120)
+            return ("138****5678", L10n.t("短信验证码已发送", "SMS verification code sent"), 120)
         }
         #endif
         guard !pendingUsername.isEmpty else {
-            throw AcademicError.message("缺少二次验证上下文，请重新提交账号密码")
+            throw AcademicError.message(L10n.t("缺少二次验证上下文，请重新提交账号密码", "Missing two-factor context. Please submit your account and password again."))
         }
         var fields: [String: String] = [
             "userName": pendingUsername,
@@ -376,30 +376,30 @@ final class ATrustClient: ObservableObject {
             useStagingJar: true
         )
         if http.statusCode >= 400 {
-            throw AcademicError.message("短信验证码接口返回异常（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("短信验证码接口返回异常（HTTP \(http.statusCode)）", "SMS code endpoint returned an error (HTTP \(http.statusCode))"))
         }
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw AcademicError.message("解析短信接口响应失败（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("解析短信接口响应失败（HTTP \(http.statusCode)）", "Failed to parse the SMS endpoint response (HTTP \(http.statusCode))"))
         }
         let res = (obj["res"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let msg = (obj["returnMessage"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? (obj["msg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? ""
         if !["success", "ok", "true", "1"].contains(res) {
-            throw AcademicError.message(msg.isEmpty ? "短信验证码发送失败，请稍后重试" : msg)
+            throw AcademicError.message(msg.isEmpty ? L10n.t("短信验证码发送失败，请稍后重试", "Failed to send the SMS code. Please try again later.") : msg)
         }
         let mobile = (obj["mobile"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? mfaMaskedPhone
         if !mobile.isEmpty { mfaMaskedPhone = mobile }
         let cooldown = (obj["codeTime"] as? Int).flatMap { $0 > 0 ? $0 : nil } ?? 120
-        return (mobile, msg.isEmpty ? "短信验证码已发送" : msg, cooldown)
+        return (mobile, msg.isEmpty ? L10n.t("短信验证码已发送", "SMS verification code sent") : msg, cooldown)
     }
 
     func submitSmsCode(_ code: String, skipTmpReAuth: Bool = true) async throws -> ATrustLoginOutcome {
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedCode.isEmpty { throw AcademicError.message("请输入短信验证码") }
+        if trimmedCode.isEmpty { throw AcademicError.message(L10n.t("请输入短信验证码", "Please enter the SMS verification code")) }
         #if DEBUG
         if demoMode {
-            if trimmedCode != "123456" { throw AcademicError.message("短信验证码错误") }
+            if trimmedCode != "123456" { throw AcademicError.message(L10n.t("短信验证码错误", "Incorrect SMS verification code")) }
             cookies.importHeader("sid=demo-sid; sdp_user_token=demo-token", domain: ".atrust.hrbust.edu.cn")
             snapshotLocalStatus()
             return .done
@@ -444,17 +444,17 @@ final class ATrustClient: ObservableObject {
                 return (true, http.value(forHTTPHeaderField: "Location") ?? "", http)
             }
             if http.statusCode >= 400 {
-                throw AcademicError.message("短信验证码校验接口返回异常（HTTP \(http.statusCode)）")
+                throw AcademicError.message(L10n.t("短信验证码校验接口返回异常（HTTP \(http.statusCode)）", "SMS verification endpoint returned an error (HTTP \(http.statusCode))"))
             }
             guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-                throw AcademicError.message("解析短信验证响应失败（HTTP \(http.statusCode)）")
+                throw AcademicError.message(L10n.t("解析短信验证响应失败（HTTP \(http.statusCode)）", "Failed to parse the SMS verification response (HTTP \(http.statusCode))"))
             }
             let rawCode = String(describing: obj["code"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let msg = (obj["msg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 ?? (obj["message"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 ?? ""
             let ok = ["reauth_success", "reauth_passed", "success", "0", "1", "200", "ok"].contains(rawCode)
-            return (ok, ok ? "" : (msg.isEmpty ? "短信验证码错误或已过期" : msg), http)
+            return (ok, ok ? "" : (msg.isEmpty ? L10n.t("短信验证码错误或已过期", "SMS verification code is incorrect or expired") : msg), http)
         }
 
         let initialSkip: Bool? = mfaIsSleepAccount == "1" ? nil : skipTmpReAuth
@@ -476,7 +476,7 @@ final class ATrustClient: ObservableObject {
             }
         }
         if !ok {
-            throw AcademicError.message(detail.isEmpty ? "短信验证码错误或已过期" : detail)
+            throw AcademicError.message(detail.isEmpty ? L10n.t("短信验证码错误或已过期", "SMS verification code is incorrect or expired") : detail)
         }
         if [301, 302, 303, 307, 308].contains(resp.statusCode), !detail.isEmpty {
             return try await followCasRedirect(baseUrl: submitUrl, location: detail, username: pendingUsername)
@@ -486,7 +486,7 @@ final class ATrustClient: ObservableObject {
         let (_, retryHttp) = try await rawRequest(url: retryUrl, method: "GET", body: nil, contentType: nil, useStagingJar: true)
         guard [301, 302, 303, 307, 308].contains(retryHttp.statusCode),
               let loc = retryHttp.value(forHTTPHeaderField: "Location"), !loc.isEmpty else {
-            throw AcademicError.message("短信认证已通过，但未能获取 aTrust 登录票据（HTTP \(retryHttp.statusCode)）")
+            throw AcademicError.message(L10n.t("短信认证已通过，但未能获取 aTrust 登录票据（HTTP \(retryHttp.statusCode)）", "SMS verification succeeded, but the aTrust sign-in ticket was not issued (HTTP \(retryHttp.statusCode))"))
         }
         return try await followCasRedirect(baseUrl: retryUrl, location: loc, username: pendingUsername)
     }
@@ -500,7 +500,7 @@ final class ATrustClient: ObservableObject {
         #endif
         let hasAny = !(cookies.value("sid") ?? "").isEmpty || hasWebProxyToken()
         guard hasAny else {
-            status = ATrustStatus(connected: false, message: "校外 aTrust 未连接")
+            status = ATrustStatus(connected: false, message: L10n.t("校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected"))
             return false
         }
         // 门户在线不是教务 WebProxy 在线。已有通票也必须实际探测一次。
@@ -515,7 +515,7 @@ final class ATrustClient: ObservableObject {
                 let (onData, onHttp, _) = try await follow(url: onlineUrl, method: "GET", body: nil, contentType: nil)
                 portalOnline = Self.portalFlag(onData, http: onHttp, key: "isOnline")
                 if !portalOnline && !Self.portalResponded(data,http:http) && !Self.portalResponded(onData,http:onHttp) {
-                    portalError = AcademicError.message("统一认证状态接口暂不可用")
+                    portalError = AcademicError.message(L10n.t("统一认证状态接口暂不可用", "CAS status endpoint is temporarily unavailable"))
                 }
             }
         } catch { portalError = error }
@@ -526,17 +526,17 @@ final class ATrustClient: ObservableObject {
                 return status.connected
             } catch AcademicError.vpnExpired(_) {
                 cookies.discard("sdp_user_token")
-                status = ATrustStatus(connected: false, message: "未能取得教务通票，请重试连接")
+                status = ATrustStatus(connected: false, message: L10n.t("未能取得教务通票，请重试连接", "Could not obtain the academic ticket. Please retry the connection."))
                 return false
             } catch {
-                status = ATrustStatus(connected: false, message: "暂无法检查教务通道：\(error.localizedDescription)")
+                status = ATrustStatus(connected: false, message: L10n.t("暂无法检查教务通道：\(error.localizedDescription)", "Unable to check the academic tunnel: \(error.localizedDescription)"))
                 return false
             }
         }
         if let portalError {
-            status = ATrustStatus(connected: false, message: "暂无法检查 aTrust 门户：\(portalError.localizedDescription)")
+            status = ATrustStatus(connected: false, message: L10n.t("暂无法检查 aTrust 门户：\(portalError.localizedDescription)", "Unable to check the aTrust portal: \(portalError.localizedDescription)"))
         } else {
-            markDisconnected("校外 aTrust 会话已过期，请重新连接")
+            markDisconnected(L10n.t("校外 aTrust 会话已过期，请重新连接", "Off-Campus aTrust VPN session expired. Please reconnect."))
         }
         return false
     }
@@ -567,7 +567,7 @@ final class ATrustClient: ObservableObject {
             let url = URL(string: "\(Self.portalBase)/passport/v1/auth/logout?\(Self.clientQuery)")!
             _ = try? await follow(url: url, method: "POST", body: Data(), contentType: "application/x-www-form-urlencoded")
         }
-        markDisconnected("校外 aTrust 未连接")
+        markDisconnected(L10n.t("校外 aTrust 未连接", "Off-Campus aTrust VPN disconnected"))
     }
 
     func completeBrowserSession(cookieHeader: String) {
@@ -608,7 +608,7 @@ final class ATrustClient: ObservableObject {
         let serviceUrl = "\(Self.portalBase):443/passport/v1/auth/cas?sfDomain=\(Self.sfDomain)"
         let loginUrlStr = Self.directCasLoginUrl()
         guard let loginUrl = URL(string: loginUrlStr) else {
-            throw AcademicError.message("统一身份认证地址无效")
+            throw AcademicError.message(L10n.t("统一身份认证地址无效", "CAS URL is invalid"))
         }
         let (data, http) = try await rawRequest(url: loginUrl, method: "GET", body: nil, contentType: nil, useStagingJar: true)
         if [301, 302, 303, 307, 308].contains(http.statusCode),
@@ -616,12 +616,12 @@ final class ATrustClient: ObservableObject {
             return try await followCasRedirect(baseUrl: loginUrl, location: loc, username: username)
         }
         if http.statusCode >= 400 {
-            throw AcademicError.message("统一身份认证登录页返回异常（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("统一身份认证登录页返回异常（HTTP \(http.statusCode)）", "CAS sign-in page returned an error (HTTP \(http.statusCode))"))
         }
         let html = CharsetDecoder.decode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"), preferred: .utf8)
         parseCasLoginHtml(html, serviceUrl: serviceUrl, loginUrl: loginUrlStr)
         if challengeExecution.isEmpty || challengeSalt.isEmpty {
-            throw AcademicError.message("未能解析统一身份认证参数，请改用内置浏览器登录")
+            throw AcademicError.message(L10n.t("未能解析统一身份认证参数，请改用内置浏览器登录", "Could not parse CAS parameters. Please sign in with the in-app browser."))
         }
         return nil
     }
@@ -684,7 +684,7 @@ final class ATrustClient: ObservableObject {
                 break
             }
             if resolved.scheme?.lowercased() != "https" {
-                throw AcademicError.message("拒绝不安全的认证降级跳转（HTTP）")
+                throw AcademicError.message(L10n.t("拒绝不安全的认证降级跳转（HTTP）", "Refused an insecure HTTP authentication downgrade redirect"))
             }
             let lowerPath = resolved.path.lowercased()
             let isPortal = Self.isATrustPortalUrl(resolved)
@@ -706,10 +706,10 @@ final class ATrustClient: ObservableObject {
                 let html = CharsetDecoder.decode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"), preferred: .utf8)
                 parseCasLoginHtml(html, serviceUrl: challengeServiceUrl, loginUrl: resolved.absoluteString)
                 let tip = extractCasErrorTip(html)
-                throw AcademicError.message(tip.isEmpty ? "统一身份认证会话已失效，请重新提交" : tip)
+                throw AcademicError.message(tip.isEmpty ? L10n.t("统一身份认证会话已失效，请重新提交", "CAS session expired. Please submit again.") : tip)
             }
             if !isPortal && !isCas {
-                return .fallbackBrowser("统一身份认证跳转至非预期域名（\(resolved.host ?? "")），请改用内置浏览器完成登录")
+                return .fallbackBrowser(L10n.t("统一身份认证跳转至非预期域名（\(resolved.host ?? "")），请改用内置浏览器完成登录", "CAS redirected to an unexpected domain (\(resolved.host ?? "")). Please finish signing in with the in-app browser."))
             }
             let (_, http) = try await rawRequest(url: resolved, method: "GET", body: nil, contentType: nil, useStagingJar: true)
             guard [301, 302, 303, 307, 308].contains(http.statusCode),
@@ -719,13 +719,13 @@ final class ATrustClient: ObservableObject {
             currentBase = resolved
             nextLoc = loc
         }
-        return .fallbackBrowser("统一身份认证跳转至未预期的验证页，请改用内置浏览器登录 aTrust")
+        return .fallbackBrowser(L10n.t("统一身份认证跳转至未预期的验证页，请改用内置浏览器登录 aTrust", "CAS redirected to an unexpected verification page. Please sign in to aTrust with the in-app browser."))
     }
 
     private func loadMfaChallenge(viewUrl: URL, username: String) async throws -> ATrustLoginOutcome {
         let (data, http) = try await rawRequest(url: viewUrl, method: "GET", body: nil, contentType: nil, useStagingJar: true)
         if http.statusCode >= 400 {
-            throw AcademicError.message("二次验证页面返回异常（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("二次验证页面返回异常（HTTP \(http.statusCode)）", "Two-factor page returned an error (HTTP \(http.statusCode))"))
         }
         let html = CharsetDecoder.decode(data, contentType: http.value(forHTTPHeaderField: "Content-Type"), preferred: .utf8)
         mfaViewUrl = viewUrl.absoluteString
@@ -746,17 +746,17 @@ final class ATrustClient: ObservableObject {
         let lowerHtml = html.lowercased()
         let supportedSms = mfaReAuthType == "3" || (mfaReAuthType.isEmpty && (lowerHtml.contains("getdynamiccodebyreauth") || lowerHtml.contains("dynamiccode")))
         if !supportedSms {
-            return .fallbackBrowser("当前账号触发了非短信二次验证（类型 \(mfaReAuthType.isEmpty ? "未知" : mfaReAuthType)），请改用内置浏览器完成 aTrust 登录")
+            return .fallbackBrowser(L10n.t("当前账号触发了非短信二次验证（类型 \(mfaReAuthType.isEmpty ? "未知" : mfaReAuthType)），请改用内置浏览器完成 aTrust 登录", "This account triggered a non-SMS two-factor check (type \(mfaReAuthType.isEmpty ? "unknown" : mfaReAuthType)). Please finish aTrust sign-in with the in-app browser."))
         }
         if mfaReAuthType.isEmpty { mfaReAuthType = "3" }
         pendingUsername = parsedUser.isEmpty ? username : parsedUser
-        return .needSms(maskedPhone: mfaMaskedPhone, message: "统一身份认证要求短信验证码二次验证")
+        return .needSms(maskedPhone: mfaMaskedPhone, message: L10n.t("统一身份认证要求短信验证码二次验证", "CAS requires SMS verification"))
     }
 
     private func completeATrustCallback(callbackUrl: URL) async throws -> ATrustLoginOutcome {
         let (_, cbHttp) = try await rawRequest(url: callbackUrl, method: "GET", body: nil, contentType: nil, useStagingJar: true)
         if cbHttp.statusCode >= 400 {
-            throw AcademicError.message("aTrust 回调返回异常（HTTP \(cbHttp.statusCode)）")
+            throw AcademicError.message(L10n.t("aTrust 回调返回异常（HTTP \(cbHttp.statusCode)）", "aTrust callback returned an error (HTTP \(cbHttp.statusCode))"))
         }
         var envTicket = ""
         if let loc = cbHttp.value(forHTTPHeaderField: "Location"),
@@ -780,7 +780,7 @@ final class ATrustClient: ObservableObject {
             useStagingJar: true
         )
         if cfgHttp.statusCode >= 400 {
-            throw AcademicError.message("读取 aTrust 会话配置异常（HTTP \(cfgHttp.statusCode)）")
+            throw AcademicError.message(L10n.t("读取 aTrust 会话配置异常（HTTP \(cfgHttp.statusCode)）", "Failed to read aTrust session config (HTTP \(cfgHttp.statusCode))"))
         }
         var csrfToken = cfgHttp.value(forHTTPHeaderField: "x-csrf-token") ?? ""
         if let cfgObj = (try? JSONSerialization.jsonObject(with: cfgData)) as? [String: Any],
@@ -792,7 +792,7 @@ final class ATrustClient: ObservableObject {
             }
         }
         if csrfToken.isEmpty {
-            throw AcademicError.message("读取 aTrust 会话配置未返回 CSRF Token")
+            throw AcademicError.message(L10n.t("读取 aTrust 会话配置未返回 CSRF Token", "aTrust session config did not return a CSRF token"))
         }
 
         var reported = Set<String>()
@@ -819,7 +819,7 @@ final class ATrustClient: ObservableObject {
                 useStagingJar: true
             )
             if repHttp.statusCode >= 400 {
-                throw AcademicError.message("上报 aTrust 浏览器环境失败（HTTP \(repHttp.statusCode)）")
+                throw AcademicError.message(L10n.t("上报 aTrust 浏览器环境失败（HTTP \(repHttp.statusCode)）", "Failed to report the aTrust browser environment (HTTP \(repHttp.statusCode))"))
             }
         }
         if !envTicket.isEmpty {
@@ -838,10 +838,10 @@ final class ATrustClient: ObservableObject {
                 useStagingJar: true
             )
             if chkHttp.statusCode >= 400 {
-                throw AcademicError.message("aTrust 在线确认失败（HTTP \(chkHttp.statusCode)）")
+                throw AcademicError.message(L10n.t("aTrust 在线确认失败（HTTP \(chkHttp.statusCode)）", "aTrust online check failed (HTTP \(chkHttp.statusCode))"))
             }
             guard let chkObj = (try? JSONSerialization.jsonObject(with: chkData)) as? [String: Any] else {
-                throw AcademicError.message("解析 aTrust 在线确认响应失败")
+                throw AcademicError.message(L10n.t("解析 aTrust 在线确认响应失败", "Failed to parse the aTrust online-check response"))
             }
             let code = chkObj["code"] as? Int ?? -1
             let dataObj = chkObj["data"] as? [String: Any]
@@ -851,9 +851,9 @@ final class ATrustClient: ObservableObject {
                 reported.insert(t)
             }
             if code != 0 && code != 75500006 {
-                let msg = chkObj["message"] as? String ?? "认证确认失败"
+                let msg = chkObj["message"] as? String ?? L10n.t("认证确认失败", "Authentication confirmation failed")
                 if msg == "failed in concurrency login" { continue }
-                throw AcademicError.message("aTrust 认证确认失败（\(code)）：\(msg)")
+                throw AcademicError.message(L10n.t("aTrust 认证确认失败（\(code)）：\(msg)", "aTrust authentication confirmation failed (\(code)): \(msg)"))
             }
             let nextSvc = (code == 75500006) ? "" : ((dataObj?["nextService"] as? String) ?? "")
             if nextSvc.isEmpty { break }
@@ -870,11 +870,11 @@ final class ATrustClient: ObservableObject {
                     useStagingJar: true
                 )
                 if accHttp.statusCode >= 400 {
-                    throw AcademicError.message("aTrust 访问权限检查未通过，请改用内置浏览器登录")
+                    throw AcademicError.message(L10n.t("aTrust 访问权限检查未通过，请改用内置浏览器登录", "aTrust access check failed. Please sign in with the in-app browser."))
                 }
                 continue
             }
-            return .fallbackBrowser("aTrust 网关要求额外认证步骤（\(nextSvc)），请改用内置浏览器完成登录")
+            return .fallbackBrowser(L10n.t("aTrust 网关要求额外认证步骤（\(nextSvc)），请改用内置浏览器完成登录", "The aTrust gateway requires an extra authentication step (\(nextSvc)). Please finish signing in with the in-app browser."))
         }
 
         let onlineUrl = URL(string: "\(Self.portalBase)/passport/v1/user/onlineInfo?\(Self.clientQuery)")!
@@ -888,7 +888,7 @@ final class ATrustClient: ObservableObject {
         )
         let onText = String(data: onData, encoding: .utf8) ?? ""
         guard onHttp.statusCode == 200 && (onText.contains("\"isOnline\":true") || onText.contains("\"isOnline\":1")) else {
-            throw AcademicError.message("aTrust 认证未处于在线状态，请重新登录或改用内置浏览器")
+            throw AcademicError.message(L10n.t("aTrust 认证未处于在线状态，请重新登录或改用内置浏览器", "aTrust authentication is not online. Sign in again or use the in-app browser."))
         }
 
         // onlineInfo 确认在线后，将暂存的门户 Cookie 提升写入主网关容器并换取 sdp_user_token
@@ -913,7 +913,7 @@ final class ATrustClient: ObservableObject {
         var root = URLComponents(url: academic, resolvingAgainstBaseURL: false)!
         root.path = "/"
         let candidates = [academic, root.url!]
-        var lastError: Error = AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+        var lastError: Error = AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
         for (index, url) in candidates.enumerated() {
             do {
                 try await probeWebProxy(url)
@@ -935,7 +935,7 @@ final class ATrustClient: ObservableObject {
         let html = String(data: data, encoding: .utf8) ?? ""
         if Self.isATrustLoginRedirect(finalUrl) || Self.isATrustPortalUrl(finalUrl) ||
             Self.looksLikeATrustPortalHtml(html) || [401, 403].contains(http.statusCode) {
-            throw AcademicError.vpnExpired("校外 aTrust 会话已过期，请重新连接 aTrust")
+            throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
         }
         if [301, 302, 303, 307, 308].contains(http.statusCode) {
             // 部分部署签发通票后跳回真正的校内教务页面，无需从校外再访问该内网域名。
@@ -944,14 +944,14 @@ final class ATrustClient: ObservableObject {
                   target.host?.lowercased() == "jwzx.hrbust.edu.cn",
                   ["/academic/", "/homepage/"].contains(where: { target.path.lowercased().hasPrefix($0) }),
                   hasWebProxyToken() else {
-                throw AcademicError.vpnExpired("无法取得教务通票")
+                throw AcademicError.vpnExpired(L10n.t("无法取得教务通票", "Could not obtain the academic ticket"))
             }
             return
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw AcademicError.message("通过 aTrust 访问教务异常（HTTP \(http.statusCode)）")
+            throw AcademicError.message(L10n.t("通过 aTrust 访问教务异常（HTTP \(http.statusCode)）", "aTrust academic request failed (HTTP \(http.statusCode))"))
         }
-        guard hasWebProxyToken() else { throw AcademicError.vpnExpired("无法取得教务通票") }
+        guard hasWebProxyToken() else { throw AcademicError.vpnExpired(L10n.t("无法取得教务通票", "Could not obtain the academic ticket")) }
     }
 
 
@@ -977,7 +977,7 @@ final class ATrustClient: ObservableObject {
         let cookie = jar.header(for: url)
         if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
         let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw AcademicError.message("无效响应") }
+        guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("无效响应", "Invalid response")) }
         if useStagingJar {
             casCookies.store(from: http, url: url)
         } else {
@@ -1004,20 +1004,20 @@ final class ATrustClient: ObservableObject {
             let cookie = cookies.header(for: current)
             if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let (data, response) = try await session.data(for: req)
-            guard let http = response as? HTTPURLResponse else { throw AcademicError.message("无效响应") }
+            guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("无效响应", "Invalid response")) }
             cookies.store(from: http, url: current) { $0.name.lowercased() != "jsessionid" }
             if [301, 302, 303, 307, 308].contains(http.statusCode),
                let location = http.value(forHTTPHeaderField: "Location"),
                let next = URL(string: location, relativeTo: current)?.absoluteURL {
                 if currentMethod == "POST" && (http.statusCode == 307 || http.statusCode == 308) {
-                    throw AcademicError.message("网关要求重新提交表单，已停止以避免重复提交")
+                    throw AcademicError.message(L10n.t("网关要求重新提交表单，已停止以避免重复提交", "The gateway asked to resubmit the form. Stopped to avoid a duplicate submit."))
                 }
                 if let nextHost = next.host?.lowercased(), !Self.isATrustHost(nextHost) {
                     // 通票已签发后若后端 302 跳往原始校内域名（如 jwzx.hrbust.edu.cn），直接返回视为通票就绪，避免校外外跳超时
                     if hasWebProxyToken() {
                         return (data, http, current)
                     }
-                    throw AcademicError.message("代理跳转到未知域名（\(nextHost)）")
+                    throw AcademicError.message(L10n.t("代理跳转到未知域名（\(nextHost)）", "Proxy redirected to an unknown domain (\(nextHost))"))
                 }
                 current = next
                 currentMethod = "GET"
@@ -1037,7 +1037,7 @@ final class ATrustClient: ObservableObject {
             }
             return (data, http, current)
         }
-        throw AcademicError.message("aTrust 重定向次数过多")
+        throw AcademicError.message(L10n.t("aTrust 重定向次数过多", "Too many aTrust redirects"))
     }
 
     private func form(_ fields: [String: String]) -> Data {

@@ -7,7 +7,12 @@ enum GpaCalculator {
     static let riskExpelCredits = 25.0
     static let recommendRetakeLimit = 2
     static let earnedCreditsRequiredOnly = false
-    static let statsScopeNote = "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险按必修课统计；推免按适用学院细则核对"
+    static var statsScopeNote: String {
+        L10n.t(
+            "学位绩点：学业课 + E 类最高 1 门 + 剩余 A–E 类最高 1 门；风险按必修课统计；推免按适用学院细则核对",
+            "Degree GPA: academic courses + highest Category E + highest remaining Category A–E; risk counts required courses only; Postgraduate Recommendation follows the applicable college policy"
+        )
+    }
 
     private static let levelGpa: [String: Double] = [
         "优秀": 4.5, "优": 4.5, "良好": 3.5, "良": 3.5, "中等": 2.5, "中": 2.5,
