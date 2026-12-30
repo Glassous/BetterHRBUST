@@ -874,23 +874,9 @@ object AcademicParsers {
         }
 
         fun findTargetGroup(sgid: String, groupName: String): CurriculumGroup? {
-<<<<<<< HEAD
-            if (sgid.isNotEmpty()) {
-                groups.firstOrNull { it.id == sgid }?.let { return it }
-            }
-            if (groupName.isNotEmpty()) {
-                val normalized = groupName.replace(Regex("\\s+"), "")
-                return groups.filter {
-                    it.name.replace(Regex("\\s+"), "") == normalized &&
-                        (sgid.isBlank() || it.id.isBlank())
-                }.singleOrNull()
-            }
-            return null
-=======
             if (sgid.isNotEmpty()) return groups.singleOrNull { it.id == sgid }
             val normalized = groupName.filterNot(Char::isWhitespace)
             return if (normalized.isEmpty()) null else groups.singleOrNull { it.name.filterNot(Char::isWhitespace) == normalized }
->>>>>>> pr-merge-159
         }
 
         val detailTable = doc.selectFirst("table#output_ctx") ?: doc.selectFirst("table.output_ctx")

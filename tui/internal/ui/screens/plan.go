@@ -53,7 +53,7 @@ func NewPlan(deps ui.Deps) ui.Screen {
 	screen.keys.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "上一个课组"))
 	screen.keys.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "下一个课组"))
 	screen.keys.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "聚焦明细"))
-	screen.keys.Filter = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "筛选课组"))
+	screen.keys.Filter = key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "搜课组、课名或课号"))
 	return screen
 }
 
@@ -85,7 +85,15 @@ func (s *Plan) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		s.data.Groups = s.data.CourseGroups()
 		s.state.Empty = len(s.data.Groups) == 0
 		s.state.EmptyText = "培养方案为空：请在图形界面刷新一次"
+		if s.data.Filter != "" {
+			s.state.EmptyText = "没有匹配的课组或课程 · / 重新搜索，Esc 清除"
+		}
 		s.win.Clamp(len(s.data.Groups))
+		return s, nil
+	case tea.PasteMsg:
+		if s.filtering {
+			s.filter += strings.Join(strings.Fields(typed.Content), " ")
+		}
 		return s, nil
 	case tea.KeyPressMsg:
 		return s.handleKey(typed)
@@ -93,14 +101,29 @@ func (s *Plan) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 	return s, nil
 }
 
+// HandleEsc is called by the application before its history back action.
+func (s *Plan) HandleEsc() (bool, tea.Cmd) {
+	if s.filtering || s.filter != "" {
+		s.filtering = false
+		s.filter = ""
+		s.focus.Set(int(paneGroups))
+		return true, s.load()
+	}
+	if s.focus.Is(int(paneGroupDetail)) {
+		s.focus.Set(int(paneGroups))
+		return true, nil
+	}
+	return false, nil
+}
+
 // handleKey 处理页面按键。
 func (s *Plan) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
+	if msg.String() == "esc" {
+		_, cmd := s.HandleEsc()
+		return s, cmd
+	}
 	if s.filtering {
 		switch msg.String() {
-		case "esc":
-			s.filtering = false
-			s.filter = ""
-			return s, s.load()
 		case "enter":
 			s.filtering = false
 			return s, s.load()
@@ -156,7 +179,7 @@ func (s *Plan) Keys() []key.Binding {
 // View 渲染培养方案。
 func (s *Plan) View() string {
 	th := s.deps.Themes.Get()
-	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取培养方案…"); handled {
+	if content, handled := s.state.Render(th, s.Width, s.Height, "正在读取培养方案…"); handled && !s.filtering {
 		return content
 	}
 
@@ -171,6 +194,9 @@ func (s *Plan) View() string {
 		bodyHeight = 4
 	}
 	if s.Width < 64 {
+		if s.focus.Is(int(paneGroupDetail)) && len(s.data.Groups) > 0 && !s.filtering {
+			return strings.Join([]string{strip, s.renderGroupDetail(th, s.Width, bodyHeight)}, "\n")
+		}
 		return strings.Join([]string{strip, s.renderGroups(th, s.Width, bodyHeight)}, "\n")
 	}
 
@@ -232,9 +258,13 @@ func (s *Plan) renderStrip(th theme.Theme, width, height int) string {
 func (s *Plan) renderGroups(th theme.Theme, width, height int) string {
 	inner := maxInt(16, width-4)
 	if len(s.data.Groups) == 0 {
+		footer := ""
+		if s.filtering {
+			footer = "/ " + s.filter + th.Glyphs.Cursor
+		}
 		return components.Card{
 			Icon: th.Glyphs.Icons.Plan, Title: "课组",
-			Body: th.SubtleStyle().Render(s.state.EmptyText), Width: width, Height: height,
+			Body: th.SubtleStyle().Render(s.state.EmptyText), Footer: footer, Width: width, Height: height,
 		}.Render(th)
 	}
 

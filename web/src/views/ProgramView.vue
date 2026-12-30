@@ -45,6 +45,8 @@
         </div>
       </UiCard>
 
+      <PlanCourseLookup v-if="plan?.groups?.length" v-model="planQuery" :groups="plan.groups" />
+
       <!-- 加载或空态 -->
       <div v-if="syncing && categories.length === 0" class="p-14 rounded-[var(--md-sys-shape-corner-extra-large)] border border-[var(--app-color-outline-hairline)] bg-[var(--app-color-card-surface)] text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
         <UiLoadingIndicator size="lg" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
@@ -56,7 +58,7 @@
       </div>
 
       <!-- 课组达标明细 + 可展开组内课程列表 -->
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+      <div v-else-if="!planQuery.trim()" class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
         <UiCard
           v-for="cat in categories"
           :key="cat.key"
@@ -126,7 +128,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import PlanCourseLookup from '@/components/academic/PlanCourseLookup.vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import { planGroupGaps, gapLabel, groupIdentity, isPlanSummary, publishedPlanScore } from '@/utils/planGroupGaps.js';
 import UiCard from '@/components/ui/UiCard.vue';
@@ -146,6 +149,8 @@ const { scores, plan, syncing, lastSyncText } = useAcademicData();
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);
 const earnedCreditsNote = EARNED_CREDITS_NOTE;
 
+const planQuery = ref('');
+watch(() => userProfile.studentNumber, () => { planQuery.value = ''; });
 const gradeLabel = computed(() => {
   const g = userProfile.grade;
   return g ? String(g).trim().replace(/(?:\s*级)+$/, '') + '级' : '—';

@@ -30,10 +30,17 @@ func buildPlanView(c *ui.Context, s *app.State) {
 				Emphasized: true,
 				Color:      cs.OnBackground,
 			})
-			pf := theme.TextInput(c, "plan-search", &s.PlanCourses.PlanQuery, theme.TextInputOptions{
-				Placeholder: "搜索课组或课程名称…",
+			searchOptions := theme.TextInputOptions{
+				Label:       "查找培养方案课程",
+				Placeholder: "搜索课组、课程名或课程号…",
 				LeadingIcon: symbols.Search.Draw,
-			})
+			}
+			if s.PlanCourses.PlanQuery != "" {
+				searchOptions.TrailingIcon = symbols.Close.Draw
+				searchOptions.TrailingLabel = "清除搜索"
+				searchOptions.OnTrailing = func() { s.PlanCourses.PlanQuery = "" }
+			}
+			pf := theme.TextInput(c, "plan-search", &s.PlanCourses.PlanQuery, searchOptions)
 			pf.Width(280)
 		})
 
@@ -76,6 +83,27 @@ func buildPlanView(c *ui.Context, s *app.State) {
 			Radius:         theme.RadiusHero,
 			Padding:        20,
 		})
+
+		if data.Filter != "" {
+			if len(data.Groups) == 0 {
+				theme.TonalSurfaceCard(c.Key("plan-no-matches"), func() { emptyHint(c, cs, "没有匹配的课组或课程，换一个名称或课号试试") })
+				return
+			}
+			for i, g := range data.Groups {
+				theme.TonalSurfaceCard(c.Key(fmt.Sprintf("plan-match-%d", i)), func() {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						md3e.TextWith(c, g.Name, md3e.TextOptions{Role: tokens.TitleSmall, Emphasized: true})
+						if len(g.Courses) == 0 {
+							md3e.LabelText(c, "课组未列课程", md3e.TextOptions{Color: cs.OnSurfaceVariant})
+						}
+						for _, course := range g.Courses {
+							md3e.BodyText(c, strings.TrimSpace(course.Name+"  "+course.Code), md3e.TextOptions{Role: tokens.BodyMedium})
+						}
+					})
+				})
+			}
+			return
+		}
 
 		// 课组进度列表
 		groups := data.CourseGroups()

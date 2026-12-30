@@ -9,11 +9,13 @@
 /* Begin PBXBuildFile section */
 		ECA110A52630B700F14C0002 /* ExamCalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */; };
 		D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B3000F98A57C90731F5A02 /* TimetableScope.swift */; };
+		DDCFA7BB8517069C057184B1 /* PlanCourseLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B184EBBC8CE115F345B12E19 /* PlanCourseLookup.swift */; };
 		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
 		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
 		CE60B426EE234E998436394B /* FeedbackSubmission.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */; };
 		820E753391D34F57A1A761DA /* CourseExamBrief.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3196F2A78E94B46B8EDB58B /* CourseExamBrief.swift */; };
 		220278CECF33E2EBAC553998 /* resources.json in Resources */ = {isa = PBXBuildFile; fileRef = 8AEE3986740C6BD66C9F581F /* resources.json */; };
+		B55A6877ABA9611579FA7A07 /* PlanCourseSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3EE64B219F95497352E7AF6 /* PlanCourseSearch.swift */; };
 		3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = D62A9999CF14111100BC1089 /* TimetableLogic.swift */; };
 		459B1CEED97F852927817504 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA8136EDAE300049D8247283 /* Assets.xcassets */; };
 		46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */ = {isa = PBXBuildFile; fileRef = 3F411411AFF81EAB0582B0F3 /* teaching-process.json */; };
@@ -62,6 +64,7 @@
 		322701622701000000000002 /* ExamRoomReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamRoomReminder.swift; sourceTree = "<group>"; };
 		3F411411AFF81EAB0582B0F3 /* teaching-process.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "teaching-process.json"; sourceTree = "<group>"; };
 		4E2CCD70B01B11E5D14B9540 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
+		B184EBBC8CE115F345B12E19 /* PlanCourseLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCourseLookup.swift; sourceTree = "<group>"; };
 		4EA617C629DA45D3E0022E09 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
 		5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetterHRBUSTApp.swift; sourceTree = "<group>"; };
 		6024312260281BFC1EA77608 /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
@@ -74,6 +77,7 @@
 		B93265DE06F1A2F1566138A4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C5320D1326509FA7B2853FAD /* Charset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Charset.swift; sourceTree = "<group>"; };
 		4102696E516440104F1DCE71 /* PlanGroupGaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanGroupGaps.swift; sourceTree = "<group>"; };
+		A3EE64B219F95497352E7AF6 /* PlanCourseSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCourseSearch.swift; sourceTree = "<group>"; };
 		D62A9999CF14111100BC1089 /* TimetableLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableLogic.swift; sourceTree = "<group>"; };
 		D76C099DEEAA38468156AF5B /* BetterHRBUST.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BetterHRBUST.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHttpClient.swift; sourceTree = "<group>"; };
@@ -142,6 +146,7 @@
 				A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */,
 				6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */,
 				063D4556EB77B0BC730D333D /* MainShellView.swift */,
+				B184EBBC8CE115F345B12E19 /* PlanCourseLookup.swift */,
 				4EA617C629DA45D3E0022E09 /* MineView.swift */,
 				89D0507C0F68671CC2A87459 /* PortalViews.swift */,
 				69907A6EC333E9A9C80EF547 /* ScenicLandscapeView.swift */,
@@ -180,6 +185,7 @@
 				F28569C641244BA991ABCC5E /* FeedbackSubmission.swift */,
 				E710DE6B8BFE7F4BAA3F19A1 /* GradeForecast.swift */,
 				D3196F2A78E94B46B8EDB58B /* CourseExamBrief.swift */,
+				A3EE64B219F95497352E7AF6 /* PlanCourseSearch.swift */,
 				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
 				D1B3000F98A57C90731F5A02 /* TimetableScope.swift */,
 			);
@@ -291,6 +297,7 @@
 				F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */,
 				A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */,
 				B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */,
+				DDCFA7BB8517069C057184B1 /* PlanCourseLookup.swift in Sources */,
 				06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */,
 				F87372C7B664C8720BEA376F /* MockData.swift in Sources */,
 				1286BA981F95C8E9359177D1 /* Models.swift in Sources */,
@@ -301,6 +308,7 @@
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
 				E710DE6B8BFE7F4BAA3F19A0 /* GradeForecast.swift in Sources */,
+				B55A6877ABA9611579FA7A07 /* PlanCourseSearch.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
 				D1B3000F98A57C90731F5A01 /* TimetableScope.swift in Sources */,
 				62BF9EB1A5E799C9D291E7F1 /* TimetableSheets.swift in Sources */,
