@@ -755,8 +755,12 @@ fun NoticesSettingsScreen(
                     TextButton(onClick = {
                         showLogoutDialog = false
                         coroutineScope.launch {
-                            authRepo.logout().collect {
-                                onLogout()
+                            authRepo.logout().collect { result ->
+                                when (result) {
+                                    Resource.Loading -> Toast.makeText(context, "正在退出登录…", Toast.LENGTH_SHORT).show()
+                                    is Resource.Success -> onLogout()
+                                    is Resource.Error -> Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     }) {
