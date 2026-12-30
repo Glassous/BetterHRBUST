@@ -4,8 +4,8 @@
  * 供课表/考试导出共用：
  *  - 文本按 §3.3.11 转义（反斜杠、分号、逗号、换行）
  *  - 内容行超过 75 字节按 §3.2.2 折叠（续行以空格开头，按 UTF-8 字节数计）
- *  - 行尾统一 CRLF；VEVENT 携带必需的 UID / DTSTAMP / DTSTART / DTEND
- *  - 时间为本地浮动时间（课表与考试按学校本地时间理解，无需时区限定）
+ *  - 行尾统一 CRLF；VEVENT 携带必需的 UID / DTSTAMP / DTSTART；仅时间明确时写入 DTEND
+ *  - 普通课表保持浮动时间；考试使用 UTC 时间或无时分的日期
  */
 
 /** RFC 5545 §3.3.11：TEXT 值中的特殊字符转义 */
@@ -67,28 +67,35 @@ function hashSeed(seed) {
 /**
  * 组装 VCALENDAR 文本
  * @param {Array<{uid?:string, summary:string, location?:string, description?:string,
- *   start:Date, end:Date, alarmMinutes?:number}>} events
+ *   start:Date, end?:Date, timeKind?:'date'|'instant', alarmMinutes?:number}>} events
  * @param {Object} [options]
  * @param {string} [options.prodId]
  */
 export function buildIcsCalendar(events, { prodId = '-//BetterHRBUST//CN' } = {}) {
-  const stamp = formatIcsDateTime(new Date());
+  const utc = date => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const stamp = utc(new Date());
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${prodId}`, 'CALSCALE:GREGORIAN'];
   for (const ev of events) {
-    if (!(ev.start instanceof Date) || !(ev.end instanceof Date)) continue;
+    if (!(ev.start instanceof Date) || !Number.isFinite(ev.start.getTime())) continue;
+    if (!ev.timeKind && !(ev.end instanceof Date)) continue;
     const uid = ev.uid || `${hashSeed(`${ev.summary}|${ev.start.getTime()}`)}@betterhrbust`;
     lines.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`);
-    if (ev.alarmMinutes) {
-      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-PT${ev.alarmMinutes}M`, `DESCRIPTION:${escapeIcsText(ev.summary)}`, 'END:VALARM');
+    if (ev.timeKind === 'date') {
+      lines.push(`DTSTART;VALUE=DATE:${utc(ev.start).slice(0, 8)}`, 'TRANSP:TRANSPARENT');
+    } else {
+      const format = ev.timeKind === 'instant' ? utc : formatIcsDateTime;
+      lines.push(`DTSTART:${format(ev.start)}`);
+      if (ev.end) lines.push(`DTEND:${format(ev.end)}`);
     }
     lines.push(
-      `DTSTART:${formatIcsDateTime(ev.start)}`,
-      `DTEND:${formatIcsDateTime(ev.end)}`,
       `SUMMARY:${escapeIcsText(ev.summary)}`,
       `LOCATION:${escapeIcsText(ev.location || '')}`,
-      `DESCRIPTION:${escapeIcsText(ev.description || '')}`,
-      'END:VEVENT'
+      `DESCRIPTION:${escapeIcsText(ev.description || '')}`
     );
+    if (ev.timeKind !== 'date' && ev.alarmMinutes > 0) {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:-PT${ev.alarmMinutes}M`, `DESCRIPTION:${escapeIcsText(ev.summary)}`, 'END:VALARM');
+    }
+    lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   return lines.flatMap(foldLine).join('\r\n') + '\r\n';
