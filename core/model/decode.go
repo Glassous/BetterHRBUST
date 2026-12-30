@@ -106,6 +106,9 @@ func DecodePlanGroup(object map[string]any) PlanGroup {
 		EarnedCredits:   number(object, "earnedCredits"),
 		PassedCourses:   count(object, "passedCourses"),
 	}
+	if v, ok := object["requirementsKnown"].(bool); ok {
+		group.RequirementsKnown = &v
+	}
 	for _, child := range objects(object, "courses") {
 		group.Courses = append(group.Courses, DecodePlanCourse(child))
 	}

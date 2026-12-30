@@ -24,7 +24,7 @@
             <div class="text-[32px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-1.5">
               {{ creditsProgress.earnedTotal }} <span class="text-sm font-normal text-[var(--app-color-on-surface-muted)]">/ {{ creditsProgress.requiredTotal || '待同步' }} 学分</span>
             </div>
-            <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-2 break-words">
+            <div v-if="userProfile.college || userProfile.major" class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-2 break-words">
               学生专业：<strong class="font-medium text-[var(--md-sys-color-on-surface)]">{{ userProfile.college || '—' }} · {{ userProfile.major || '—' }} ({{ gradeLabel }})</strong>
             </div>
           </div>
@@ -59,68 +59,44 @@
       <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
         <UiCard
           v-for="cat in categories"
-          :key="cat.name"
+          :key="cat.key"
           :title="cat.name"
         >
           <template #header-action>
-            <UiBadge
-              size="sm"
-              :variant="cat.required > 0 && cat.earned >= cat.required ? 'success' : 'default'"
-              :dot="cat.required > 0 && cat.earned >= cat.required"
-            >
-              {{ cat.required > 0 && cat.earned >= cat.required ? '已达标' : (cat.required > 0 ? '修读中' : '未设要求') }}
+            <UiBadge size="sm" :variant="cat.gap?.state === 'met' ? 'success' : 'default'">
+              {{ !cat.group ? '总览统计' : !cat.gap ? '待核对' : (({met:'课组达标',gap:'修读中'})[cat.gap.state] || '待核对') }}
             </UiBadge>
           </template>
-
           <div class="space-y-3.5">
-            <div class="flex justify-between items-baseline text-[13px]">
-              <span class="text-[var(--app-color-on-surface-muted)]">学分进度</span>
-              <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)] num-tabular">
-                {{ cat.earned }} / {{ cat.required }} 学分
-              </span>
-            </div>
-
-            <div class="w-full h-2.5 rounded-full bg-[var(--md-sys-color-surface-container-low)] overflow-hidden">
-              <div
-                :class="[
-                  'h-full rounded-full transition-[width] duration-500 ease-out',
-                  cat.required > 0 && cat.earned >= cat.required ? 'bg-[var(--app-color-success)]' : 'bg-[var(--md-sys-color-primary)]'
-                ]"
-                :style="{ width: `${cat.required ? Math.min(100, Math.round((cat.earned / cat.required) * 100)) : (cat.earned > 0 ? 100 : 0)}%` }"
-              />
-            </div>
-
-            <div class="flex flex-wrap justify-between gap-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)] pt-0.5 num-tabular">
-              <span>
-                要求修读：{{ cat.required }} 学分<span v-if="cat.electiveCandidates !== null"> · {{ cat.electiveCandidates > 0 ? cat.electiveCandidates + ' 选 4' : '需选 4 门' }}</span>
-              </span>
-              <span :class="cat.required > 0 && cat.earned >= cat.required ? 'text-[var(--app-color-success)] font-medium' : ''">
-                已获通过：{{ cat.earned }} 学分
-              </span>
-            </div>
-
-            <div v-if="creditsProgress.requiredOnly && isElectiveCategory(cat.property)" class="text-xs text-[var(--app-color-on-surface-muted)] leading-relaxed">
-              选修类课程学分不计入“已获得学分”，此处仅展示课组要求
-            </div>
-
+            <template v-if="cat.group">
+              <p class="text-base font-semibold leading-snug text-[var(--md-sys-color-on-surface)]">
+                {{ cat.gap ? gapLabel(cat.gap) : '暂无已公布成绩可核对' }}
+              </p>
+              <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                {{ requirement(cat.group) ? '课组要求：' + requirement(cat.group) : '教务方案未列明学分或门数要求' }}
+                <span v-if="cat.gap && ['met','gap'].includes(cat.gap.state)"> · 按完整课号，含选修</span>
+              </p>
+            </template>
+            <p v-else class="text-sm text-[var(--md-sys-color-on-surface-variant)]">已计入总览：{{cat.earned}} 学分</p>
             <!-- 利用已解析的组内课程数据提供展开核查 -->
-            <div v-if="coursesForCategory(cat.name).length > 0" class="pt-2.5 border-t border-[var(--app-color-outline-hairline)]">
+            <div v-if="(cat.group?.courses || []).length > 0" class="pt-2.5 border-t border-[var(--app-color-outline-hairline)]">
               <button
                 type="button"
-                class="w-full flex items-center justify-between py-1 text-[13px] font-medium text-[var(--md-sys-color-primary)] hover:underline cursor-pointer select-none"
-                @click="toggleExpand(cat.name)"
+                class="min-h-11 w-full flex items-center justify-between py-1 text-[13px] font-medium text-[var(--md-sys-color-primary)] hover:underline cursor-pointer select-none"
+                :aria-expanded="expandedCategories.has(cat.key)"
+                @click="toggleExpand(cat.key)"
               >
-                <span>{{ expandedCategories.has(cat.name) ? '收起课组课程明细' : `查看课组内课程（${coursesForCategory(cat.name).length} 门）` }}</span>
+                <span>{{ expandedCategories.has(cat.key) ? '收起课组课程明细' : `查看课组内课程（${(cat.group?.courses || []).length} 门）` }}</span>
                 <Icon
                   name="chevron-down"
                   customClass="w-4 h-4 transition-transform duration-200"
-                  :class="expandedCategories.has(cat.name) ? 'rotate-180' : ''"
+                  :class="expandedCategories.has(cat.key) ? 'rotate-180' : ''"
                 />
               </button>
 
-              <div v-if="expandedCategories.has(cat.name)" class="panel-expand mt-2.5 divide-y divide-[var(--app-color-outline-hairline)] border-t border-[var(--app-color-outline-hairline)] max-h-64 overflow-y-auto">
+              <div v-if="expandedCategories.has(cat.key)" class="panel-expand mt-2.5 divide-y divide-[var(--app-color-outline-hairline)] border-t border-[var(--app-color-outline-hairline)] max-h-64 overflow-y-auto">
                 <div
-                  v-for="course in coursesForCategory(cat.name)"
+                  v-for="course in (cat.group?.courses || [])"
                   :key="(course.code || '') + course.name"
                   class="py-2.5 flex items-center justify-between gap-2 text-[13px]"
                 >
@@ -134,9 +110,9 @@
                     <span class="text-[var(--md-sys-color-on-surface-variant)]">{{ course.credit }} 学分</span>
                     <UiBadge
                       size="sm"
-                      :variant="isCoursePassed(course) ? 'success' : 'default'"
+                      :variant="passedCodes.has(course.code?.trim()) ? 'success' : 'default'"
                     >
-                      {{ isCoursePassed(course) ? '已通过' : '未修/未过' }}
+                      {{ passedCodes.has(course.code?.trim()) ? '已通过' : (course.code ? '暂无通过记录' : '待核对课号') }}
                     </UiBadge>
                   </div>
                 </div>
@@ -152,6 +128,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import { planGroupGaps, gapLabel, groupIdentity, isPlanSummary, publishedPlanScore } from '@/utils/planGroupGaps.js';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
@@ -160,8 +137,6 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import {
   computeCreditsProgress,
-  dedupeScores,
-  resolveProperty,
   EARNED_CREDITS_NOTE
 } from '@/services/academic/stats.js';
 
@@ -179,39 +154,25 @@ const gradeLabel = computed(() => {
 const creditsProgress = computed(() =>
   computeCreditsProgress(scores.value, plan.value?.groups || [], { planTotalCredits: plan.value?.totalRequiredCredits })
 );
-const categories = computed(() => creditsProgress.value.categories);
-
-const groupCoursesMap = computed(() => {
-  const map = new Map();
-  for (const g of plan.value?.groups || []) {
-    if (g?.name && Array.isArray(g.courses) && g.courses.length > 0) {
-      map.set(g.name, g.courses);
-    }
-  }
-  return map;
+const categories = computed(() => {
+  const groups = plan.value?.groups || [];
+  const ordered = [...new Map(groups.map(g => [groupIdentity(g), g])).values()];
+  const checked = planGroupGaps(groups, scores.value || [], userProfile.major);
+  return creditsProgress.value.categories.map((cat, i) => {
+    const group = ordered[i]?.name === cat.name ? ordered[i] : null;
+    return { ...cat, group, key:group ? groupIdentity(group) : 'extra:' + i, gap:group ? checked.get(groupIdentity(group)) : null };
+  }).filter(row => !row.group || !isPlanSummary(row.group));
 });
-
-const passedKeys = computed(() => {
-  const codes = new Set();
-  const names = new Set();
-  for (const s of dedupeScores(scores.value || [])) {
-    if (!s.passed) continue;
-    if (s.courseId) codes.add(String(s.courseId).trim());
-    if (s.courseName) names.add(String(s.courseName).trim());
-  }
-  return { codes, names };
-});
-
-function coursesForCategory(name) {
-  return groupCoursesMap.value.get(name) || [];
+const passedCodes = computed(() => new Set((scores.value || [])
+  .filter(s => publishedPlanScore(s) && s.passed && s.courseId?.trim()).map(s => s.courseId.trim())));
+const requirement = g => g?.requirementsKnown === false ? '' : [g?.requiredCredits > 0 && g.requiredCredits + ' 学分',
+  g?.requiredCourses > 0 && countLabel(g)].filter(Boolean).join(' · ');
+function countLabel(group) {
+  const codes=(group.courses || []).map(c=>c.code?.trim()).filter(Boolean);
+  const count=new Set(codes).size;
+  return /专业(?:方向)?(?:选修|限选)/.test(group.name) && codes.length===group.courses.length && count>group.requiredCourses
+    ? count+' 选 '+group.requiredCourses : group.requiredCourses+' 门';
 }
-
-function isCoursePassed(course) {
-  if (course.code && passedKeys.value.codes.has(String(course.code).trim())) return true;
-  if (course.name && passedKeys.value.names.has(String(course.name).trim())) return true;
-  return false;
-}
-
 const expandedCategories = ref(new Set());
 function toggleExpand(name) {
   const next = new Set(expandedCategories.value);
@@ -220,8 +181,4 @@ function toggleExpand(name) {
   expandedCategories.value = next;
 }
 
-function isElectiveCategory(property) {
-  const p = resolveProperty(property);
-  return p === 'limited' || p === 'elective';
-}
 </script>

@@ -170,14 +170,15 @@ type PlanCourse struct {
 
 // PlanGroup 是一个课组（学科基础课、专业限选……）。
 type PlanGroup struct {
-	ID              string       `json:"id"`
-	Name            string       `json:"name"`
-	Property        string       `json:"property"`
-	RequiredCredits float64      `json:"requiredCredits"`
-	RequiredCourses int          `json:"requiredCourses"`
-	EarnedCredits   float64      `json:"earnedCredits"`
-	PassedCourses   int          `json:"passedCourses"`
-	Courses         []PlanCourse `json:"courses"`
+	RequirementsKnown *bool        `json:"requirementsKnown,omitempty"`
+	ID                string       `json:"id"`
+	Name              string       `json:"name"`
+	Property          string       `json:"property"`
+	RequiredCredits   float64      `json:"requiredCredits"`
+	RequiredCourses   int          `json:"requiredCourses"`
+	EarnedCredits     float64      `json:"earnedCredits"`
+	PassedCourses     int          `json:"passedCourses"`
+	Courses           []PlanCourse `json:"courses"`
 }
 
 // Plan 是整份培养方案。

@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset="utf-8"><title>匿名培养方案来源回归</title>
+<select id="syt12">
+<option value="G">专业选修 选课属性：限选 学分要求=3 门数要求=2</option>
+<option value="H">专业选修 选课属性：限选 学分要求=1 门数要求=1</option>
+<option value="P">实践课 选课属性：限选 学分要求=1 门数要求=1</option>
+</select>
+<table id="output_ctx"><tr><th>课程号</th><th>课程名</th><th>考核方式</th><th>学分</th><th>学时</th><th>课程类别</th><th>课组</th><th>课组要求</th></tr>
+<tr><td>A</td><td>数据库原理</td><td>考查</td><td>3</td><td>16</td><td>非学位课</td><td><a href="group.do?sgid=G">专业选修</a></td><td>限选</td></tr>
+<tr><td>B</td><td>数据库原理</td><td>考查</td><td>1</td><td>16</td><td>非学位课</td><td><a href="group.do?sgid=G">专业选修</a></td><td>限选</td></tr>
+<tr><td>X</td><td>同名另组</td><td>考查</td><td>1</td><td>16</td><td>非学位课</td><td><a href="group.do?sgid=H">专业选修</a></td><td>限选</td></tr>
+<tr><td>NO-DUP</td><td>无编号同名</td><td>考查</td><td>3</td><td>16</td><td>非学位课</td><td>专业选修</td><td>限选</td></tr>
+<tr><td>NO-MATCH</td><td>错误编号</td><td>考查</td><td>3</td><td>16</td><td>非学位课</td><td><a href="group.do?sgid=Z">专业选修</a></td><td>限选</td></tr>
+<tr><td>NO-GROUP</td><td>未列归属</td><td>考查</td><td>2</td><td>16</td><td>非学位课</td><td></td><td>限选</td></tr>
+<tr><td>LAB</td><td>操作实验</td><td>考查</td><td>1</td><td>16</td><td>非学位课</td><td>实践课</td><td>限选</td></tr>
+</table>

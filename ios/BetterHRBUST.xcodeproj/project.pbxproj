@@ -30,6 +30,7 @@
 		B40E8CD4D3CF87EFFC9400E7 /* TimetableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0246391E68C5C430C9400AE3 /* TimetableView.swift */; };
 		BC730158C75041F72D49142F /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */; };
 		C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5320D1326509FA7B2853FAD /* Charset.swift */; };
+		2D5A5536A85CF35AD50AF614 /* PlanGroupGaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4102696E516440104F1DCE71 /* PlanGroupGaps.swift */; };
 		E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */; };
 		E590B933C95273602607BACB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C5044C64558ED49C461D8B /* Theme.swift */; };
 		EE399B6C833D7FE773120B96 /* school-calendar.json in Resources */ = {isa = PBXBuildFile; fileRef = 22B7E2D6AF5857B3DD3993A8 /* school-calendar.json */; };
@@ -72,6 +73,7 @@
 		AA8136EDAE300049D8247283 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B93265DE06F1A2F1566138A4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C5320D1326509FA7B2853FAD /* Charset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Charset.swift; sourceTree = "<group>"; };
+		4102696E516440104F1DCE71 /* PlanGroupGaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanGroupGaps.swift; sourceTree = "<group>"; };
 		D62A9999CF14111100BC1089 /* TimetableLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableLogic.swift; sourceTree = "<group>"; };
 		D76C099DEEAA38468156AF5B /* BetterHRBUST.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BetterHRBUST.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicHttpClient.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 				ECA110A52630B700F14C0001 /* ExamCalendarExport.swift */,
 				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
 				C5320D1326509FA7B2853FAD /* Charset.swift */,
+				4102696E516440104F1DCE71 /* PlanGroupGaps.swift */,
 				337022EE34C137FFE0F786A2 /* GpaCalculator.swift */,
 				322701622701000000000002 /* ExamRoomReminder.swift */,
 				6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */,
@@ -281,6 +284,7 @@
 				78703151221DF5557A883835 /* ATrustClient.swift in Sources */,
 				6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */,
 				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,
+				2D5A5536A85CF35AD50AF614 /* PlanGroupGaps.swift in Sources */,
 				BC730158C75041F72D49142F /* DashboardView.swift in Sources */,
 				70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */,
 				322701622701000000000001 /* ExamRoomReminder.swift in Sources */,

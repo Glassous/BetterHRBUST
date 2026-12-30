@@ -170,14 +170,15 @@ type PlanCourse struct {
 
 // PlanGroup 是一个课组。
 type PlanGroup struct {
-	ID              string       `json:"id"`
-	Name            string       `json:"name"`
-	Property        string       `json:"property"`
-	RequiredCredits float64      `json:"requiredCredits"`
-	RequiredCourses int          `json:"requiredCourses"`
-	EarnedCredits   float64      `json:"earnedCredits"`
-	PassedCourses   int          `json:"passedCourses"`
-	Courses         []PlanCourse `json:"courses"`
+	RequirementsKnown *bool        `json:"requirementsKnown,omitempty"`
+	ID                string       `json:"id"`
+	Name              string       `json:"name"`
+	Property          string       `json:"property"`
+	RequiredCredits   float64      `json:"requiredCredits"`
+	RequiredCourses   int          `json:"requiredCourses"`
+	EarnedCredits     float64      `json:"earnedCredits"`
+	PassedCourses     int          `json:"passedCourses"`
+	Courses           []PlanCourse `json:"courses"`
 }
 
 // Plan 是培养方案。
@@ -681,33 +682,23 @@ func parseCurriculumPlan(source string) Plan {
 		}
 	}
 
-	fromSelect := len(groups) > 0
 	seenCourses := map[string]map[string]bool{}
 	normalizeGroupName := func(name string) string {
 		return whitespacePattern.ReplaceAllString(strings.TrimSpace(name), "")
 	}
 	findTargetGroup := func(sgid, groupName string) int {
-		if sgid != "" {
-			for index := range groups {
-				if groups[index].ID == sgid {
-					return index
+		match := -1
+		for i, group := range groups {
+			exact := sgid != "" && group.ID == sgid
+			byName := sgid == "" && groupName != "" && normalizeGroupName(group.Name) == normalizeGroupName(groupName)
+			if exact || byName {
+				if match >= 0 {
+					return -1
 				}
+				match = i
 			}
 		}
-		if groupName != "" {
-			for index := range groups {
-				if groups[index].Name == groupName {
-					return index
-				}
-			}
-			norm := normalizeGroupName(groupName)
-			for index := range groups {
-				if normalizeGroupName(groups[index].Name) == norm {
-					return index
-				}
-			}
-		}
-		return -1
+		return match
 	}
 
 	detailTable := queryFirst(root, `table#output_ctx`)
@@ -799,24 +790,33 @@ func parseCurriculumPlan(source string) Plan {
 
 			rowProp := trimCell(cells, colProp)
 			target := findTargetGroup(sgid, rowGroupName)
-			if target < 0 && !fromSelect && rowGroupName != "" {
-				prop := rowProp
-				if prop == "" {
-					prop = "必修"
-				}
-				groups = append(groups, PlanGroup{
-					ID:       sgid,
-					Name:     rowGroupName,
-					Property: prop,
-					Courses:  []PlanCourse{},
-				})
-				target = len(groups) - 1
-			}
-			if target < 0 && len(groups) > 0 {
-				target = 0
-			}
 			if target < 0 {
-				continue
+				label := rowGroupName
+				if label == "" {
+					label = "未归类课程"
+					if sgid != "" {
+						label = "课组 " + sgid
+					}
+				}
+				fallback := sgid
+				if fallback == "" {
+					fallback = label
+				}
+				for i, g := range groups {
+					id := g.ID
+					if id == "" {
+						id = g.Name
+					}
+					if g.RequirementsKnown != nil && !*g.RequirementsKnown && id == fallback {
+						target = i
+						break
+					}
+				}
+				if target < 0 {
+					known := false
+					groups = append(groups, PlanGroup{ID: sgid, Name: label, Property: rowProp, RequirementsKnown: &known, Courses: []PlanCourse{}})
+					target = len(groups) - 1
+				}
 			}
 
 			groupKey := groups[target].ID

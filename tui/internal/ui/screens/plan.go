@@ -82,6 +82,7 @@ func (s *Plan) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 		}
 		s.state.Err = nil
 		s.data, _ = typed.Data.(query.PlanData)
+		s.data.Groups = s.data.CourseGroups()
 		s.state.Empty = len(s.data.Groups) == 0
 		s.state.EmptyText = "培养方案为空：请在图形界面刷新一次"
 		s.win.Clamp(len(s.data.Groups))
@@ -271,37 +272,19 @@ func (s *Plan) renderGroups(th theme.Theme, width, height int) string {
 
 // renderGroupRow 渲染单个课组（两行：进度条 + 门数说明）。
 func (s *Plan) renderGroupRow(th theme.Theme, group model.PlanGroup, width int, selected bool) string {
-	required := group.RequiredCredits
-	earned := group.EarnedCredits
-	ratio := 0.0
-	if required > 0 {
-		ratio = earned / required
-		if ratio > 1 {
-			ratio = 1
-		}
-	}
-
 	marker := "  "
 	style := th.Body()
 	if selected {
 		marker = th.Glyphs.Selected + " "
 		style = th.SelectedRow()
 	}
-
-	barWidth := minInt(12, maxInt(6, width/4))
-	nameWidth := maxInt(8, width-barWidth-18)
-	name := components.Truncate(group.Name, nameWidth)
-
-	line1 := marker + style.Render(components.PadRight(name, nameWidth)) + " " +
-		components.Meter(th, ratio, barWidth) + " " +
-		th.Title().Render(components.PadLeft(
-			academic.FormatCredits(earned)+"/"+academic.FormatCredits(required), 11))
-
-	detail := orDefault(group.Property, "未分类")
-	if group.RequiredCourses > 0 {
-		detail = fmt.Sprintf("%s · %d 门", detail, group.RequiredCourses)
+	row, ok := s.data.GroupGaps[academic.PlanGroupKey(group)]
+	note := "暂无已公布成绩可核对"
+	if ok {
+		note = row.Label()
 	}
-	line2 := "    " + th.SubtleStyle().Render(components.Truncate(detail, width-4))
+	line1 := marker + style.Render(components.Truncate(group.Name, width-4))
+	line2 := "    " + th.SubtleStyle().Render(components.Truncate(note, width-4))
 
 	return line1 + "\n" + line2
 }
@@ -320,11 +303,13 @@ func (s *Plan) renderGroupDetail(th theme.Theme, width, height int) string {
 
 	header := []string{
 		th.Heading().Render(components.Truncate(group.Name, inner)),
-		th.SubtleStyle().Render(fmt.Sprintf("%s · 要求 %s 学分",
-			orDefault(group.Property, "未分类"), academic.FormatCredits(group.RequiredCredits))),
+		th.SubtleStyle().Render(components.Truncate(orDefault(group.Property, "未分类")+" · "+academic.PlanGroupRequirementLabel(group), inner)),
 		"",
 	}
 
+	if row, ok := s.data.GroupGaps[academic.PlanGroupKey(group)]; ok {
+		header = append(header, components.Wrap(row.Label(), inner)...)
+	}
 	if len(group.Courses) == 0 {
 		header = append(header, th.SubtleStyle().Render("该课组没有候选课程明细"))
 		return components.Card{
