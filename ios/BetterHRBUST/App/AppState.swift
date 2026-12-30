@@ -57,6 +57,9 @@ final class AppState: ObservableObject {
     @Published var profile = PersonalInfo()
     @Published var courses: [CurrentCourseItem] = []
     @Published var timetable = TimetableResult()
+    @Published private(set) var baseTimetable = TimetableResult()
+    @Published private(set) var activeTermScope: TimetableAcademicScope?
+    @Published private var timetableArchive: TimetableOverrideArchive?
     @Published var scores: [ScoreItem] = []
     @Published private(set) var gradeForecastSource: GradeForecastSource?
     @Published private(set) var gradeForecastIdentity: GradeForecastIdentity?
@@ -67,7 +70,9 @@ final class AppState: ObservableObject {
     private var examHistoryGeneration = 0
     @Published var curriculum = CurriculumPlanResult()
     @Published var notices: [NoticeItem] = []
-    @Published var overrides = TimetableOverridesPayload()
+    var overrides: TimetableOverridesPayload {
+        timetableArchive?.current(verifiedTimetableScope()) ?? TimetableOverridesPayload()
+    }
     @Published var classroomRooms: [ClassroomRoom] = []
     @Published var classroomOptions = ClassroomQueryOptions()
     @Published var defaultAreaId = ""
@@ -423,7 +428,24 @@ final class AppState: ObservableObject {
         courses = CacheStore.load([CurrentCourseItem].self, name: "courses.json") ?? courses
         curriculum = CacheStore.load(CurriculumPlanResult.self, name: "curriculum.json") ?? curriculum
         notices = CacheStore.load([NoticeItem].self, name: "notices.json") ?? notices
-        overrides = CacheStore.load(TimetableOverridesPayload.self, name: "overrides.json") ?? overrides
+        baseTimetable = CacheStore.load(TimetableResult.self, name: "timetable-base-v1.json") ?? TimetableResult()
+        do {
+            if let saved = try CacheStore.loadTimetableArchive() {
+                timetableArchive = saved
+            } else {
+                var created = TimetableOverrideArchive()
+                if !isDemoMode, timetableRealm == "official", !username.isEmpty, !studentId.isEmpty,
+                   profile.studentNumber == username {
+                    created.legacyOwner = TimetableAcademicScope.key([timetableRealm, username, studentId])
+                    created.legacy = CacheStore.load(TimetableOverridesPayload.self, name: "overrides.json") ?? TimetableOverridesPayload()
+                }
+                try CacheStore.saveTimetableArchive(created)
+                timetableArchive = created
+            }
+        } catch {
+            timetableArchive = nil
+        }
+        reloadScopedOverrides()
         loadGradeForecastSource(owner: username)
     }
 
@@ -1116,6 +1138,64 @@ final class AppState: ObservableObject {
 
     func saveOverrides() {
         CacheStore.save(overrides, name: "overrides.json")
+    }
+
+    private var timetableRealm: String {
+        if isDemoMode { return "demo" }
+        return connectionMode == .custom ? "custom:" + resolvedBaseUrl() : "official"
+    }
+
+    private func verifiedTimetableScope() -> TimetableAcademicScope? {
+        guard isLoggedIn else { return nil }
+        return TimetableAcademicScope.activeScope(combine: timetable, base: baseTimetable,
+            realm: timetableRealm, account: username, studentId: studentId,
+            profileAccount: profile.studentNumber, now: Date())
+    }
+
+    /// UI captures this scope when an editor opens. It is checked again at the moment of persistence.
+    var timetableEditingScope: TimetableAcademicScope? {
+        guard !isSyncing, timetableArchive != nil else { return nil }
+        return verifiedTimetableScope()
+    }
+
+    private func reloadScopedOverrides() {
+        activeTermScope = verifiedTimetableScope()
+    }
+
+    var pendingLegacyTimetableItems: [TimetableLegacyItem] {
+        timetableArchive?.pending(verifiedTimetableScope()) ?? []
+    }
+
+    private func persistTimetableArchive(_ next: TimetableOverrideArchive) -> Bool {
+        do {
+            try CacheStore.saveTimetableArchive(next)
+            timetableArchive = next
+            reloadScopedOverrides()
+            return true
+        } catch {
+            lastError = "本地课表无法保存，请检查设备存储空间后重试"
+            return false
+        }
+    }
+
+    @discardableResult
+    func updateTimetableOverrides(expected: TimetableAcademicScope?,
+                                  _ mutate: (inout TimetableOverridesPayload) -> Void) -> Bool {
+        guard var next = timetableArchive, next.update(expected: expected, active: timetableEditingScope, mutate) else {
+            lastError = "请同步当前账号与学期课表后重新打开编辑窗口"
+            return false
+        }
+        return persistTimetableArchive(next)
+    }
+
+    @discardableResult
+    func restoreLegacyTimetableItem(_ item: TimetableLegacyItem, expected: TimetableAcademicScope?) -> Bool {
+        guard var next = timetableArchive,
+              next.adopt(item, expected: expected, active: timetableEditingScope) else {
+            lastError = "当前学期未确认，或该记录已恢复"
+            return false
+        }
+        return persistTimetableArchive(next)
     }
 
     func effectiveCells(week: Int) -> [TimetableCell] {

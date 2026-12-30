@@ -64,20 +64,9 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	data := s.ScoreData()
 	stats := data.Stats
 	allScores := s.Snapshot.Scores()
-	hasPendingRequired := false
-	for _, record := range academic.Dedupe(allScores) {
-		if academic.IsRequired(record.Property) && record.Credit > 0 && record.Pending {
-			hasPendingRequired = true
-			break
-		}
-	}
 	excellentLabel := "优秀率 —"
 	if stats.GPAAvailable {
 		excellentLabel = fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate)
-	}
-	allPassedLabel := boolCN(stats.Recommend.AllPassed)
-	if hasPendingRequired && stats.FailedCount == 0 {
-		allPassedLabel = "待出分"
 	}
 	scores := filterScoreRecords(data.Scores, s.Academic.ScoreSemester, s.Academic.PassFilter)
 	courses := filterScoreCourses(data.Courses, s.Academic.ScoreSemester, s.Academic.PassFilter)
