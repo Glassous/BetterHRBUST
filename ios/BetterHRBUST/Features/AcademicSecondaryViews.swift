@@ -700,6 +700,15 @@ struct CoursesView: View {
                                         StatusPill(text: course.property.ifEmpty("其他"), color: .secondary)
                                     }
                                     Text(course.name).font(.headline)
+                                    NavigationLink {
+                                        CourseMaterialsView(code:course.code,name:course.name,
+                                            sameName:allItems.contains {$0.name == course.name && $0.code != course.code})
+                                    } label: {
+                                        Label("课程资料",systemImage:"doc.text.magnifyingglass")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .font(.subheadline)
+
                                     Text("\(course.semester) · \(formatCleanNumber(course.credit)) 学分")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -729,6 +738,40 @@ struct CoursesView: View {
         .navigationTitle("我的课程名录")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.syncAll(manual: true) }
+    }
+}
+
+private struct CourseMaterialsView: View {
+    @EnvironmentObject var app:AppState
+    let code:String, name:String, sameName:Bool
+    var body: some View {
+        let links=CourseMaterialLinks.community(name)
+        List {
+            Section {
+                Text(name.isEmpty ? "课程名称未提供" : name).font(.title2.weight(.semibold))
+                if !code.isEmpty { Text("课程号 " + code).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            Section {
+                if links.isEmpty {Text("缺少课名，无法按课程搜索猫咖。").foregroundStyle(.secondary)}
+                ForEach(links) { link in
+                    Link(destination:link.url) { Label(link.label,systemImage:"arrow.up.right.square") }
+                }
+            } header: {Text("理工猫咖 · 同学分享")}
+              footer: {Text(sameName ? "名录里有同名课程；到猫咖后请核对班级。" : "按课名查找，在浏览器打开。")}
+            Section {
+                if let catalog=app.resources {
+                    let matches=CourseMaterialLinks.school(catalog.items,code:code,name:name)
+                    Text("本地索引 · " + String(catalog.updatedAt.prefix(10))).font(.caption).foregroundStyle(.secondary)
+                    if matches.isEmpty {Text("没有与完整课名或课程号匹配的资料。").foregroundStyle(.secondary)}
+                    ForEach(matches) { item in
+                        if let url=URL(string:item.href) { Link(item.title,destination:url) }
+                    }
+                } else {Text("公开索引未能读取。").foregroundStyle(.secondary)}
+                NavigationLink("浏览教务处全部资料") { ResourcesView() }
+            } header: {Text("教务处 · 公开目录")}
+        }
+        .navigationTitle("课程资料")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

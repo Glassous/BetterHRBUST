@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CoursesScreen(
     onBack: () -> Unit,
+    onOpenResources: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val app = remember { BetterHrbustApp.instance }
@@ -149,6 +150,11 @@ fun CoursesScreen(
         MyCourseCatalog.filter(allCourses, searchQuery, selectedFilter)
     }
 
+    var materialCourse by remember(prefs?.username,prefs?.studentId) { mutableStateOf<MyCourseItem?>(null) }
+    materialCourse?.let { course ->
+        CourseMaterialsSheet(course, allCourses.any {it.name == course.name && it.id != course.id},
+            onDismiss = {materialCourse=null}, onDirectory = {materialCourse=null; onOpenResources()})
+    }
     val currentCount = remember(allCourses) { allCourses.count { it.isCurrent } }
     val requiredCount = remember(allCourses) { allCourses.count { GpaCalculator.isRequired(it.property) } }
     val electiveCount = remember(allCourses) {
@@ -305,7 +311,7 @@ fun CoursesScreen(
                             items = filteredCourses,
                             key = { "${it.isCurrent}_${it.id}_${it.name}" }
                         ) { course ->
-                            MyCourseCard(course = course)
+                            MyCourseCard(course = course, onMaterials = { materialCourse = course })
                         }
                     }
                 }
@@ -315,7 +321,7 @@ fun CoursesScreen(
 }
 
 @Composable
-private fun MyCourseCard(course: MyCourseItem) {
+private fun MyCourseCard(course: MyCourseItem, onMaterials: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = AppShapes.Card,
@@ -464,6 +470,7 @@ private fun MyCourseCard(course: MyCourseItem) {
                     }
                 }
             }
+            TextButton(onClick=onMaterials) { Text("课程资料") }
         }
     }
 }

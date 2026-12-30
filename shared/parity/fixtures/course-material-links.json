@@ -1,0 +1,159 @@
+{
+  "articles": [
+    {
+      "title": "《数据结构》实验指导",
+      "url": "https://jwc.hrbust.edu.cn/a",
+      "attachments": []
+    },
+    {
+      "title": "课程资料",
+      "url": "https://jwc.hrbust.edu.cn/b",
+      "attachments": [
+        "cx201 2025秋.pdf"
+      ]
+    },
+    {
+      "title": "数据结构.pdf",
+      "url": "https://jwc.hrbust.edu.cn/c",
+      "attachments": []
+    },
+    {
+      "title": "数据结构基础",
+      "url": "https://jwc.hrbust.edu.cn/d",
+      "attachments": []
+    },
+    {
+      "title": "CX2019-试卷",
+      "url": "https://jwc.hrbust.edu.cn/e",
+      "attachments": []
+    },
+    {
+      "title": "《数据结构基础》",
+      "url": "https://jwc.hrbust.edu.cn/f",
+      "attachments": []
+    },
+    {
+      "title": "2024教学通知",
+      "url": "https://jwc.hrbust.edu.cn/g",
+      "attachments": []
+    },
+    {
+      "title": "《数据结构》",
+      "url": "https://jwc.hrbust.edu.cn/h",
+      "attachments": [
+        "CX201.pdf"
+      ]
+    },
+    {
+      "title": "《CX201-2》",
+      "url": "https://jwc.hrbust.edu.cn/i",
+      "attachments": []
+    },
+    {
+      "title": "AA_CX201",
+      "url": "https://jwc.hrbust.edu.cn/j",
+      "attachments": []
+    },
+    {
+      "title": "《Ｃ＋＋》课程资料",
+      "url": "https://jwc.hrbust.edu.cn/k",
+      "attachments": []
+    },
+    {
+      "title": "C#",
+      "url": "https://jwc.hrbust.edu.cn/l",
+      "attachments": []
+    },
+    {
+      "title": "《C》",
+      "url": "https://jwc.hrbust.edu.cn/m",
+      "attachments": []
+    },
+    {
+      "title": "《大学英语（双语）》教学安排",
+      "url": "https://jwc.hrbust.edu.cn/n",
+      "attachments": []
+    },
+    {
+      "title": "《大学英语》",
+      "url": "https://jwc.hrbust.edu.cn/o",
+      "attachments": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "CX201",
+      "name": "数据结构",
+      "paths": [
+        "a",
+        "b",
+        "c",
+        "h"
+      ]
+    },
+    {
+      "id": " ＣＸ２０１ ",
+      "name": "",
+      "paths": [
+        "b",
+        "h"
+      ]
+    },
+    {
+      "id": "",
+      "name": "C++",
+      "paths": [
+        "k"
+      ]
+    },
+    {
+      "id": "",
+      "name": "C#",
+      "paths": [
+        "l"
+      ]
+    },
+    {
+      "id": "",
+      "name": "C",
+      "paths": [
+        "m"
+      ]
+    },
+    {
+      "id": "",
+      "name": "大学英语（双语）",
+      "paths": [
+        "n"
+      ]
+    },
+    {
+      "id": "",
+      "name": "大学英语",
+      "paths": [
+        "o"
+      ]
+    },
+    {
+      "id": "",
+      "name": "大学物理",
+      "paths": []
+    },
+    {
+      "id": "",
+      "name": "",
+      "paths": []
+    },
+    {
+      "id": "CX",
+      "name": "数据库",
+      "paths": []
+    },
+    {
+      "id": "201",
+      "name": "测试",
+      "paths": []
+    }
+  ],
+  "communityName": "C++ & C# / 算法（双语）"
+}
