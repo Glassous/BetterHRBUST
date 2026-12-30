@@ -1,0 +1,116 @@
+{
+  "parser": [
+    {
+      "name": "absent",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td></tr></table>",
+      "status": ""
+    },
+    {
+      "name": "suspended",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>休学</td></tr></table>",
+      "status": "休学"
+    },
+    {
+      "name": "registration-only",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>注册状态</th><td>已注册</td></tr></table>",
+      "status": ""
+    },
+    {
+      "name": "explicit-enrolled",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>在籍（注册）</td></tr></table>",
+      "status": "在籍（注册）"
+    },
+    {
+      "name": "alias",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>在籍状态：</th><td>退学</td></tr></table>",
+      "status": "退学"
+    },
+    {
+      "name": "empty",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>&nbsp;   </td></tr></table>",
+      "status": ""
+    },
+    {
+      "name": "alias-and-registration",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>注册状态</th><td>已注册</td><th>在籍状态</th><td>休学</td></tr></table>",
+      "status": "休学"
+    },
+    {
+      "name": "surrounding-whitespace",
+      "html": "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>　 保留学籍 　</td></tr></table>",
+      "status": "保留学籍"
+    }
+  ],
+  "cache": [
+    {
+      "name": "legacy-default",
+      "profile": {
+        "status": "在籍（注册）"
+      },
+      "status": ""
+    },
+    {
+      "name": "legacy-actual-unproven",
+      "profile": {
+        "status": "休学"
+      },
+      "status": ""
+    },
+    {
+      "name": "explicit-false",
+      "profile": {
+        "status": "在籍（注册）",
+        "statusKnown": false
+      },
+      "status": ""
+    },
+    {
+      "name": "explicit-true",
+      "profile": {
+        "status": "休学",
+        "statusKnown": true
+      },
+      "status": "休学"
+    },
+    {
+      "name": "true-blank",
+      "profile": {
+        "status": " 　",
+        "statusKnown": true
+      },
+      "status": ""
+    },
+    {
+      "name": "true-whitespace",
+      "profile": {
+        "status": " 退学 ",
+        "statusKnown": true
+      },
+      "status": "退学"
+    },
+    {
+      "name": "string-provenance",
+      "profile": {
+        "status": "在籍（注册）",
+        "statusKnown": "true"
+      },
+      "status": ""
+    },
+    {
+      "name": "numeric-provenance",
+      "profile": {
+        "status": "在籍（注册）",
+        "statusKnown": 1
+      },
+      "status": ""
+    },
+    {
+      "name": "numeric-status",
+      "profile": {
+        "status": 90,
+        "statusKnown": true
+      },
+      "status": ""
+    }
+  ]
+}

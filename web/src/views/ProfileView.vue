@@ -48,9 +48,8 @@
             <div class="min-w-0">
               <div class="flex items-center gap-2.5 flex-wrap">
                 <h2 class="text-2xl font-bold tracking-tight">{{ userProfile.realName || '哈理工同学' }}</h2>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/12">
-                  <span class="w-1.5 h-1.5 rounded-full bg-[var(--app-color-success)]" />
-                  {{ userProfile.status || '在籍' }}
+                <span v-if="status" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-current/12">
+                  {{ status }}
                 </span>
               </div>
               <div class="text-[13px] opacity-80 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -111,7 +110,7 @@
             </div>
             <div class="flex items-center justify-between gap-4 py-3">
               <dt class="text-[var(--app-color-on-surface-muted)]">学籍状态</dt>
-              <dd class="font-semibold text-[var(--app-color-success)] text-right">{{ userProfile.status || '正常' }}</dd>
+              <dd class="font-medium text-[var(--md-sys-color-on-surface)] text-right">{{ status || '未记录' }}</dd>
             </div>
           </dl>
         </UiCard>
@@ -176,7 +175,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
+import { verifiedProfileStatus } from '@/utils/profileStatus.js';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
 import UiOrganicIcon from '@/components/ui/UiOrganicIcon.vue';
@@ -185,10 +185,10 @@ import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';
-import { academicApi } from '@/services/academic/api.js';
 
-const { isLoggedIn, userProfile, studentNumber, openLoginModal } = useSession();
+const { isLoggedIn, userProfile, studentNumber, openLoginModal, refreshPersonalProfile } = useSession();
 const { showToast } = useToast();
+const status = computed(() => verifiedProfileStatus(userProfile));
 
 const isMasked = ref(true);
 const loading = ref(false);
@@ -230,8 +230,7 @@ function formatAddress(addr) {
 async function refreshProfile() {
   loading.value = true;
   try {
-    const info = await academicApi.getPersonalInfo();
-    Object.assign(userProfile, info);
+    await refreshPersonalProfile();
     showToast({ title: '档案已同步更新', type: 'success' });
   } catch (err) {
     showToast({ title: '档案拉取失败', message: err.message, type: 'danger' });

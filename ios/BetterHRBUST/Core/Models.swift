@@ -39,9 +39,16 @@ struct PersonalInfo: Codable, Equatable {
     var phone: String = ""
     var address: String = ""
     var postalCode: String = ""
-    var status: String = "在籍"
+    var status: String = ""
     var photoUrl: String = ""
     var changes: [StatusChange] = []
+    // Older snapshots can contain the hard-coded status, without this marker.
+    var statusKnown: Bool? = nil
+
+    var verifiedStatus: String? {
+        let value = status.trimmingCharacters(in: .whitespacesAndNewlines)
+        return statusKnown == true && !value.isEmpty ? value : nil
+    }
 }
 
 struct StatusChange: Codable, Equatable, Identifiable {

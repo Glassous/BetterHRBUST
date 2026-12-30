@@ -71,7 +71,7 @@ enum AcademicParsers {
     }
 
     static func parsePersonalInfo(_ html: String) -> PersonalInfo {
-        var info = PersonalInfo()
+        var info = PersonalInfo(statusKnown: false)
         guard let doc = try? SwiftSoup.parse(html) else { return info }
         if let photo = try? doc.select("img[src*=loadphoto_added.jsdo], img[src*=showStudentImage.jsp]").first() {
             info.photoUrl = (try? photo.attr("src")) ?? ""
@@ -97,6 +97,10 @@ enum AcademicParsers {
                     else if key.contains("联系电话") { info.phone = value }
                     else if key.contains("通讯地址") { info.address = value }
                     else if key.contains("邮政编码") { info.postalCode = value }
+                    else if key.contains("学籍状态") || key.contains("在籍状态") {
+                        info.status = value
+                        info.statusKnown = !value.isEmpty
+                    }
                 }
             }
         }
@@ -109,7 +113,6 @@ enum AcademicParsers {
                 }
             }
         }
-        info.status = "在籍（注册）"
         return info
     }
 

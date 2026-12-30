@@ -356,8 +356,8 @@ func SignIdentityToken(req AuthRequest, id campus.StudentIdentity, priv ed25519.
 	if scopeSet[ScopeStudentType] {
 		claims.StudentType = id.StudentType
 	}
-	if scopeSet[ScopeStatus] {
-		claims.Status = id.Status
+	if scopeSet[ScopeStatus] && id.StatusKnown {
+		claims.Status = strings.TrimSpace(id.Status)
 	}
 
 	headerJSON, _ := json.Marshal(map[string]string{

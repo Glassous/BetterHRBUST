@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // 本文件是缓存结构的 Go 版本，字段与前端缓存逐字对应（camelCase）。
 // 结构体只用于承载数据与序列化输出，业务计算一律在 internal/academic。
 
@@ -209,6 +211,7 @@ type Profile struct {
 	ClassName     string          `json:"className"`
 	StudentType   string          `json:"studentType"`
 	Status        string          `json:"status"`
+	StatusKnown   bool            `json:"statusKnown"`
 	IDCard        string          `json:"idCard"`
 	Email         string          `json:"email"`
 	Phone         string          `json:"phone"`
@@ -216,6 +219,14 @@ type Profile struct {
 	PostalCode    string          `json:"postalCode"`
 	PhotoURL      string          `json:"photoUrl"`
 	Changes       []ProfileChange `json:"changes"`
+}
+
+// VerifiedStatus excludes the fixed value stored by older clients.
+func (p Profile) VerifiedStatus() string {
+	if !p.StatusKnown {
+		return ""
+	}
+	return strings.TrimSpace(p.Status)
 }
 
 // SyncMeta 是上次同步的元信息。

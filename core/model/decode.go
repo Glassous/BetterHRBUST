@@ -153,7 +153,6 @@ func DecodeProfile(object map[string]any) Profile {
 		Grade:         text(object, "grade"),
 		ClassName:     text(object, "className"),
 		StudentType:   text(object, "studentType"),
-		Status:        text(object, "status"),
 		IDCard:        text(object, "idCard"),
 		Email:         text(object, "email"),
 		Phone:         text(object, "phone"),
@@ -161,6 +160,11 @@ func DecodeProfile(object map[string]any) Profile {
 		PostalCode:    text(object, "postalCode"),
 		PhotoURL:      text(object, "photoUrl"),
 	}
+	// A value from a legacy cache or a coerced flag is not evidence.
+	profile.StatusKnown, _ = object["statusKnown"].(bool)
+	profile.Status, _ = object["status"].(string)
+	profile.Status = profile.VerifiedStatus()
+	profile.StatusKnown = profile.Status != ""
 	for _, child := range objects(object, "changes") {
 		profile.Changes = append(profile.Changes, DecodeProfileChange(child))
 	}

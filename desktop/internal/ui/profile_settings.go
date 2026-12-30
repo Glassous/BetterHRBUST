@@ -74,8 +74,8 @@ func buildProfileView(c *ui.Context, s *app.State) {
 							Emphasized: true,
 							Color:      cs.OnPrimaryContainer,
 						})
-						if p.Status != "" {
-							theme.MetricPill(c, p.Status, theme.MetricPillOptions{
+						if status := p.VerifiedStatus(); status != "" {
+							theme.MetricPill(c, status, theme.MetricPillOptions{
 								ContainerColor: cs.Primary,
 								ContentColor:   cs.OnPrimary,
 							})
@@ -118,6 +118,7 @@ func buildProfileView(c *ui.Context, s *app.State) {
 					detailRow(c, cs, "年级", nonEmptyText(p.Grade, "—"))
 					detailRow(c, cs, "行政班级", nonEmptyText(p.ClassName, "—"))
 					detailRow(c, cs, "学生类别", nonEmptyText(p.StudentType, "—"))
+					detailRow(c, cs, "学籍状态", nonEmptyText(p.VerifiedStatus(), "未记录"))
 				})
 			}, theme.TonalSurfaceCardOptions{Padding: 18, Radius: theme.RadiusBentoCard})
 

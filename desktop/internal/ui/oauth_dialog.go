@@ -186,6 +186,9 @@ func oauthScopePreview(scope string, id *campus.StudentIdentity) (string, string
 	case oauth.ScopeStudentType:
 		return "学生类别", id.StudentType
 	case oauth.ScopeStatus:
+		if !id.StatusKnown {
+			return "学籍状态", ""
+		}
 		return "学籍状态", id.Status
 	default:
 		return scope, ""

@@ -6,6 +6,8 @@
  * 参数表改一个字，三端的脱敏口径就会分叉，因此不要局部调整。
  */
 
+import { verifiedProfileStatus } from "../../utils/profileStatus.js";
+
 /** 折叠连续空白（避免换行 / 制表符把表格排版搞乱） */
 export function collapseWhitespace(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
@@ -47,7 +49,7 @@ export function maskProfile(profile) {
     grade: collapseWhitespace(source.grade),
     className: collapseWhitespace(source.className),
     studentType: collapseWhitespace(source.studentType),
-    status: collapseWhitespace(source.status)
+    status: collapseWhitespace(verifiedProfileStatus(source)) || null
   };
   for (const { field, keepHead, keepTail } of MASKED_PROFILE_FIELDS) {
     masked[field] = maskedField(source[field], keepHead, keepTail);

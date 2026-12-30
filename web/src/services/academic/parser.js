@@ -162,7 +162,8 @@ export function parsePersonalInfo(html) {
     phone: '',
     address: '',
     postalCode: '',
-    status: '在籍（注册）',
+    status: '',
+    statusKnown: false,
     photoUrl: '',
     changes: []
   };
@@ -198,6 +199,10 @@ export function parsePersonalInfo(html) {
         else if (key.includes('联系电话')) info.phone = val;
         else if (key.includes('通讯地址')) info.address = val;
         else if (key.includes('邮政编码')) info.postalCode = val;
+        else if (key.includes('学籍状态') || key.includes('在籍状态')) {
+          info.status = val;
+          info.statusKnown = val !== '';
+        }
       }
     });
   }

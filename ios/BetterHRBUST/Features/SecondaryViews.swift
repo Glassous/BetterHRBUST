@@ -21,7 +21,9 @@ struct ProfileView: View {
                         HStack(spacing: 8) {
                             Text(app.profile.realName.ifEmpty("哈理工同学"))
                                 .font(.title3.bold())
-                            StatusPill(text: app.profile.status.ifEmpty("在籍"), color: AppTheme.emerald)
+                            if let status = app.profile.verifiedStatus {
+                                StatusPill(text: status, color: .secondary)
+                            }
                         }
                         Text("学号：\(app.profile.studentNumber.ifEmpty(app.username))")
                             .font(.caption.monospaced())
@@ -40,6 +42,7 @@ struct ProfileView: View {
                 LabeledContent("行政班级", value: app.profile.className.ifEmpty("未登记"))
                 LabeledContent("入学年级", value: app.profile.grade.ifEmpty("未登记"))
                 LabeledContent("学生类别", value: app.profile.studentType.ifEmpty("本科生"))
+                LabeledContent("学籍状态", value: app.profile.verifiedStatus ?? "未记录")
             }
 
             Section("个人联络资料") {
