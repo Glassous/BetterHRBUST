@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 class AuthRepository(
@@ -37,6 +39,21 @@ class AuthRepository(
 
     private var preparedLoginAccount: String? = null
     private val sessionGeneration = java.util.concurrent.atomic.AtomicLong()
+    /** 只保护快速状态变更，不在此锁内等待 DataStore 或网络。 */
+    private val promptLock = Any()
+    private var sessionStateRevision = 0L
+    // 同一登录轮次仍可能连续收到过期与恢复。将实际持久化串行化，
+    // 防止较早但较慢的写入最终覆盖内存中的最新状态。
+    private val sessionStateWrites = Mutex()
+
+    private data class StateWrite(val generation: Long, val revision: Long)
+    private fun stateWrite(next: Boolean = false): StateWrite = synchronized(promptLock) {
+        if (next) sessionStateRevision++
+        StateWrite(sessionGeneration.get(), sessionStateRevision)
+    }
+    private fun isCurrentStateWrite(write: StateWrite): Boolean = synchronized(promptLock) {
+        write.generation == sessionGeneration.get() && write.revision == sessionStateRevision
+    }
 
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
@@ -67,17 +84,22 @@ class AuthRepository(
      * 若距今已满 7 天则弹出一次「重新登录」提示横幅。
      */
     fun checkWeeklyReLoginPrompt() {
-        val generation = sessionGeneration.get()
+        val write = stateWrite()
         scope.launch {
-            val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
-            if (generation != sessionGeneration.get()) return@launch
-            if (snapshot.username.isEmpty() || snapshot.studentId.isEmpty()) return@launch
-            val now = System.currentTimeMillis()
-            val base = maxOf(snapshot.lastLoginAt, snapshot.lastPromptAt)
-            if (base <= 0L || (now - base) >= PROMPT_INTERVAL_MS) {
-                _shouldPromptReLogin.value = true
-                _sessionPromptDismissed.value = false
-                prefs.setLastPromptAt(now, expected = snapshot)
+            sessionStateWrites.withLock {
+                val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@withLock
+                if (!isCurrentStateWrite(write) ||
+                    snapshot.username.isEmpty() || snapshot.studentId.isEmpty()) return@withLock
+                val now = System.currentTimeMillis()
+                val base = maxOf(snapshot.lastLoginAt, snapshot.lastPromptAt)
+                if (base <= 0L || (now - base) >= PROMPT_INTERVAL_MS) {
+                    synchronized(promptLock) {
+                        if (!isCurrentStateWrite(write)) return@withLock
+                        _shouldPromptReLogin.value = true
+                        _sessionPromptDismissed.value = false
+                    }
+                    if (isCurrentStateWrite(write)) prefs.setLastPromptAt(now, expected = snapshot)
+                }
             }
         }
     }
@@ -106,12 +128,12 @@ class AuthRepository(
         // 冷启动只恢复"会话已失效"状态（用于登录页提示与刷新拦截），
         // 不恢复"是否弹提示"：用户已看过一次提示后，下次启动不再重复弹出，
         // 而是继续按一周节流（lastPromptAt）计算下一次提示时机。
-        val initGeneration = sessionGeneration.get()
+        val initWrite = stateWrite()
         scope.launch {
             // 迁移清理：历史版本曾明文持久化教务密码，启动时删除残留键
             prefs.purgeLegacySavedPassword()
             val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
-            if (initGeneration != sessionGeneration.get()) return@launch
+            if (!isCurrentStateWrite(initWrite)) return@launch
             val targetHost = AcademicHttpClient.normalizeBaseUrl(snapshot.academicBaseUrl)
                 .let { runCatching { java.net.URI(it).host }.getOrNull() }
                 ?.takeIf { it.isNotBlank() }
@@ -120,20 +142,22 @@ class AuthRepository(
                 snapshot.studentId.isNotEmpty() &&
                 !snapshot.sessionExpired &&
                 !client.hasActiveSession(targetHost)
-            if (initGeneration != sessionGeneration.get()) return@launch
-            if (missingCookie) {
-                _isSessionExpired.value = true
-                prefs.setSessionState(expired = true, expected = snapshot)
-            } else {
-                _isSessionExpired.value = snapshot.sessionExpired
+            if (!isCurrentStateWrite(initWrite)) return@launch
+            synchronized(promptLock) {
+                // 初始化期间若已有网络事件，则不以启动时读取的旧值覆盖它。
+                if (!isCurrentStateWrite(initWrite)) return@launch
+                _isSessionExpired.value = missingCookie || snapshot.sessionExpired
             }
-            _shouldPromptReLogin.value = false
-            _sessionPromptDismissed.value = false
+            if (missingCookie) {
+                sessionStateWrites.withLock {
+                    if (isCurrentStateWrite(initWrite)) {
+                        prefs.setSessionState(expired = true, expected = snapshot)
+                    }
+                }
+            }
+            // 提示标志初始即为 false，不覆盖并发的每周提示判定。
         }
     }
-
-    /** 节流标志的同步锁：markSessionExpired 由网络线程并发触发，「本轮只判定一次」不能被并发打破 */
-    private val promptLock = Any()
 
     /** 标记用户发起了手动刷新（刷新时若会话失效，必须重新登录） */
     fun notifyManualRefreshIntent() {
@@ -180,49 +204,65 @@ class AuthRepository(
     private fun markSessionExpired(expired: Boolean, expectedLogin: AppPreferences?) {
         val generation = sessionGeneration.get()
         if (!expired) {
-            synchronized(promptLock) {
+            val write = synchronized(promptLock) {
                 _isSessionExpired.value = false
                 _shouldPromptReLogin.value = false
                 _sessionPromptDismissed.value = false
                 pendingManualPrompt = false
                 promptDecided = false
+                stateWrite(next = true)
             }
             scope.launch {
-                val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@launch
-                if (generation == sessionGeneration.get() && sameExpiryOwner(expectedLogin, snapshot)) {
-                    prefs.setSessionState(expired = false, expected = expectedLogin ?: snapshot)
+                sessionStateWrites.withLock {
+                    val snapshot = prefs.preferencesFlow.firstOrNull() ?: return@withLock
+                    if (generation == sessionGeneration.get() &&
+                        sameExpiryOwner(expectedLogin, snapshot) &&
+                        isCurrentStateWrite(write)
+                    ) {
+                        prefs.setSessionState(expired = false, expected = expectedLogin ?: snapshot)
+                    }
                 }
             }
             return
         }
 
-        val manual = synchronized(promptLock) {
+        val (manual, write) = synchronized(promptLock) {
             val manual = pendingManualPrompt
             pendingManualPrompt = false
 
             // 本次进程内本轮失效只判定一次，避免后续重复请求把提示时间不断后推
             if (promptDecided && !manual) return
             promptDecided = true
-            manual
+            _isSessionExpired.value = true
+            manual to stateWrite(next = true)
         }
 
-        _isSessionExpired.value = true
         scope.launch {
-            val snapshot = prefs.preferencesFlow.firstOrNull()
-            if (generation != sessionGeneration.get() ||
-                !sameExpiryOwner(expectedLogin, snapshot)) return@launch
-            val now = System.currentTimeMillis()
-            val base = maxOf(snapshot?.lastLoginAt ?: 0L, snapshot?.lastPromptAt ?: 0L)
-            val shouldPrompt = manual || base <= 0L || (now - base) >= PROMPT_INTERVAL_MS
-            synchronized(promptLock) {
+            sessionStateWrites.withLock {
+                val snapshot = prefs.preferencesFlow.firstOrNull()
                 if (generation != sessionGeneration.get() ||
-                    !sameExpiryOwner(expectedLogin, prefs.latest)) return@launch
-                _shouldPromptReLogin.value = shouldPrompt
-                // 新的一次提示：重新展示横幅（覆盖上一次的"忽略"）
-                if (shouldPrompt) _sessionPromptDismissed.value = false
+                    !sameExpiryOwner(expectedLogin, snapshot) ||
+                    !isCurrentStateWrite(write)
+                ) return@withLock
+                val now = System.currentTimeMillis()
+                val base = maxOf(snapshot?.lastLoginAt ?: 0L, snapshot?.lastPromptAt ?: 0L)
+                val shouldPrompt = manual || base <= 0L || (now - base) >= PROMPT_INTERVAL_MS
+                synchronized(promptLock) {
+                    if (generation != sessionGeneration.get() ||
+                        !sameExpiryOwner(expectedLogin, prefs.latest) ||
+                        !isCurrentStateWrite(write)
+                    ) return@withLock
+                    _shouldPromptReLogin.value = shouldPrompt
+                    // 新的一次提示：重新展示横幅（覆盖上一次的"忽略"）
+                    if (shouldPrompt) _sessionPromptDismissed.value = false
+                }
+                if (shouldPrompt && isCurrentStateWrite(write)) {
+                    prefs.setLastPromptAt(now, expected = expectedLogin ?: snapshot)
+                }
+                if (isCurrentStateWrite(write)) {
+                    prefs.setSessionState(expired = true, expected = expectedLogin ?: snapshot)
+                }
             }
-            if (shouldPrompt) prefs.setLastPromptAt(now, expected = expectedLogin ?: snapshot)
-            prefs.setSessionState(expired = true, expected = expectedLogin ?: snapshot)
         }
     }
 
