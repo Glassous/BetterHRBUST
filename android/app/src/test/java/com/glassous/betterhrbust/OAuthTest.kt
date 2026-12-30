@@ -1,5 +1,7 @@
 package com.glassous.betterhrbust
 
+import com.glassous.betterhrbust.core.model.PersonalInfo
+import com.glassous.betterhrbust.core.parser.AcademicParsers
 import com.glassous.betterhrbust.core.oauth.Ed25519Signer
 import com.glassous.betterhrbust.core.oauth.OAuthProtocol
 import kotlinx.serialization.json.Json
@@ -8,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -101,6 +104,39 @@ class OAuthTest {
                 trusted
             )
         )
+    }
+
+    @Test fun legacyStatusWithoutSourceDoesNotBecomeSignedClaim() {
+        val legacy=Json.decodeFromString<PersonalInfo>(
+            """{"studentNumber":"synthetic","status":"在籍（注册）"}"""
+        )
+        assertFalse(legacy.statusKnown)
+        assertNull(legacy.verifiedStatus)
+        val identity=OAuthProtocol.identityFromProfile(legacy)
+        assertEquals("", identity.status)
+        val req=OAuthProtocol.AuthRequest("synthetic-test","https://example.invalid/callback","s","n",
+            listOf(OAuthProtocol.SCOPE_STUDENT_ID,OAuthProtocol.SCOPE_STATUS),"")
+        val seed=hexToBytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        val token=OAuthProtocol.signIdentityToken(req,identity,seed,nowEpochSec=1700000000L)
+        val claims=Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(token.split('.')[1]),StandardCharsets.UTF_8)).jsonObject
+        assertEquals("synthetic",claims["student_id"]?.jsonPrimitive?.content)
+        assertFalse(claims.containsKey("status"))
+    }
+
+    @Test fun sourceStudentStatusIsSignedOnlyWhenRequested() {
+        val explicit=AcademicParsers.parsePersonalInfo(
+            "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>休学</td></tr></table>"
+        )
+        assertTrue(explicit.statusKnown)
+        assertEquals("休学",explicit.verifiedStatus)
+        val identity=OAuthProtocol.identityFromProfile(explicit)
+        val req=OAuthProtocol.AuthRequest("synthetic-test","https://example.invalid/callback","s","n",
+            listOf(OAuthProtocol.SCOPE_STATUS),"")
+        val seed=hexToBytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+        fun claims(request:OAuthProtocol.AuthRequest)=Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(
+            OAuthProtocol.signIdentityToken(request,identity,seed,nowEpochSec=1700000000L).split('.')[1]),StandardCharsets.UTF_8)).jsonObject
+        assertEquals("休学",claims(req)["status"]?.jsonPrimitive?.content)
+        assertFalse(claims(req.copy(scopes=listOf(OAuthProtocol.SCOPE_STUDENT_ID))).containsKey("status"))
     }
 
     @Test

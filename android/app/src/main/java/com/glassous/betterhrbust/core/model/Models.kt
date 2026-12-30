@@ -61,10 +61,14 @@ data class PersonalInfo(
     val phone: String = "",
     val address: String = "",
     val postalCode: String = "",
-    val status: String = "在籍",
+    val status: String = "",
     val photoUrl: String = "",
-    val changes: List<StatusChange> = emptyList()
-)
+    val changes: List<StatusChange> = emptyList(),
+    // Old caches lacked provenance and may contain the legacy fixed status.
+    val statusKnown: Boolean = false
+) {
+    val verifiedStatus: String? get() = status.trim().takeIf { statusKnown && it.isNotEmpty() }
+}
 
 @Serializable
 data class StatusChange(

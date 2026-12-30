@@ -249,9 +249,25 @@ class AcademicParsersTest {
         assertTrue("Student number should be extracted", info.studentNumber.isNotEmpty())
         assertTrue("College should be extracted", info.college.isNotEmpty())
         assertTrue("Major should be extracted", info.major.isNotEmpty())
-        assertEquals("在籍（注册）", info.status)
+        assertEquals("", info.status)
+        assertFalse(info.statusKnown)
+        assertNull(info.verifiedStatus)
         // 证件照地址只能从学籍页解析（userid 是加密串，不能自行拼接）
         assertTrue("Photo url should be extracted", info.photoUrl.contains("loadphoto_added.jsdo"))
+    }
+
+    @Test
+    fun explicitStudentStatusIsParsedButRegistrationIsNotInferred() {
+        val explicit = AcademicParsers.parsePersonalInfo(
+            "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>学籍状态</th><td>休学</td></tr></table>"
+        )
+        assertTrue(explicit.statusKnown)
+        assertEquals("休学", explicit.verifiedStatus)
+        val registrationOnly = AcademicParsers.parsePersonalInfo(
+            "<table class='form'><tr><th>用户名</th><td>synthetic</td><th>注册状态</th><td>已注册</td></tr></table>"
+        )
+        assertFalse(registrationOnly.statusKnown)
+        assertNull(registrationOnly.verifiedStatus)
     }
 
     @Test

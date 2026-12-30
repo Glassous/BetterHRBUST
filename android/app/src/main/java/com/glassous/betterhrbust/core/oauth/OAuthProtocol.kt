@@ -1,5 +1,6 @@
 package com.glassous.betterhrbust.core.oauth
 
+import com.glassous.betterhrbust.core.model.PersonalInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -65,6 +66,17 @@ object OAuthProtocol {
         val className: String = "",
         val studentType: String = "",
         val status: String = ""
+    )
+
+    /** An old cached default or an absent academic status is not an identity claim. */
+    internal fun identityFromProfile(profile: PersonalInfo): StudentIdentity = StudentIdentity(
+        studentNumber = profile.studentNumber.trim(),
+        college = profile.college.trim(),
+        major = profile.major.trim(),
+        grade = profile.grade.trim(),
+        className = profile.className.trim(),
+        studentType = profile.studentType.trim(),
+        status = profile.verifiedStatus.orEmpty()
     )
 
     @Serializable
