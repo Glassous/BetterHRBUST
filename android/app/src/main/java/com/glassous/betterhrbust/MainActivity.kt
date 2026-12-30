@@ -426,8 +426,10 @@ fun MainAppScaffold(
     // 版本更新检测：启动静默检查一次（按天节流，失败静默，不阻塞主流程）
     // 同时在开启「静默登录」时，后台检测会话是否过期并在必要时静默自动登录（不弹窗、最多 3 次）
     val appContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) {
+    LaunchedEffect(updateRepo) {
         updateRepo.checkIfNeeded()
+    }
+    LaunchedEffect(authRepo) {
         authRepo.trySilentLogin(appContext)
     }
 
