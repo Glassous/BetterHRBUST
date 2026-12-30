@@ -79,6 +79,8 @@
         </UiBentoCard>
       </div>
 
+      <GradeForecastPanel :key="[userProfile.studentNumber, currentSemester.yearId, currentSemester.termId].join(':')" :courses="currentCourses" :scores="rawScores" />
+
       <!-- 特色学业算法：横向无叠框三栏索引 -->
       <UiCard title="特色学业算法（哈理工口径）" bodyClass="p-0">
         <template #header-action>
@@ -398,6 +400,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
+import GradeForecastPanel from '@/components/GradeForecastPanel.vue';
 import GpaCalculationHelp from '@/components/GpaCalculationHelp.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
@@ -425,8 +428,8 @@ import {
   STATS_SCOPE_NOTE
 } from '@/services/academic/stats.js';
 
-const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
-const { scores: rawScores, syncing, lastSyncText } = useAcademicData();
+const { isLoggedIn, isSessionExpired, openLoginModal, currentSemester, userProfile } = useSession();
+const { scores: rawScores, currentCourses, syncing, lastSyncText } = useAcademicData();
 
 const searchQuery = ref('');
 const selectedSemester = ref('all');
