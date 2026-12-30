@@ -246,16 +246,44 @@ func (s *Session) SetUsername(username string) {
 func (s *Session) HasWebProxyToken() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.hasWebProxyTokenLocked()
+}
+
+// 通票必须能随当前教务 URL 发出；仅存在于门户、其他路径或 HTTPS 的 Cookie 不算。
+func (s *Session) hasWebProxyTokenLocked() bool {
+	base := s.academicBaseURL
+	if base == "" {
+		base = DefaultAcademicBaseURL
+	}
+	u, err := url.Parse(base)
+	if err != nil || !s.isATrustHostLocked(u.Hostname()) {
+		return false
+	}
 	now := s.now().UnixMilli()
 	for _, c := range s.cookies {
 		if c.ExpiresAt > 0 && c.ExpiresAt <= now {
 			continue
 		}
-		if strings.EqualFold(c.Name, "sdp_user_token") && c.Value != "" {
+		if c.Name != "sdp_user_token" || c.Value == "" || (c.Secure && !strings.EqualFold(u.Scheme, "https")) {
+			continue
+		}
+		if domainMatches(normalizeCookieDomain(u.Hostname()), c.Domain, c.HostOnly) && pathMatches(u.Path, c.Path) {
 			return true
 		}
 	}
 	return false
+}
+
+func (s *Session) discardWebProxyToken() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, c := range s.cookies {
+		if c.Name == "sdp_user_token" {
+			delete(s.cookies, key)
+			s.dirty = true
+			s.gen++
+		}
+	}
 }
 
 // HasPortalSession 判断当前是否持有未过期的 aTrust 门户 sid 会话。
@@ -290,7 +318,7 @@ func (s *Session) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now().UnixMilli()
-	var hasSid, hasSig, hasToken bool
+	var hasSid, hasSig bool
 	for _, c := range s.cookies {
 		if c.ExpiresAt > 0 && c.ExpiresAt <= now {
 			continue
@@ -303,11 +331,10 @@ func (s *Session) Status() Status {
 			hasSid = true
 		case "sid.sig":
 			hasSig = true
-		case "sdp_user_token":
-			hasToken = true
 		}
 	}
 	hasPortal := hasSid && hasSig
+	hasToken := s.hasWebProxyTokenLocked()
 	portalOrigin := s.portalOrigin
 	if portalOrigin == "" {
 		portalOrigin = DefaultPortalOrigin

@@ -83,6 +83,12 @@ final class CookieBox {
         lock.unlock()
     }
 
+    func discard(_ name: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        cookies.removeAll { $0.name == name }
+    }
+
     func value(_ name: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         return cookies.first { $0.name == name }?.value

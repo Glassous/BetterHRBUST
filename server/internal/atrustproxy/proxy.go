@@ -195,6 +195,25 @@ func (j *scopedJar) HasCookie(name string) bool {
 	return false
 }
 
+func (j *scopedJar) HasCookieFor(name string, u *url.URL) bool {
+	for _, c := range j.Cookies(u) {
+		if c.Name == name && c.Value != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *scopedJar) RemoveCookie(name string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for key, c := range j.cookies {
+		if c.Name == name {
+			delete(j.cookies, key)
+		}
+	}
+}
+
 func (j *scopedJar) CookieValue(name string) string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -613,6 +632,11 @@ func (h *Handler) checkSameOriginPost(c *gin.Context) bool {
 	return strings.TrimSpace(c.GetHeader("X-Requested-With")) != ""
 }
 
+func (h *Handler) hasAcademicToken(s *userSession) bool {
+	u, err := url.Parse(h.academicOrigin + "/academic/")
+	return err == nil && s.gwJar.HasCookieFor("sdp_user_token", u)
+}
+
 func (h *Handler) HandleStatus(c *gin.Context) {
 	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
@@ -627,12 +651,12 @@ func (h *Handler) HandleStatus(c *gin.Context) {
 	}
 	s.mu.Lock()
 	hasPortal := s.gwJar.HasCookie("sid") && s.gwJar.HasCookie("sid.sig")
-	hasWebProxy := s.gwJar.HasCookie("sdp_user_token")
+	hasWebProxy := h.hasAcademicToken(s)
 	user := s.username
 	s.mu.Unlock()
 	c.JSON(http.StatusOK, gin.H{
 		"supported":   true,
-		"connected":   hasPortal || hasWebProxy,
+		"connected":   hasWebProxy,
 		"hasPortal":   hasPortal,
 		"hasWebProxy": hasWebProxy,
 		"username":    user,
@@ -913,7 +937,7 @@ func (h *Handler) HandleCheckOnline(c *gin.Context) {
 	}
 	s, _ := h.getOrCreateSession(c, false, false)
 	if s == nil {
-		c.JSON(http.StatusOK, gin.H{"online": false, "hasWebProxy": false, "username": ""})
+		c.JSON(http.StatusOK, gin.H{"online": false, "hasWebProxy": false, "hasPortal": false, "username": ""})
 		return
 	}
 	s.mu.Lock()
@@ -926,25 +950,39 @@ func (h *Handler) HandleCheckOnline(c *gin.Context) {
 	resp, body, err := h.doNoRedirect(ctx, s, http.MethodGet, cfgURL, nil, map[string]string{
 		"x-sdp-traceid": nonEmpty(s.gwJar.CookieValue("straceid"), mustOrEmptyHex(8)),
 	})
-	online := false
+	portalOnline := false
 	if err == nil && resp.StatusCode == http.StatusOK {
 		var parsed struct {
+			Code int `json:"code"`
 			Data struct {
 				IsLogin any `json:"isLogin"`
 			} `json:"data"`
 		}
-		if json.Unmarshal(body, &parsed) == nil && isTruthyLogin(parsed.Data.IsLogin) {
-			online = true
-			if !s.gwJar.HasCookie("sdp_user_token") {
-				_ = h.ensureWebProxyToken(ctx, s)
-			}
+		if parseErr := json.Unmarshal(body, &parsed); parseErr != nil {
+			err = fmt.Errorf("无法解析 aTrust 门户状态：%w", parseErr)
+		} else {
+			portalOnline = parsed.Code == 0 && isTruthyLogin(parsed.Data.IsLogin)
 		}
+	} else if err == nil && resp.StatusCode != 401 && resp.StatusCode != 403 {
+		err = fmt.Errorf("检查 aTrust 门户异常（HTTP %d）", resp.StatusCode)
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"online":      online,
-		"hasWebProxy": s.gwJar.HasCookie("sdp_user_token"),
-		"username":    s.username,
-	})
+	online := false
+	if portalOnline || h.hasAcademicToken(s) {
+		probeErr := h.ensureWebProxyToken(ctx, s)
+		if probeErr == nil {
+			online = true
+		} else if errors.Is(probeErr, ErrVPNExpired) {
+			s.gwJar.RemoveCookie("sdp_user_token")
+		} else {
+			c.JSON(http.StatusBadGateway, gin.H{"error": probeErr.Error()})
+			return
+		}
+	} else if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "无法检查 aTrust 门户，请稍后重试"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"online": online, "hasWebProxy": online, "hasPortal": s.gwJar.HasCookie("sid") && s.gwJar.HasCookie("sid.sig"), "username": s.username})
+
 }
 
 func (h *Handler) HandleLogout(c *gin.Context) {
@@ -1360,7 +1398,7 @@ func (h *Handler) respondCASRedirect(c *gin.Context, ctx context.Context, s *use
 			c.JSON(http.StatusOK, gin.H{
 				"status":      "done",
 				"connected":   true,
-				"hasWebProxy": s.gwJar.HasCookie("sdp_user_token"),
+				"hasWebProxy": h.hasAcademicToken(s),
 				"username":    s.username,
 				"message":     "校园 VPN（aTrust）已连接",
 			})
@@ -1483,6 +1521,8 @@ func (h *Handler) completeATrustCallback(ctx context.Context, s *userSession, ca
 	return h.ensureWebProxyToken(ctx, s)
 }
 
+var verifyLocationPattern = regexp.MustCompile(`(?i)\bvar\s+locationUrl\s*=\s*["']([^"']+)["']`)
+
 func (h *Handler) ensureWebProxyToken(ctx context.Context, s *userSession) error {
 	cur := h.academicOrigin + "/academic/"
 	for hop := 0; hop < 10; hop++ {
@@ -1497,17 +1537,43 @@ func (h *Handler) ensureWebProxyToken(ctx context.Context, s *userSession) error
 			}
 			resolved := resolveLocation(cur, loc)
 			nextURL, parseErr := url.Parse(resolved)
-			if parseErr != nil || !h.isAllowedRedirectURL(nextURL) || h.isPortalLoginURL(resolved) {
+			if parseErr == nil && nextURL.User == nil && (nextURL.Scheme == "http" || nextURL.Scheme == "https") &&
+				strings.EqualFold(nextURL.Hostname(), "jwzx.hrbust.edu.cn") &&
+				(strings.HasPrefix(strings.ToLower(nextURL.Path), "/academic/") || strings.HasPrefix(strings.ToLower(nextURL.Path), "/homepage/")) {
+				if h.hasAcademicToken(s) {
+					return nil
+				}
+				return ErrVPNExpired
+			}
+			if parseErr != nil || !h.isAllowedRedirectURL(nextURL) || h.isPortalLoginURL(resolved) ||
+				(!h.isPortalURL(nextURL) && (effectiveAuthority(nextURL) != h.academicAuthority || nextURL.Scheme != h.academicScheme)) {
 				return ErrVPNExpired
 			}
 			cur = resolved
 			continue
 		}
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 && len(body) <= 32768 {
+			if match := verifyLocationPattern.FindSubmatch(body); len(match) == 2 {
+				verify := resolveLocation(cur, string(match[1]))
+				u, err := url.Parse(verify)
+				if err != nil || !h.isAllowedRedirectURL(u) || !h.isVerifyURL(verify) {
+					return ErrVPNExpired
+				}
+				cur = verify
+				continue
+			}
+		}
 		u, _ := url.Parse(cur)
 		if h.isPortalURL(u) || looksLikePortalShell(resp.Header.Get("Content-Type"), body) {
 			return ErrVPNExpired
 		}
-		if !s.gwJar.HasCookie("sdp_user_token") && !s.gwJar.HasCookie("sid") {
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return ErrVPNExpired
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return fmt.Errorf("通过 aTrust 访问教务异常（HTTP %d）", resp.StatusCode)
+		}
+		if !h.hasAcademicToken(s) {
 			return ErrVPNExpired
 		}
 		return nil

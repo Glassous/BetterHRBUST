@@ -48,12 +48,12 @@
         <span
           class="text-[11.5px] px-2 py-0.5 rounded-[var(--app-shape-badge)] shrink-0"
           :class="
-            status.connected
+            status.connected && status.verified
               ? 'bg-[var(--app-color-success)]/12 text-[var(--app-color-success)]'
               : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--app-color-on-surface-muted)]'
           "
         >
-          {{ status.connected ? (status.username ? `已连接 · ${status.username}` : '已连接') : '未连接' }}
+          {{ status.connected ? (status.verified ? (status.username ? `已连接 · ${status.username}` : '已连接') : '通票已保存') : (status.hasPortal ? '教务通道待连接' : '未连接') }}
         </span>
       </div>
 
@@ -69,16 +69,22 @@
 
       <!-- 已连接操作 -->
       <div v-else-if="status.connected" class="flex flex-wrap items-center gap-2">
-        <UiButton variant="outline" size="sm" :disabled="busy" @click="handleCheckOnline">
+        <UiButton variant="outline" size="sm" :disabled="busy || checking" @click="handleCheckOnline">
           {{ checking ? '检测中...' : '检查在线状态' }}
         </UiButton>
-        <UiButton variant="outline" size="sm" :disabled="busy" @click="handleLogout">
+        <UiButton variant="outline" size="sm" :disabled="busy || checking" @click="handleLogout">
           断开 aTrust
         </UiButton>
       </div>
 
       <!-- 未连接：统一身份认证密码 / 短信二次验证表单 -->
       <div v-else-if="status.supported" class="space-y-2.5">
+        <div v-if="status.hasPortal" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--md-sys-shape-corner-medium)] bg-[var(--md-sys-color-surface-container-high)] p-2.5">
+          <span class="text-[12px] leading-relaxed">已保存统一认证会话，可先尝试恢复教务通道。</span>
+          <UiButton variant="outline" size="sm" :disabled="busy || checking" :loading="checking" @click="handleCheckOnline">
+            恢复教务通道
+          </UiButton>
+        </div>
         <template v-if="!needMfa">
           <UiInput
             v-model="form.username"
@@ -190,6 +196,7 @@ const unsupportedNotice = ref(false);
 const status = reactive({
   supported: false,
   connected: false,
+  verified: false,
   hasPortal: false,
   hasWebProxy: false,
   username: ''
@@ -254,7 +261,7 @@ async function loadStatus() {
   if (isUserscript) return false;
   try {
     const res = await getATrustStatus();
-    Object.assign(status, res);
+    Object.assign(status, res, {verified: false});
     if (res.username && !form.username) form.username = res.username;
     return !!res.supported;
   } catch {
@@ -305,9 +312,10 @@ async function handlePasswordLogin() {
       password: form.password,
       captcha: form.captcha.trim()
     });
-    handleOutcome(res);
+    await handleOutcome(res);
   } catch (err) {
     errorMsg.value = err?.message || '连接 aTrust 失败';
+    await loadStatus();
   } finally {
     busy.value = false;
   }
@@ -356,18 +364,27 @@ async function handleVerifySms() {
       code: form.smsCode.trim(),
       skipTmpReAuth: form.skipTmpReAuth
     });
-    handleOutcome(res);
+    await handleOutcome(res);
   } catch (err) {
     errorMsg.value = err?.message || '短信验证码校验失败';
+    await loadStatus();
   } finally {
     busy.value = false;
   }
 }
 
-function handleOutcome(res) {
+async function handleOutcome(res) {
   if (!res) return;
   if (res.status === 'done') {
+    if (res.connected !== true || res.hasWebProxy !== true) {
+      await loadStatus();
+      status.connected = false;
+      errorMsg.value = '统一认证已完成，教务通道尚未连接';
+      return;
+    }
     status.connected = true;
+    status.verified = true;
+    status.hasPortal = true;
     status.hasWebProxy = !!res.hasWebProxy;
     status.username = res.username || form.username.trim();
     form.password = '';
@@ -405,21 +422,38 @@ function resetMfa() {
 }
 
 async function handleCheckOnline() {
-  if (checking.value) return;
+  if (checking.value || busy.value) return;
   checking.value = true;
   errorMsg.value = '';
   infoMsg.value = '';
   try {
+    const wasConnected = status.connected;
     const res = await checkATrustOnline();
-    status.connected = !!res.online;
-    status.hasWebProxy = !!res.hasWebProxy;
-    if (res.online) {
-      infoMsg.value = 'aTrust 校园 VPN 当前在线';
+    status.connected = res.online === true && res.hasWebProxy === true;
+    status.verified = status.connected;
+    status.hasPortal = res.hasPortal ?? status.hasPortal;
+    status.hasWebProxy = status.connected;
+    status.username = res.username || status.username;
+    if (status.connected) {
+      infoMsg.value = '教务通道已连接';
+      if (!wasConnected) {
+        form.password = '';
+        form.captcha = '';
+        form.smsCode = '';
+        needCaptcha.value = false;
+        needMfa.value = false;
+        smsSent.value = false;
+        clearSmsCooldown();
+        emit('connected');
+      }
     } else {
-      errorMsg.value = 'aTrust 会话已过期，请重新连接';
+      errorMsg.value = '教务通道尚未连接，请重试或重新认证';
     }
   } catch (err) {
-    errorMsg.value = err?.message || '检测失败';
+    status.connected = false;
+    status.verified = false;
+    status.hasWebProxy = false;
+    errorMsg.value = err?.message || '暂无法检测教务通道，请稍后重试';
   } finally {
     checking.value = false;
   }
@@ -433,6 +467,7 @@ async function handleLogout() {
   try {
     await logoutATrust();
     status.connected = false;
+    status.verified = false;
     status.hasPortal = false;
     status.hasWebProxy = false;
     clearSmsCooldown();

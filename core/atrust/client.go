@@ -1333,31 +1333,29 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("解析代理跳转地址失败：%w", err)
 			}
-			if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
-				if c.session.HasWebProxyToken() {
-					if err := c.session.Save(c.source); err != nil {
-						return fmt.Errorf("保存 aTrust 通票失败：%w", err)
-					}
-					return nil
-				}
-				return fmt.Errorf("代理跳转到不支持的协议（%s）", parsed.Scheme)
+			if parsed.User != nil || (!strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https")) {
+				return ErrVPNExpired
 			}
 			host := normalizeCookieDomain(parsed.Hostname())
-			// 只允许在 aTrust 门户和教务泛域名之间跟进票据换取跳转；
-			// 若已拿到 sdp_user_token 但教务落地页跳转到外部/官方域名，直接保存通票并视为完成。
-			if !c.isPortalURL(parsed) && host != c.academicHost && !IsATrustHost(host) {
-				if c.session.HasWebProxyToken() {
-					if err := c.session.Save(c.source); err != nil {
-						return fmt.Errorf("保存 aTrust 通票失败：%w", err)
-					}
-					return nil
+			path := strings.ToLower(parsed.Path)
+			if host == "jwzx.hrbust.edu.cn" && (strings.HasPrefix(path, "/academic/") || strings.HasPrefix(path, "/homepage/")) {
+				if !c.session.HasWebProxyToken() {
+					return ErrVPNExpired
 				}
-				return fmt.Errorf("代理跳转到未知域名（%s）", host)
+				if err := c.session.Save(c.source); err != nil {
+					return fmt.Errorf("保存 aTrust 通票失败：%w", err)
+				}
+				return nil
 			}
+			// 任意其他站点的跳转都不能用旧通票充当成功证据。
+			if !c.isPortalURL(parsed) && (authorityFromRawURL(resolved) != authorityFromRawURL(c.academicBase) || schemeFromRawURL(resolved) != schemeFromRawURL(c.academicBase)) {
+				return ErrVPNExpired
+			}
+
 			current = resolved
 			continue
 		}
-		if resp.StatusCode >= 400 {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 				return ErrVPNExpired
 			}
@@ -1370,6 +1368,10 @@ func (c *Client) EnsureWebProxyToken(ctx context.Context) error {
 			return ErrVPNExpired
 		}
 		if jsVerify := ExtractVerifyJSRedirect(string(body), current, c.portalHost); jsVerify != "" {
+			verifyURL, _ := url.Parse(jsVerify)
+			if !c.isPortalURL(verifyURL) {
+				return ErrVPNExpired
+			}
 			current = jsVerify
 			continue
 		}
@@ -1394,53 +1396,47 @@ func (c *Client) CheckOnline(ctx context.Context) (*OnlineInfo, error) {
 	if !c.session.HasGatewayToken() {
 		return &OnlineInfo{IsOnline: false}, nil
 	}
-
 	authCfgURL := fmt.Sprintf(
 		"%s/passport/v1/public/authConfig?mod=1&clientType=%s&platform=Windows&lang=zh-CN",
 		c.portalOrigin, BrowserClientType,
 	)
-	resp, body, err := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, map[string]string{
-		"x-sdp-traceid": c.currentTraceID(),
-		"Accept":        "application/json, text/plain, */*",
+	resp, body, portalErr := c.doRaw(ctx, http.MethodGet, authCfgURL, nil, map[string]string{
+		"x-sdp-traceid": c.currentTraceID(), "Accept": "application/json, text/plain, */*",
 	})
-	if err != nil {
-		return nil, fmt.Errorf("检查 aTrust 在线状态失败：%w", err)
-	}
-	if resp.StatusCode == http.StatusOK {
+	portalOnline := false
+	if portalErr == nil && resp.StatusCode == http.StatusOK {
 		var payload struct {
 			Code int `json:"code"`
 			Data struct {
 				IsLogin any `json:"isLogin"`
 			} `json:"data"`
 		}
-		if json.Unmarshal(body, &payload) == nil && payload.Code == 0 && isTruthyLogin(payload.Data.IsLogin) {
-			if !c.session.HasWebProxyToken() {
-				if err := c.EnsureWebProxyToken(ctx); err != nil {
-					if errors.Is(err, ErrVPNExpired) {
-						return &OnlineInfo{IsOnline: false}, nil
-					}
-					return nil, err
-				}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			portalErr = fmt.Errorf("无法解析 aTrust 门户状态：%w", err)
+		} else {
+			portalOnline = payload.Code == 0 && isTruthyLogin(payload.Data.IsLogin)
+		}
+	} else if portalErr == nil && resp.StatusCode != 401 && resp.StatusCode != 403 {
+		portalErr = fmt.Errorf("检查 aTrust 门户异常（HTTP %d）", resp.StatusCode)
+	}
+	// 门户在线和旧通票均非教务入口可用的证明；每次显式检测都探测教务。
+	if !portalOnline && !c.session.HasWebProxyToken() {
+		if portalErr != nil {
+			return nil, fmt.Errorf("检查 aTrust 在线状态失败：%w", portalErr)
+		}
+		return &OnlineInfo{IsOnline: false}, nil
+	}
+	if err := c.EnsureWebProxyToken(ctx); err != nil {
+		if errors.Is(err, ErrVPNExpired) {
+			c.session.discardWebProxyToken()
+			if err := c.session.Save(c.source); err != nil {
+				return nil, fmt.Errorf("保存 aTrust 状态失败：%w", err)
 			}
-			return &OnlineInfo{
-				IsOnline:    true,
-				HasWebProxy: c.session.HasWebProxyToken(),
-				Username:    c.session.Username(),
-			}, nil
+			return &OnlineInfo{IsOnline: false}, nil
 		}
+		return nil, err
 	}
-
-	// 兜底：若仅持有 sdp_user_token（例如由外部导入），探测一次教务代理入口确认是否可用
-	if c.session.HasWebProxyToken() {
-		if err := c.EnsureWebProxyToken(ctx); err == nil {
-			return &OnlineInfo{
-				IsOnline:    true,
-				HasWebProxy: true,
-				Username:    c.session.Username(),
-			}, nil
-		}
-	}
-	return &OnlineInfo{IsOnline: false}, nil
+	return &OnlineInfo{IsOnline: true, HasWebProxy: true, Username: c.session.Username()}, nil
 }
 
 // Logout 注销 aTrust 门户会话并清空本地 atrust-session.json。

@@ -227,6 +227,20 @@ class SimpleCookieJar {
     }
     return out.join('; ');
   }
+  hasFor(name, reqUrl) {
+    const host = normalizeDomain(reqUrl.hostname);
+    const reqPath = reqUrl.pathname || '/';
+    const now = Date.now();
+    return [...this.map.values()].some(c => c.name === name && c.value &&
+      !(c.expiresAt > 0 && c.expiresAt <= now) &&
+      (!c.secure || reqUrl.protocol === 'https:') &&
+      domainMatches(host, c.domain, c.hostOnly) && pathMatches(reqPath, c.path));
+  }
+  remove(name) {
+    for (const [key, c] of this.map) {
+      if (c.name === name) this.map.delete(key);
+    }
+  }
   has(name) {
     const now = Date.now();
     const lower = name.toLowerCase();
@@ -754,6 +768,10 @@ export function createATrustMiddleware(options = {}) {
     return parseCASLoginHtml(buf.toString('utf8'), svc, loginUrl);
   }
 
+  function hasAcademicToken(session) {
+    return session.gwJar.hasFor('sdp_user_token', new URL(`${academicOrigin}/academic/`));
+  }
+
   async function ensureWebProxyToken(session) {
     let cur = `${academicOrigin}/academic/`;
     for (let hop = 0; hop < 10; hop += 1) {
@@ -767,16 +785,32 @@ export function createATrustMiddleware(options = {}) {
         } catch {
           throw new Error('VPN_EXPIRED');
         }
-        if (!isAllowedRedirectUrl(nextUrl)) throw new Error('VPN_EXPIRED');
+        if (['http:', 'https:'].includes(nextUrl.protocol) && !nextUrl.username && !nextUrl.password &&
+            nextUrl.hostname === 'jwzx.hrbust.edu.cn' && /^\/(academic|homepage)\//i.test(nextUrl.pathname)) {
+          if (hasAcademicToken(session)) return;
+          throw new Error('VPN_EXPIRED');
+        }
+        if (!isAllowedRedirectUrl(nextUrl) || (!isPortalUrl(nextUrl) && nextUrl.origin !== academicParsed.origin)) throw new Error('VPN_EXPIRED');
         const next = nextUrl.href;
         if (isPortalLoginUrl(next)) throw new Error('VPN_EXPIRED');
         cur = next;
         continue;
       }
+      if (res.status >= 200 && res.status < 300 && buf.length <= 32768) {
+        const jsLocation = buf.toString('utf8').match(/\bvar\s+locationUrl\s*=\s*["']([^"']+)["']/i)?.[1];
+        if (jsLocation) {
+          const verify = new URL(jsLocation, cur);
+          if (!isAllowedRedirectUrl(verify) || !isVerifyUrl(verify.href)) throw new Error('VPN_EXPIRED');
+          cur = verify.href;
+          continue;
+        }
+      }
       if (isPortalUrl(new URL(cur)) || looksLikePortalShell(buf, res.headers.get('content-type') || '')) {
         throw new Error('VPN_EXPIRED');
       }
-      if (!session.gwJar.has('sdp_user_token') && !session.gwJar.has('sid')) {
+      if (res.status === 401 || res.status === 403) throw new Error('VPN_EXPIRED');
+      if (res.status < 200 || res.status >= 300) throw new Error(`通过 aTrust 访问教务异常（HTTP ${res.status}）`);
+      if (!hasAcademicToken(session)) {
         throw new Error('VPN_EXPIRED');
       }
       return;
@@ -910,7 +944,7 @@ export function createATrustMiddleware(options = {}) {
         sendJson(res, 200, {
           status: 'done',
           connected: true,
-          hasWebProxy: session.gwJar.has('sdp_user_token'),
+          hasWebProxy: hasAcademicToken(session),
           username: session.username,
           message: '校园 VPN（aTrust）已连接'
         });
@@ -1123,10 +1157,10 @@ export function createATrustMiddleware(options = {}) {
         if (urlPath === '/__atrust/status' && method === 'GET') {
           const s = getSession(req, res, false);
           const hasPortal = !!s && s.gwJar.has('sid') && s.gwJar.has('sid.sig');
-          const hasWebProxy = !!s && s.gwJar.has('sdp_user_token');
+          const hasWebProxy = !!s && hasAcademicToken(s);
           sendJson(res, 200, {
             supported: true,
-            connected: hasPortal || hasWebProxy,
+            connected: hasWebProxy,
             hasPortal,
             hasWebProxy,
             username: s ? s.username : ''
@@ -1341,29 +1375,42 @@ export function createATrustMiddleware(options = {}) {
         if (urlPath === '/__atrust/check' && method === 'POST') {
           const s = getSession(req, res, false);
           if (!s) {
-            sendJson(res, 200, { online: false, hasWebProxy: false, username: '' });
+            sendJson(res, 200, { online: false, hasWebProxy: false, hasPortal: false, username: '' });
             return;
           }
-          const { res: cfgRes, buf } = await upstreamFetch(
-            s,
-            `${portalOrigin}/passport/v1/public/authConfig?mod=1&clientType=${BROWSER_CLIENT_TYPE}&platform=Windows&lang=zh-CN`,
-            { headers: { 'x-sdp-traceid': s.gwJar.get('straceid') || crypto.randomBytes(8).toString('hex') } }
-          );
+          let portalOnline = false;
+          let portalError = null;
+          try {
+            const { res: cfgRes, buf } = await upstreamFetch(
+              s,
+              `${portalOrigin}/passport/v1/public/authConfig?mod=1&clientType=${BROWSER_CLIENT_TYPE}&platform=Windows&lang=zh-CN`,
+              { headers: { 'x-sdp-traceid': s.gwJar.get('straceid') || crypto.randomBytes(8).toString('hex') } }
+            );
+            if (cfgRes.status === 200) {
+              const payload = JSON.parse(buf.toString('utf8'));
+              const isLogin = payload?.data?.isLogin;
+              portalOnline = payload?.code === 0 && (isLogin === 1 || isLogin === true || isLogin === '1');
+            } else if (![401, 403].includes(cfgRes.status)) {
+              throw new Error(`检查 aTrust 门户异常（HTTP ${cfgRes.status}）`);
+            }
+          } catch (err) {
+            portalError = err;
+          }
+          if (portalError && !hasAcademicToken(s)) throw portalError;
           let online = false;
-          if (cfgRes.status === 200) {
+          if (portalOnline || hasAcademicToken(s)) {
             try {
-              const isLogin = JSON.parse(buf.toString('utf8'))?.data?.isLogin;
-              online = isLogin === 1 || isLogin === true || isLogin === '1';
-              if (online && !s.gwJar.has('sdp_user_token')) {
-                await ensureWebProxyToken(s).catch(() => {});
-              }
-            } catch {
-              online = false;
+              await ensureWebProxyToken(s);
+              online = true;
+            } catch (err) {
+              if (err?.message !== 'VPN_EXPIRED') throw err;
+              s.gwJar.remove('sdp_user_token');
             }
           }
           sendJson(res, 200, {
             online,
-            hasWebProxy: s.gwJar.has('sdp_user_token'),
+            hasWebProxy: online,
+            hasPortal: s.gwJar.has('sid') && s.gwJar.has('sid.sig'),
             username: s.username
           });
           return;
@@ -1420,7 +1467,7 @@ export function createATrustMiddleware(options = {}) {
         sendJson(res, 404, { error: '未知的 aTrust 接口' });
       } catch (err) {
         const status = Number(err?.statusCode) || 502;
-        sendJson(res, status, { error: err?.message || 'aTrust 代理请求失败' });
+        sendJson(res, status, { error: err?.message === 'VPN_EXPIRED' ? '未能取得教务通票，请检查 aTrust 连接后重试' : (err?.message || 'aTrust 代理请求失败') });
       }
       return;
     }

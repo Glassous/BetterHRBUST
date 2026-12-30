@@ -332,12 +332,17 @@ class ATrustCookieJar(
         }
     }
 
-    fun hasWebProxyToken(academicHost: String = ATrustClient.DEFAULT_WEBPROXY_HOST): Boolean {
-        val host = normalizeDomain(academicHost)
-        return validCookies().any { cookie ->
-            cookie.name == "sdp_user_token" &&
-                cookie.value.isNotEmpty() &&
-                domainMatches(host, cookie.domain, cookie.hostOnly)
+    fun hasWebProxyToken(academicHost: String = ATrustClient.DEFAULT_WEBPROXY_HOST): Boolean =
+        hasWebProxyTokenFor(HttpUrl.Builder().scheme("http").host(normalizeDomain(academicHost))
+            .encodedPath("/academic/").build())
+
+    fun hasWebProxyTokenFor(academicUrl: HttpUrl): Boolean =
+        loadForRequest(academicUrl).any { it.name == "sdp_user_token" && it.value.isNotEmpty() }
+
+    fun discardWebProxyToken() {
+        ensureLoaded()
+        synchronized(ioLock) {
+            if (cookieStore.keys.removeAll { it.name == "sdp_user_token" }) persistToDiskLocked()
         }
     }
 

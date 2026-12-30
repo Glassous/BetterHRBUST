@@ -91,6 +91,7 @@ func TestClientWithGatewayAndLogoutIsolation(t *testing.T) {
 	dir := t.TempDir()
 	svc := NewService(dir, time.Now)
 	svc.ATrustSession().SetHosts("127.0.0.1", "127.0.0.1")
+	svc.ATrustSession().SetEndpoints(srv.URL, srv.URL+"/academic/")
 	if err := svc.SetBaseURL(srv.URL + "/academic/"); err != nil {
 		t.Fatal(err)
 	}

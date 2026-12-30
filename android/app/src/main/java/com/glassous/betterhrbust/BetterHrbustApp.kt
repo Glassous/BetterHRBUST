@@ -136,13 +136,18 @@ class BetterHrbustApp : Application() {
                     }
                 }
         }
+<<<<<<< HEAD
         // 冷启动核验：失效的 aTrust 会话提示重新连接。保留用户选择的校外接入方式；
         // 不应在校外静默切到无法访问的校园网直连。
+=======
+        // 冷启动只核验用户选择的接入方式；通道暂时不可用不删除配置或门户认证。
+>>>>>>> pr-merge-163
         widgetScope.launch(Dispatchers.IO) {
             val initialPrefs = preferencesManager.preferencesFlow.first()
             httpClient.setBaseUrl(initialPrefs.academicBaseUrl)
             if (initialPrefs.connectionMode == "atrust") {
                 atrustCookieJar.awaitLoaded()
+<<<<<<< HEAD
                 val startEpoch = atrustClient.disconnectEpoch()
                 if (!atrustCookieJar.hasWebProxyToken()) {
                     if (atrustClient.disconnectEpoch() == startEpoch && !atrustClient.statusFlow.value.connected) {
@@ -160,6 +165,11 @@ class BetterHrbustApp : Application() {
                         atrustClient.markDisconnected("校外 aTrust 会话已过期，请重新连接")
                         portalRepository.clearCache()
                     }
+=======
+                // 等待 Cookie 加载时用户可能已经切换连接方式。
+                if (preferencesManager.preferencesFlow.first().connectionMode == "atrust") {
+                    atrustClient.checkOnline()
+>>>>>>> pr-merge-163
                 }
             }
         }
