@@ -110,7 +110,8 @@ captures/
 *.iml
 
 # ---------- AI 协作与智能体工作目录 ----------
-.agents/
+.agents/*
+!.agents/rules/
 .gemini/
 .claude/
 
