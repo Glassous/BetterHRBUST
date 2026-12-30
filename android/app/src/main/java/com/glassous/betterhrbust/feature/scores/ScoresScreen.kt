@@ -377,7 +377,6 @@ fun ScoresScreen(
                                 ScoreCourseCard(
                                     item,
                                     recordCountMap[ScorePresentation.key(item)] ?: 1,
-                                    selected = selectedItem == item,
                                     modifier = Modifier.animateItem(),
                                     onClick = { selectedCourseKey = ScorePresentation.key(item) }
                                 )

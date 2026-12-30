@@ -1,7 +1,6 @@
 package com.glassous.betterhrbust.feature.scores
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.*
@@ -10,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -194,22 +192,19 @@ private fun FeatureAlgorithmRow(title: String, value: String, qualified: Boolean
 internal fun ScoreCourseCard(
     item: ScoreItem,
     recordCount: Int,
-    selected: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val english = isEnglish()
     val colors = MaterialTheme.colorScheme
     val status = ScorePresentation.phase(item)
-    val container by animateColorAsState(
-        if (selected) colors.primaryContainer else defaultTonalCardColor(),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "scoreSelection"
-    )
     Card(
         modifier = modifier.fillMaxWidth().pressClickable(pressedScale = 0.985f, onClick = onClick),
         shape = AppShapes.BentoCard,
-        colors = CardDefaults.cardColors(containerColor = container,
-            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface)
+        colors = CardDefaults.cardColors(
+            containerColor = defaultTonalCardColor(),
+            contentColor = colors.onSurface
+        )
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
@@ -244,7 +239,7 @@ internal fun ScoreCourseCard(
                         L("${ScorePresentation.credit(item.credit)} 学分", "${ScorePresentation.credit(item.credit)} cr"))
                         .filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                    color = colors.onSurfaceVariant
                 )
             }
             val (badgeColor, badgeText) = when (status) {
