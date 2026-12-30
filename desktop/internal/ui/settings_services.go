@@ -470,7 +470,7 @@ func buildFeedbackDialog(c *ui.Context, s *app.State) {
 					theme.FeedbackBanner(c, "feedback-receipt-banner", theme.StatusSuccess,
 						"反馈已收到，感谢你的反馈 · 回执 "+f.Receipt.Value.ID,
 						"提交时间："+feedback.FormatSubmittedAt(f.Receipt.Value.CreatedAt, s.Clock.Location)+
-							"。服务器只保存反馈正文、选填联系方式与提交时间，不附带学号、成绩、课表或 Cookie。")
+							" · "+f.AccompanyingFields)
 					ui.Row(c).FillWidth().Gap(8).Children(func() {
 						if md3e.Button(c.Key("feedback-again"), "再写一条", md3e.ButtonOptions{
 							Variant: md3e.ButtonFilled,

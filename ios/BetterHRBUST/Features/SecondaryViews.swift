@@ -376,13 +376,15 @@ struct FeedbackView: View {
     @State private var signature = ""
     @State private var contact = ""
     @State private var submitting = false
-    @State private var submitted = false
+    @State private var receipt: FeedbackReceipt?
+    @State private var previewOnly = false
+    @State private var accompanyingFields = ""
     @State private var errorMessage = ""
 
     var body: some View {
         Form {
             Section {
-                Text("欢迎提交使用中遇到的问题、功能建议或数据解析偏差。")
+                Text("遇到问题或想提建议，可以从这里发给维护者。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -395,25 +397,29 @@ struct FeedbackView: View {
                         app.isLoggedIn = false
                     }
                 }
-            } else if submitted {
+            } else if receipt != nil || previewOnly {
                 Section {
                     VStack(spacing: 10) {
                         IconTile(systemImage: "checkmark.circle.fill", tint: AppTheme.emerald, size: 48)
-                        Text("感谢你的反馈").font(.headline)
-                        #if DEBUG
-                        Text(app.isDemoMode ? "演示模式未发送到服务器。" : "我们已收到你的建议。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        #else
-                        Text("我们已收到你的建议。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        #endif
+                        if let receipt {
+                            Text("反馈已收到").font(.headline)
+                            Text("回执：\(receipt.id)").font(.subheadline).textSelection(.enabled)
+                            Text(receipt.receivedAt.formatted(date:.abbreviated,time:.standard))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(accompanyingFields).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("演示预览").font(.headline)
+                            Text("这条反馈没有发送。").font(.caption).foregroundStyle(.secondary)
+                        }
                         HStack(spacing: 12) {
                             Button("再写一条") {
                                 content = ""
                                 contact = ""
-                                submitted = false
+                                signature = ""
+                                realNameEnabled = false
+                                receipt = nil
+                                previewOnly = false
+                                accompanyingFields = ""
                             }
                             .buttonStyle(.bordered)
                             Button("返回") { dismiss() }
@@ -429,9 +435,9 @@ struct FeedbackView: View {
                         .frame(minHeight: 140)
                     HStack {
                         Spacer()
-                        Text("\(content.count) / 2000")
+                        Text("\(content.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count) / 2000")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(content.count > 2000 ? .red : .secondary)
+                            .foregroundStyle(content.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 2000 ? .red : .secondary)
                     }
                 } header: {
                     Text("反馈内容（5 - 2000 字）")
@@ -471,12 +477,13 @@ struct FeedbackView: View {
                 Label("仅保存反馈内容、可选联系方式、可选署名与提交时间。", systemImage: "checkmark.shield")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Label("不会上传学号、成绩、课表、Cookie 或设备识别信息。", systemImage: "eye.slash")
+                Label("不会自动附上学号、成绩、课表、Cookie 或设备识别信息。", systemImage: "eye.slash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .adaptiveListReadableMargins(maxWidth: 820, compactBottom: 108, regularBottom: 28)
+        .disabled(submitting)
         .navigationTitle("意见反馈")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -484,37 +491,20 @@ struct FeedbackView: View {
         }
     }
 
+    @MainActor
     private func submit() async {
+        guard !submitting else { return }
         errorMessage = ""
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 5 && trimmed.count <= 2000 else {
-            errorMessage = "反馈内容需在 5 - 2000 字之间"
-            return
-        }
-        if realNameEnabled && signature.trimmingCharacters(in: .whitespaces).isEmpty {
-            errorMessage = "已开启实名发布，请先填写姓名或关闭该开关"
-            return
-        }
+        let draft = FeedbackDraft(content: content, contact: contact, signature: signature, anonymous: !realNameEnabled)
+        if let error = draft.validationError { errorMessage = error; return }
         #if DEBUG
-        if app.isDemoMode {
-            submitted = true
-            return
-        }
+        if app.isDemoMode { previewOnly = true; return }
         #endif
         submitting = true
         defer { submitting = false }
-        var req = URLRequest(url: URL(string: "https://bthadmin.vodyanitsa.top/api/feedback")!)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "content": trimmed,
-            "contact": contact.trimmingCharacters(in: .whitespaces),
-            "signature": realNameEnabled ? signature.trimmingCharacters(in: .whitespaces) : "",
-            "anonymous": !realNameEnabled
-        ])
         do {
-            _ = try await URLSession.shared.data(for: req)
-            submitted = true
+            receipt = try await FeedbackSubmission.submit(draft)
+            accompanyingFields = draft.accompanyingFields
         } catch {
             errorMessage = error.localizedDescription
         }

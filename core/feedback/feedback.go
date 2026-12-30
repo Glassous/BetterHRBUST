@@ -131,8 +131,33 @@ func ValidatePayload(p Payload) error {
 	return nil
 }
 
+// ErrUnconfirmed means the client received no usable acknowledgement. The request may have arrived.
+var ErrUnconfirmed = errors.New("未能确认反馈是否收到，已保留填写内容。")
+
+// AccompanyingFields describes what was actually submitted without repeating contact details.
+func (p Payload) AccompanyingFields() string {
+	named := !p.Anonymous && strings.TrimSpace(p.Signature) != ""
+	contact := strings.TrimSpace(p.Contact) != ""
+	switch {
+	case named && contact:
+		return "附有署名和联系方式"
+	case named:
+		return "附有署名，未留联系方式"
+	case contact:
+		return "未署名，附有联系方式"
+	default:
+		return "仅发送正文"
+	}
+}
+
 // Submit 提交一条意见反馈到服务端。
 func (c *Client) Submit(ctx context.Context, p Payload) (Receipt, error) {
+	p.Content, p.Contact = strings.TrimSpace(p.Content), strings.TrimSpace(p.Contact)
+	if p.Anonymous {
+		p.Signature = ""
+	} else {
+		p.Signature = strings.TrimSpace(p.Signature)
+	}
 	if err := ValidatePayload(p); err != nil {
 		return Receipt{}, err
 	}
@@ -157,15 +182,19 @@ func (c *Client) Submit(ctx context.Context, p Payload) (Receipt, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := httpClient.Do(req)
+	// A feedback form has its own destination and must not forward the submitted text on a redirect.
+	client := *httpClient
+	client.Jar = nil
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
 	if err != nil {
-		return Receipt{}, errors.New("网络不可用，请检查连接后重试")
+		return Receipt{}, ErrUnconfirmed
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return Receipt{}, fmt.Errorf("读取反馈响应失败：%w", err)
+		return Receipt{}, ErrUnconfirmed
 	}
 	var envelope struct {
 		Code    *int    `json:"code"`
@@ -173,7 +202,7 @@ func (c *Client) Submit(ctx context.Context, p Payload) (Receipt, error) {
 		Data    Receipt `json:"data"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil || envelope.Code == nil {
-		return Receipt{}, fmt.Errorf("提交失败（HTTP %d）", resp.StatusCode)
+		return Receipt{}, ErrUnconfirmed
 	}
 	if *envelope.Code != 0 {
 		msg := strings.TrimSpace(envelope.Message)
@@ -182,5 +211,13 @@ func (c *Client) Submit(ctx context.Context, p Payload) (Receipt, error) {
 		}
 		return Receipt{}, errors.New(msg)
 	}
-	return envelope.Data, nil
+	receipt := envelope.Data
+	receipt.ID = strings.TrimSpace(receipt.ID)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || receipt.ID == "" {
+		return Receipt{}, ErrUnconfirmed
+	}
+	if _, err := time.Parse(time.RFC3339Nano, receipt.CreatedAt); err != nil {
+		return Receipt{}, ErrUnconfirmed
+	}
+	return receipt, nil
 }

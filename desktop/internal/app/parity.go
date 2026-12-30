@@ -547,15 +547,17 @@ func (s *State) FetchSkillTests() {
 }
 
 type FeedbackState struct {
-	Open    bool
-	Draft   feedback.Payload
-	Receipt LoadState[feedback.Receipt]
+	Open               bool
+	Draft              feedback.Payload
+	Receipt            LoadState[feedback.Receipt]
+	AccompanyingFields string
 }
 
 // ResetFeedback 清空提交回执，回到可再次填写的状态。
 func (s *State) ResetFeedback() {
 	resetLoad(&s.Feedback.Receipt)
 	s.Feedback.Draft = feedback.Payload{Anonymous: true}
+	s.Feedback.AccompanyingFields = ""
 }
 
 func (s *State) SubmitFeedback() {
@@ -574,6 +576,7 @@ func (s *State) SubmitFeedback() {
 	load(s, &s.Feedback.Receipt, 30*time.Second, func(ctx context.Context) (feedback.Receipt, error) {
 		return s.FeedbackClient.Submit(ctx, draft)
 	}, func(feedback.Receipt) {
+		s.Feedback.AccompanyingFields = draft.AccompanyingFields()
 		s.Feedback.Draft = feedback.Payload{Anonymous: true}
 	})
 }

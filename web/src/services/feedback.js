@@ -1,3 +1,5 @@
+import { hasServerTime } from '../utils/feedbackReceipt.js';
+
 /**
  * 意见反馈服务端接口封装。
  *
@@ -42,6 +44,7 @@ export async function submitFeedback(payload) {
     response = await fetch(`${API_BASE}/feedback`, {
       method: 'POST',
       credentials: 'omit',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
@@ -61,7 +64,7 @@ export async function submitFeedback(payload) {
   }
   const receipt = result?.data;
   if (!response.ok || result?.code !== 0 || typeof receipt?.id !== 'string' || !receipt.id.trim()
-      || typeof receipt.createdAt !== 'string' || !Number.isFinite(Date.parse(receipt.createdAt))) {
+      || !hasServerTime(receipt.createdAt)) {
     throw new Error('未能确认反馈是否收到，已保留填写内容。');
   }
   return receipt;
