@@ -176,6 +176,7 @@ export const academicApi = {
   async getCalendarInfo(week) {
     const url = week ? `calendarinfo/viewCalendarInfo.do?week=${week}` : 'calendarinfo/viewCalendarInfo.do';
     const res = await request(url, { encoding: 'utf-8' });
+    assertNoAcademicError(res.html);
     return parseCalendarInfo(res.html);
   },
 

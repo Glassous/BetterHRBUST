@@ -1,5 +1,6 @@
 import { semesterOn, teachingWeekOn } from '../src/utils/schoolCalendar.js';
 import { normalizeCancelledCourse, normalizeCustomCourse, normalizeTimetableReschedule } from '../src/utils/timetableOverrides.js';
+import { resolveNoticeScope,cacheNoticeWeek,findNoticeWeek } from '../src/utils/noticeWeekCache.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -25,6 +26,7 @@ const env={ref,reactive,computed,academicApi:api,Date,console,
  storageGetItem:key=>store.get(key)||null,storageSetItem:(key,value)=>store.set(key,String(value)),storageRemoveItem:key=>store.delete(key),
  saveCredential:(username,password)=>store.set('better_hrbust_saved_credential',JSON.stringify({username,password})),
  clearCredential:()=>store.delete('better_hrbust_saved_credential'),
+ resolveNoticeScope,cacheNoticeWeek,findNoticeWeek,
  normalizeCancelledCourse,normalizeCustomCourse,normalizeTimetableReschedule,
  registerDataCacheCleaner:fn=>cleaners.push(fn),clearRegisteredDataCaches:()=>cleaners.forEach(fn=>fn()),registerCourseColors:()=>{}};
 function load(file, additions={}) {

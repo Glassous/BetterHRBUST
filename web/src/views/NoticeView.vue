@@ -18,6 +18,7 @@
             </div>
           </template>
 
+          <p v-if="cacheDate" class="px-5 py-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">显示 {{ cacheDate }} 的缓存 · 重新连接教务可更新</p>
           <div v-if="loading" class="py-12 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
             <UiLoadingIndicator size="md" customClass="mx-auto mb-2.5 text-[var(--md-sys-color-primary)]" />
             正在拉取教务运行公告与校历...
@@ -112,7 +113,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import { semesterOn, calendarSource } from '@/utils/schoolCalendar.js';
 import UiCard from '@/components/ui/UiCard.vue';
@@ -125,18 +126,17 @@ import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 
 const { currentWeek, semesterTeachingWeeks } = useSession();
-const { notices: cachedNotices, loadNoticesForWeek } = useAcademicData();
+const { noticeContextToken, loadNoticeWeekResult } = useAcademicData();
 
 const loading = ref(false);
 const loadFailed = ref(false);
 const weekNotices = ref([]);
+const cacheDate = ref(null);
 const selectedWeek = ref(0);
 const showModal = ref(false);
 const activeNotice = ref(null);
 
-const notices = computed(() =>
-  selectedWeek.value === 0 ? cachedNotices.value || [] : weekNotices.value
-);
+const notices = computed(() => weekNotices.value);
 
 const weekItems = computed(() => [
   { label: `当前周 (第 ${currentWeek.value} 周)`, value: 0 },
@@ -147,27 +147,31 @@ let fetchSeq = 0;
 
 async function fetchNotices() {
   const seq = ++fetchSeq;
-  if (selectedWeek.value === 0) {
-    weekNotices.value = [];
-    loadFailed.value = false;
-    loading.value = false;
-    return;
-  }
+  weekNotices.value=[];
+  cacheDate.value=null;
   loading.value = true;
   loadFailed.value = false;
-  const requestedWeek = selectedWeek.value;
+  const requestedWeek = selectedWeek.value || currentWeek.value;
+  const selection=selectedWeek.value;
   try {
-    const list = await loadNoticesForWeek(requestedWeek);
-    if (seq !== fetchSeq || selectedWeek.value !== requestedWeek) return;
-    weekNotices.value = list;
+    const result = await loadNoticeWeekResult(requestedWeek);
+    if (seq !== fetchSeq || selectedWeek.value !== selection) return;
+    weekNotices.value = result.items;
+    cacheDate.value=result.cachedDate;
   } catch {
-    if (seq !== fetchSeq || selectedWeek.value !== requestedWeek) return;
+    if (seq !== fetchSeq || selectedWeek.value !== selection) return;
     weekNotices.value = [];
     loadFailed.value = true;
   } finally {
     if (seq === fetchSeq) loading.value = false;
   }
 }
+
+onMounted(fetchNotices);
+watch([noticeContextToken,currentWeek],()=>{
+  showModal.value=false;
+  fetchNotices();
+});
 
 function readNotice(n) {
   activeNotice.value = n;
