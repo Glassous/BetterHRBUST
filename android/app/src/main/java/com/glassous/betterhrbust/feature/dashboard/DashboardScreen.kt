@@ -1219,7 +1219,7 @@ private fun GpaBentoCard(
     stats: ScoreStats?,
     onClick: () -> Unit
 ) {
-    val gpa = stats?.gpa
+    val gpa = stats?.takeIf { it.gpaAvailable }?.gpa
     val progress = ((gpa ?: 0.0) / 5.0).toFloat().coerceIn(0f, 1f)
 
     BentoAccentCard(
@@ -1240,7 +1240,7 @@ private fun GpaBentoCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "总 GPA",
+                    text = "必修 GPA",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
@@ -1255,7 +1255,7 @@ private fun GpaBentoCard(
 
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = gpa?.let { String.format("%.2f", it) } ?: "--",
+                    text = gpa?.let { String.format("%.2f", it) } ?: "—",
                     style = MaterialTheme.typography.displaySmall.copy(letterSpacing = (-1.2).sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1272,17 +1272,21 @@ private fun GpaBentoCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LinearWavyProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-            )
+            if (gpa != null) {
+                LinearWavyProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                )
+            } else {
+                Text("暂无已出分必修成绩", style = MaterialTheme.typography.bodySmall)
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             MetricPill(
-                text = "均分 ${stats?.weightedAvg?.let { String.format("%.1f", it) } ?: "--"}",
+                text = if (gpa != null && stats != null) "均分 ${String.format("%.1f", stats.weightedAvg)} · ${stats.gradedCourseCount} 门" else "均分 —",
                 containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 shape = AppShapes.BentoTag

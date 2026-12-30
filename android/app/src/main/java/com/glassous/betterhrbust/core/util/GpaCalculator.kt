@@ -75,7 +75,7 @@ object GpaCalculator {
         "良好" to 3.5, "良" to 3.5,
         "中等" to 2.5, "中" to 2.5,
         "及格" to 1.5, "合格" to 1.5, "及格线" to 1.5,
-        "不及格" to 0.0, "不合格" to 0.0
+        "不及格" to 0.0, "不合格" to 0.0, "不通过" to 0.0
     )
 
     /** 五级记分制 → 折算百分制（仅用于加权平均分估算） */
@@ -84,7 +84,7 @@ object GpaCalculator {
         "良好" to 85.0, "良" to 85.0,
         "中等" to 75.0, "中" to 75.0,
         "及格" to 65.0, "合格" to 65.0, "及格线" to 65.0,
-        "不及格" to 0.0, "不合格" to 0.0
+        "不及格" to 0.0, "不合格" to 0.0, "不通过" to 0.0
     )
 
     /** 补考 / 重修 关键字（用于推免资格自检的补考重修门数统计） */
@@ -97,6 +97,8 @@ object GpaCalculator {
         val estimated: Double?
     )
 
+    private val percentageScore = Regex("[0-9]+(?:\\.[0-9]+)?")
+
     private fun round1(value: Double): Double = (value * 10.0).roundToInt() / 10.0
 
     private fun round2(value: Double): Double = (value * 100.0).roundToInt() / 100.0
@@ -108,8 +110,8 @@ object GpaCalculator {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return ScoreValue(null, 0.0, null)
 
-        val num = text.toDoubleOrNull()
-        if (num != null) {
+        val num = text.takeIf { percentageScore.matches(it) }?.toDoubleOrNull()
+        if (num != null && num in 0.0..100.0) {
             // 官方五分制：60 分 = 1 绩点，每增 1 分 +0.1，上限 5.0；低于 60 分为 0
             val gp = if (num >= 60.0) min(5.0, (num - 50.0) / 10.0) else 0.0
             return ScoreValue(num, gp, num)
@@ -178,8 +180,9 @@ object GpaCalculator {
         return order.map { key ->
             val items = groups[key].orEmpty().distinct()
             val best = items.sortedWith(
-                compareByDescending<ScoreItem> { it.passed }
-                    .thenByDescending { parseScoreValue(it.score).estimated ?: 0.0 }
+                compareBy<ScoreItem> { it.pending }
+                    .thenByDescending { it.passed }
+                    .thenByDescending { parseScoreValue(it.score).estimated ?: Double.NEGATIVE_INFINITY }
             ).first()
             val retake = items.any { isRetakeRecord(it) } || items.map { it.year to it.term }.distinct().size > 1
             DedupedScore(
@@ -190,6 +193,10 @@ object GpaCalculator {
             )
         }
     }
+
+    /** A confirmed score including real zero; pending/unknown never enters GPA. */
+    fun hasGradedScore(item: ScoreItem): Boolean = !item.pending && parseScoreValue(item.score).estimated != null
+    fun hasGradedCredit(item: ScoreItem): Boolean = item.credit.isFinite() && item.credit > 0 && hasGradedScore(item)
 
     fun isLowScore(score: String?): Boolean = parseScoreValue(score).estimated?.let { it < 70 } ?: false
 
@@ -237,7 +244,7 @@ object GpaCalculator {
     private fun selectDegreeCourses(deduped: List<DedupedScore>): List<ScoreItem> {
         val courses = deduped.mapNotNull { it.item.takeIf { item -> item.credit > 0 } }
         val electives = courses.filter { electiveCategory(it) != null }
-        val ranking = compareByDescending<ScoreItem> { parseScoreValue(it.score).estimated ?: Double.NEGATIVE_INFINITY }
+        val ranking = compareByDescending<ScoreItem> { if (hasGradedScore(it)) parseScoreValue(it.score).estimated ?: Double.NEGATIVE_INFINITY else Double.NEGATIVE_INFINITY }
             .thenBy { it.courseId }
         val academic = courses.filter { electiveCategory(it) == null && (isDegreeCourse(it.property) || it.courseGroup.contains("专业")) }
         val firstE = electives.filter { electiveCategory(it) == 'E' }.sortedWith(ranking).firstOrNull()
@@ -250,7 +257,8 @@ object GpaCalculator {
         val creditSum: Double,
         val gpa: Double,
         val weightedAvg: Double,
-        val excCount: Int
+        val excCount: Int,
+        val gradedCount: Int
     )
 
     private fun calcWeighted(courses: List<ScoreItem>): WeightedResult {
@@ -258,12 +266,14 @@ object GpaCalculator {
         var scoreWeight = 0.0
         var gpaWeight = 0.0
         var excCount = 0
+        var gradedCount = 0
 
         courses.forEach { item ->
             val cr = item.credit
-            if (cr <= 0.0) return@forEach
+            if (!hasGradedCredit(item)) return@forEach
             val value = parseScoreValue(item.score)
             val estimated = value.estimated ?: return@forEach
+            gradedCount += 1
 
             creditSum += cr
             scoreWeight += estimated * cr
@@ -278,7 +288,8 @@ object GpaCalculator {
             creditSum = creditSum,
             gpa = if (creditSum > 0) round2(gpaWeight / creditSum) else 0.0,
             weightedAvg = if (creditSum > 0) round1(scoreWeight / creditSum) else 0.0,
-            excCount = excCount
+            excCount = excCount,
+            gradedCount = gradedCount
         )
     }
 
@@ -307,8 +318,9 @@ object GpaCalculator {
         val selectedDegreeCourses = selectDegreeCourses(deduped)
         val degreeWeight = calcWeighted(selectedDegreeCourses)
         val degreeAllPassed = selectedDegreeCourses.isNotEmpty() && selectedDegreeCourses.all { it.passed }
-        val degreeCredits = selectedDegreeCourses.filter { it.credit > 0 && parseScoreValue(it.score).estimated != null }.sumOf { it.credit }
-        val degreeRawGpa = if (degreeCredits > 0) selectedDegreeCourses.sumOf { it.credit.coerceAtLeast(0.0) * gradePoint(it.score) } / degreeCredits else 0.0
+        val degreeGraded = selectedDegreeCourses.filter(::hasGradedCredit)
+        val degreeCredits = degreeGraded.sumOf { it.credit }
+        val degreeRawGpa = if (degreeCredits > 0) degreeGraded.sumOf { it.credit.coerceAtLeast(0.0) * gradePoint(it.score) } / degreeCredits else 0.0
         val degreeQualified = degreeCredits > 0 && degreeRawGpa >= DEGREE_GPA_THRESHOLD
 
         // ---- 特色算法 ② 推免 / 保研（必修课口径，统计补考 + 重修门数） ----
@@ -339,12 +351,15 @@ object GpaCalculator {
 
         return ScoreStats(
             gpa = overall.gpa,
+            gpaAvailable = overall.creditSum > 0,
+            gradedCourseCount = overall.gradedCount,
+            gradedCredits = round1(overall.creditSum),
             weightedAvg = overall.weightedAvg,
             totalCredits = totalCredits,
             earnedCredits = earnedCredits,
             failedCount = failedCourses.size,
-            excellentRate = if (requiredCourses.isNotEmpty()) {
-                round1(overall.excCount * 100.0 / requiredCourses.size)
+            excellentRate = if (overall.gradedCount > 0) {
+                (overall.excCount * 100.0 / overall.gradedCount).roundToInt().toDouble()
             } else {
                 0.0
             },
@@ -355,6 +370,7 @@ object GpaCalculator {
             retakeCount = deduped.count { it.isRetake && it.item.credit > 0 },
             degree = DegreeStats(
                 gpa = degreeWeight.gpa,
+                gpaAvailable = degreeWeight.creditSum > 0,
                 courseCount = selectedDegreeCourses.size,
                 requiredCredits = round1(selectedDegreeCourses.sumOf { it.credit }),
                 earnedCredits = round1(selectedDegreeCourses.filter { it.passed && !it.pending }.sumOf { it.credit }),

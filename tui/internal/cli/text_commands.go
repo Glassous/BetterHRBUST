@@ -171,7 +171,7 @@ func renderSummaryText(out *Printer, service *query.Service, data query.SummaryD
 	out.Blank()
 	out.Line("学业统计（必修课口径，已去重补考/重修）：")
 	KV(out, []Pair{
-		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %.2f 分（共 %d 门必修课）", academic.FormatGPA(data.Stats.GPA), data.Stats.WeightedAvg, data.Stats.CourseCount)},
+		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %s 分（已出分 %d/%d 门必修）", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
 		{Label: "学分情况", Value: fmt.Sprintf("已获 %s / 应修 %s 学分 · 挂科 %d 门（%s 学分）",
 			academic.FormatCredits(data.Stats.EarnedCredits),
 			academic.FormatCredits(data.Stats.TotalCredits),
@@ -179,9 +179,9 @@ func renderSummaryText(out *Printer, service *query.Service, data query.SummaryD
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
 		{Label: "学位自检", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）· 推免补重修 %d/%d",
-			academic.FormatGPA(data.Stats.Degree.GPA),
+			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2),
 			data.Stats.Degree.Threshold,
-			passWord(data.Stats.Degree.Qualified),
+			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
 			data.Stats.Recommend.RetakeCount,
 			data.Stats.Recommend.RetakeLimit,
 		)},
@@ -265,8 +265,7 @@ func renderTimetableText(out *Printer, service *query.Service, data query.Timeta
 func renderScoresText(out *Printer, service *query.Service, data query.ScoresData) {
 	renderHeader(out, "成绩与 GPA")
 	KV(out, []Pair{
-		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %.2f 分（必修 %d 门，含未出分按应修计）",
-			academic.FormatGPA(data.Stats.GPA), data.Stats.WeightedAvg, data.Stats.CourseCount)},
+		{Label: "GPA / 加权", Value: fmt.Sprintf("%s / %s 分（已出分 %d/%d 门必修）", academic.FormatMeasured(data.Stats.GPA, data.Stats.GPAAvailable, 2), academic.FormatMeasured(data.Stats.WeightedAvg, data.Stats.GPAAvailable, 1), data.Stats.GradedCourseCount, data.Stats.CourseCount)},
 		{Label: "学分 / 挂科", Value: fmt.Sprintf("已获 %s / %s 学分（%.1f%%）· 挂科 %d 门（%s 学分）",
 			academic.FormatCredits(data.Stats.EarnedCredits),
 			academic.FormatCredits(data.Stats.TotalCredits),
@@ -275,8 +274,8 @@ func renderScoresText(out *Printer, service *query.Service, data query.ScoresDat
 			academic.FormatCredits(data.Stats.FailedCredits),
 		)},
 		{Label: "学位 / 推免", Value: fmt.Sprintf("学位绩点 %s（>= %.1f %s）· 补考/重修 %d/%d",
-			academic.FormatGPA(data.Stats.Degree.GPA), data.Stats.Degree.Threshold,
-			passWord(data.Stats.Degree.Qualified),
+			academic.FormatMeasured(data.Stats.Degree.GPA, data.Stats.Degree.GPAAvailable, 2), data.Stats.Degree.Threshold,
+			measuredPassWord(data.Stats.Degree.GPAAvailable, data.Stats.Degree.Qualified),
 			data.Stats.Recommend.RetakeCount, data.Stats.Recommend.RetakeLimit,
 		)},
 	}, 12)
@@ -643,4 +642,11 @@ func derefInt(p *int) int {
 		return 0
 	}
 	return *p
+}
+
+func measuredPassWord(available, qualified bool) string {
+	if !available {
+		return "待出分"
+	}
+	return passWord(qualified)
 }

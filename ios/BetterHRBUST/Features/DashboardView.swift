@@ -500,7 +500,7 @@ struct DashboardView: View {
             TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("总 GPA")
+                        Text("必修 GPA")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                         Spacer()
@@ -514,17 +514,19 @@ struct DashboardView: View {
                         .buttonStyle(.plain)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(app.stats.courseCount > 0 ? String(format: "%.2f", app.stats.gpa) : "--")
+                        Text(app.stats.gpaAvailable ? String(format: "%.2f", app.stats.gpa) : "—")
                             .font(.system(size: 32, weight: .bold, design: .rounded))
                             .foregroundStyle(.primary)
                         Text("/ 5.0")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
-                    ProgressView(value: min(5.0, max(0, app.stats.gpa)), total: 5.0)
-                        .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
+                    if app.stats.gpaAvailable {
+                        ProgressView(value: min(5.0, max(0, app.stats.gpa)), total: 5.0)
+                            .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
+                    }
                     StatusPill(
-                        text: app.stats.courseCount > 0 ? String(format: "均分 %.1f", app.stats.weightedAvg) : "暂无成绩",
+                        text: app.stats.gpaAvailable ? String(format: "均分 %.1f · %d 门", app.stats.weightedAvg, app.stats.gradedCourseCount) : "暂无已出分必修成绩",
                         color: app.monetEnabled ? app.coverSeed : AppTheme.brand
                     )
                 }

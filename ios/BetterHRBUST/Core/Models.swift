@@ -196,6 +196,7 @@ struct DegreeStats: Equatable {
     var allPassed: Bool
     var threshold: Double
     var qualified: Bool
+    var gpaAvailable: Bool = false
 }
 
 struct RecommendStats: Equatable {
@@ -238,6 +239,9 @@ struct ScoreStats: Equatable {
     var recommend: RecommendStats
     var risk: RiskStats
     var earlyGraduation: EarlyGradStats
+    var gpaAvailable: Bool = false
+    var gradedCourseCount: Int = 0
+    var gradedCredits: Double = 0
 }
 
 struct CreditCategory: Equatable, Identifiable {

@@ -266,7 +266,10 @@ export function electiveCategory(item) {
 export function degreeCourses(scores) {
   const courses = dedupeScores(scores).filter(s => Number(s.credit) > 0);
   const electives = courses.filter(s => electiveCategory(s));
-  const rank = (a, b) => (parseScoreValue(b.score).estimated ?? -Infinity) - (parseScoreValue(a.score).estimated ?? -Infinity) || String(a.courseId).localeCompare(String(b.courseId));
+  // A displayable temporary number from a pending elective must not occupy
+  // one of the two measured degree-course places ahead of a released grade.
+  const rankValue = course => hasGradedScore(course) ? parseScoreValue(course.score).estimated : -Infinity;
+  const rank = (a, b) => rankValue(b) - rankValue(a) || String(a.courseId).localeCompare(String(b.courseId));
   const academic = courses.filter(s => !electiveCategory(s) && (isDegreeCourse(s.property) || /专业/.test(s.courseGroup || '')));
   const firstE = electives.filter(s => electiveCategory(s) === 'E').sort(rank)[0];
   const second = firstE ? electives.filter(s => s !== firstE).sort(rank)[0] : undefined;

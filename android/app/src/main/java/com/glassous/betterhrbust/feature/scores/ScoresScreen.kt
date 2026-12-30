@@ -316,12 +316,12 @@ fun ScoresScreen(
                                     entries = listOf(
                                         StatEntry(
                                             label = "GPA",
-                                            value = String.format("%.2f", animatedGpa),
+                                            value = if (stats?.gpaAvailable == true) String.format("%.2f", animatedGpa) else "—",
                                             valueColor = MaterialTheme.colorScheme.primary
                                         ),
                                         StatEntry(
                                             label = "均分",
-                                            value = String.format("%.1f", animatedAvg),
+                                            value = if (stats?.gpaAvailable == true) String.format("%.1f", animatedAvg) else "—",
                                             valueColor = MaterialTheme.colorScheme.onSurface
                                         ),
                                         StatEntry(
@@ -341,7 +341,7 @@ fun ScoresScreen(
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = GpaCalculator.EARNED_CREDITS_NOTE,
+                                    text = "已出分 ${stats?.gradedCourseCount ?: 0}/${stats?.courseCount ?: 0} 门必修 · ${trimCredit((stats?.gradedCredits ?: 0.0).toFloat())} 学分",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -358,7 +358,8 @@ fun ScoresScreen(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         FeatureAlgorithmRow(
                                             title = "① 学位证算法",
-                                            value = stats?.degree?.gpa?.let { String.format("%.2f", it) } ?: "--",
+                                            value = stats?.degree?.takeIf { it.gpaAvailable }?.gpa?.let { String.format("%.2f", it) } ?: "—",
+                                            statusText = if (stats?.degree?.gpaAvailable != true) "待出分" else null,
                                             qualified = stats?.degree?.qualified == true,
                                             detail = stats?.degree?.let {
                                                 "门槛 ${it.threshold} · E 类最高 1 门 + 剩余 A–E 类最高 1 门"

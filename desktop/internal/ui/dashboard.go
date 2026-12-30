@@ -221,7 +221,7 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 					Color:      cs.OnPrimaryContainer,
 				})
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					theme.MetricPill(c, fmt.Sprintf("均分 %.1f", stats.WeightedAvg), theme.MetricPillOptions{
+					theme.MetricPill(c, "均分 "+academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), theme.MetricPillOptions{
 						ContainerColor: cs.OnPrimaryContainer.Alpha(0.11),
 						ContentColor:   cs.OnPrimaryContainer,
 						Radius:         theme.RadiusBentoTag,
@@ -237,7 +237,7 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 			})
 
 			ui.Row(c).Gap(6).AlignItems(ui.End).Children(func() {
-				md3e.DisplayText(c, fmt.Sprintf("%.2f", stats.GPA), md3e.TextOptions{
+				md3e.DisplayText(c, academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), md3e.TextOptions{
 					Role:        tokens.DisplaySmall,
 					Emphasized:  true,
 					Color:       cs.OnPrimaryContainer,
@@ -250,12 +250,16 @@ func buildDashboardGPACard(c *ui.Context, s *app.State, cs tokens.ColorScheme, s
 				})
 			})
 
-			md3e.LinearWavyProgress(c.Key("dash-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
-				Label:     "GPA 进度",
-				Thickness: 5,
-			})
+			if stats.GPAAvailable {
+				md3e.LinearWavyProgress(c.Key("dash-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
+					Label:     "GPA 进度",
+					Thickness: 5,
+				})
+			} else {
+				md3e.LabelText(c, "暂无已出分必修课", md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnPrimaryContainer})
+			}
 
-			md3e.LabelText(c, fmt.Sprintf("必修已修 %s 学分 · 共 %d 门 · 优秀率 %d%%", app.FormatCredits(stats.TotalCredits), stats.CourseCount, stats.ExcellentRate), md3e.TextOptions{
+			md3e.LabelText(c, fmt.Sprintf("已出分 %s 学分 · %d/%d 门必修", app.FormatCredits(stats.GradedCredits), stats.GradedCourseCount, stats.CourseCount), md3e.TextOptions{
 				Role:        tokens.LabelSmall,
 				Color:       cs.OnPrimaryContainer.Alpha(0.78),
 				TabularNums: true,
@@ -587,10 +591,12 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 	retakeCol := cs.OnSurfaceVariant
 	failCol := cs.OnSurfaceVariant
 	if stats.CourseCount > 0 {
-		if stats.Degree.Qualified {
-			degCol = okPal.Accent
-		} else {
-			degCol = dangerPal.Accent
+		if stats.Degree.GPAAvailable {
+			if stats.Degree.Qualified {
+				degCol = okPal.Accent
+			} else {
+				degCol = dangerPal.Accent
+			}
 		}
 		if stats.Recommend.Qualified {
 			retakeCol = okPal.Accent
@@ -622,7 +628,7 @@ func buildDashboardAuditCard(c *ui.Context, s *app.State, th *md3e.Theme, summar
 			})
 
 			ui.Grid(c.Key("dash-audit-grid")).FillWidth().ColumnTracks(ui.Fr(1), ui.Fr(1), ui.Fr(1)).Gap(8).Children(func() {
-				auditSubTile(c, cs, "学位绩点", fmt.Sprintf("%.2f", stats.Degree.GPA), degCol)
+				auditSubTile(c, cs, "学位绩点", academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), degCol)
 				auditSubTile(c, cs, "补考/重修", fmt.Sprintf("%d", stats.RetakeCount), retakeCol)
 				auditSubTile(c, cs, "挂科学分", app.FormatCredits(stats.Risk.FailedCredits), failCol)
 			})

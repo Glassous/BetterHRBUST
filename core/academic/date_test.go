@@ -126,7 +126,10 @@ func TestScoreValueTable(t *testing.T) {
 		{"60", 1.0, true},
 		{"90", 4.0, true},
 		{"100", 5.0, true},
-		{"105", 5.0, true},
+		{"105", 0, false}, // Outside the declared percentage scale; display raw but do not calculate.
+		{"-1", 0, false},
+		{"0", 0, true},
+		{"不通过", 0, false},
 	}
 	for _, item := range cases {
 		value := ParseScoreValue(item.raw)

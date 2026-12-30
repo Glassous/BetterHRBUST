@@ -270,8 +270,8 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 	}
 
 	row1 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatGPA(stats.GPA), "必修课口径", "")},
-		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatGPA(stats.WeightedAvg), "学分加权", "")},
+		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), "必修课口径", "")},
+		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), "学分加权", "")},
 		components.Part{Width: columns[2], Content: cell("已获学分",
 			academic.FormatCredits(stats.EarnedCredits)+"/"+academic.FormatCredits(stats.TotalCredits),
 			fmt.Sprintf("%d%%", int(stats.EarnedRatio*100+0.5)), "")},
@@ -281,11 +281,11 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 	)
 	row2 := components.SplitH(cellHeight,
 		components.Part{Width: columns[0], Content: cell("学位绩点",
-			academic.FormatGPA(stats.Degree.GPA), qualify(stats.Degree.Qualified), okIf(stats.Degree.Qualified))},
+			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualification(stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
 		components.Part{Width: columns[1], Content: cell("推免自检",
-			qualify(stats.Recommend.Qualified),
+			measuredQualification(stats.GPAAvailable, stats.Recommend.Qualified),
 			fmt.Sprintf("重修 %d/%d", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-			okIf(stats.Recommend.Qualified))},
+			measuredQualificationLevel(stats.GPAAvailable, stats.Recommend.Qualified))},
 		components.Part{Width: columns[2], Content: cell("风险预警", stats.Risk.Label, "必修挂科学分", riskLevel(stats.Risk.Level))},
 		components.Part{Width: columns[3], Content: cell("课程数",
 			fmt.Sprintf("%d 门", stats.CourseCount), fmt.Sprintf("原始 %d 条", stats.RawCourseCount), "")},
@@ -298,10 +298,14 @@ func (s *Scores) renderStrip(th theme.Theme, width, height int) string {
 			body += "\n" + line
 		}
 	}
+	excellentLabel := "—"
+	if stats.GPAAvailable {
+		excellentLabel = fmt.Sprintf("%d%%", stats.ExcellentRate)
+	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Scores,
 		Title:    "学业指标",
-		Subtitle: fmt.Sprintf("%d 门必修 · 优秀率 %d%%", stats.CourseCount, stats.ExcellentRate),
+		Subtitle: fmt.Sprintf("已出分 %d/%d 门必修 · 优秀率 %s", stats.GradedCourseCount, stats.CourseCount, excellentLabel),
 		Body:     body,
 		Level:    riskLevel(stats.Risk.Level),
 		Width:    width,
@@ -319,40 +323,23 @@ type semesterPoint struct {
 
 // semesterSeries 按学期聚合必修课绩点，返回时间升序序列。
 func (s *Scores) semesterSeries() []semesterPoint {
-	type bucket struct {
-		key    int
-		label  string
-		values []model.ScoreRecord
+	if s.deps.Service == nil || s.deps.Service.Snapshot == nil {
+		return nil
 	}
-	byKey := map[int]*bucket{}
-	for _, entry := range s.data.Courses {
-		record := entry.Record
-		if !academic.IsRequired(record.Property) || record.Credit <= 0 {
-			continue
-		}
-		key := academic.SemesterSortKey(record.Year, record.Term)
-		item, ok := byKey[key]
-		if !ok {
-			item = &bucket{key: key, label: strings.TrimSpace(record.Year + " " + record.Term)}
-			byKey[key] = item
-		}
-		item.values = append(item.values, record)
+	points := []semesterPoint{}
+	for _, p := range academic.SemesterGPATrend(s.deps.Service.Snapshot.Scores()) {
+		points = append(points, semesterPoint{Label: p.FullLabel, GPA: p.GPA, Order: p.Key})
 	}
-
-	points := make([]semesterPoint, 0, len(byKey))
-	for _, item := range byKey {
-		points = append(points, semesterPoint{Label: item.label, GPA: academic.GPAOf(item.values), Order: item.key})
-	}
-	sort.Slice(points, func(left, right int) bool {
-		return points[left].Order < points[right].Order
-	})
 	return points
 }
 
 // renderTrend 渲染学期绩点趋势行。
 func (s *Scores) renderTrend(th theme.Theme, points []semesterPoint, width int) string {
-	if len(points) < 2 {
-		return ""
+	if len(points) == 0 {
+		return th.SubtleStyle().Render("暂无已出分的必修课绩点")
+	}
+	if len(points) == 1 {
+		return th.SubtleStyle().Render(fmt.Sprintf("学期绩点 %s %.2f", points[0].Label, points[0].GPA))
 	}
 	values := make([]float64, 0, len(points))
 	for _, point := range points {
@@ -399,7 +386,7 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 		}
 		for _, entry := range s.data.Courses {
 			record := entry.Record
-			grade := academic.FormatScore(record.Score)
+			grade := academic.FormatRecordScore(record)
 			if entry.IsRetake {
 				grade += "·补"
 			}
@@ -408,7 +395,7 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 				record.CourseName,
 				academic.FormatCredits(record.Credit),
 				grade,
-				academic.FormatGPA(academic.GradePoint(record.Score)),
+				academic.FormatRecordGradePoint(record, 2),
 			})
 		}
 	} else {
@@ -423,7 +410,7 @@ func (s *Scores) renderList(th theme.Theme, width, height int) string {
 			rows = append(rows, []string{
 				strings.TrimSpace(record.Year + " " + record.Term),
 				record.CourseName,
-				academic.FormatScore(record.Score),
+				academic.FormatRecordScore(record),
 				academic.FormatCredits(record.Credit),
 				record.ExamType,
 			})
@@ -524,7 +511,7 @@ func (s *Scores) watchList() []academicRecord {
 	records := make([]academicRecord, 0, len(s.data.Courses))
 	for _, entry := range s.data.Courses {
 		record := entry.Record
-		if record.Credit <= 0 || record.Pending {
+		if !academic.HasGradedCredit(record) {
 			continue
 		}
 		records = append(records, academicRecord{
@@ -602,36 +589,24 @@ func (s *Scores) renderDistribution(th theme.Theme, width int) string {
 	bands := []struct {
 		label string
 		level string
-		min   float64
-		max   float64
 	}{
-		{"90-100", "ok", 90, 1000},
-		{"80-89", "ok", 80, 90},
-		{"70-79", "info", 70, 80},
-		{"60-69", "warn", 60, 70},
-		{"<60", "fail", -1000, 60},
+		{"90-100", "ok"},
+		{"80-89", "ok"},
+		{"70-79", "info"},
+		{"60-69", "warn"},
+		{"<60", "fail"},
 	}
 	counts := make([]int, len(bands))
 	total := 0
-	for _, entry := range s.data.Courses {
-		record := entry.Record
-		if record.Credit <= 0 {
-			continue
-		}
-		value := academic.ParseScoreValue(record.Score)
-		if value.Estimated == nil {
-			continue
-		}
-		total++
-		for index, band := range bands {
-			if *value.Estimated >= band.min && *value.Estimated < band.max {
-				counts[index]++
-				break
-			}
+	if s.deps.Service != nil && s.deps.Service.Snapshot != nil {
+		_, raw := academic.ScoreDistribution(s.deps.Service.Snapshot.Scores())
+		for i := range bands {
+			counts[i] = int(raw[len(raw)-1-i])
+			total += counts[i]
 		}
 	}
 	if total == 0 {
-		return th.SubtleStyle().Render("没有可统计的成绩")
+		return th.SubtleStyle().Render("暂无已出分的必修成绩")
 	}
 
 	items := make([]components.Distribution, 0, len(bands))
@@ -642,7 +617,7 @@ func (s *Scores) renderDistribution(th theme.Theme, width int) string {
 	}
 	chart := components.BarChart(th, items, width)
 	return chart + "\n\n" + th.SubtleStyle().Render(
-		fmt.Sprintf("共 %d 门有成绩的课程", total))
+		fmt.Sprintf("共 %d 门已出分必修课", total))
 }
 
 // renderDetail 渲染详情卡。
@@ -669,11 +644,13 @@ func (s *Scores) renderDetail(th theme.Theme, width, height int) string {
 		th.Heading().Render(components.Truncate(record.CourseName, inner)),
 		th.SubtleStyle().Render(components.Truncate(strings.TrimSpace(record.Year+" "+record.Term), inner)),
 		"",
-		line("成绩", academic.FormatScore(record.Score)),
-		"  " + components.Meter(th, point/5.0, maxInt(6, inner-2)),
-		line("绩点", academic.FormatGPA(point)),
+		line("成绩", academic.FormatRecordScore(model.ScoreRecord{Score: record.Score, Pending: record.Pending})),
+		line("绩点", academic.FormatMeasured(point, !record.Pending && value.Estimated != nil, 2)),
 		line("学分", academic.FormatCredits(record.Credit)),
 		line("属性", orDefault(record.Property, "未记录")),
+	}
+	if !record.Pending && value.Estimated != nil {
+		lines = append(lines, "  "+components.Meter(th, point/5.0, maxInt(6, inner-2)))
 	}
 	if record.CourseGroup != "" {
 		lines = append(lines, line("课组", record.CourseGroup))
@@ -709,7 +686,7 @@ func (s *Scores) selectedRecord() (academicRecord, bool) {
 		return academicRecord{
 			Year: entry.Record.Year, Term: entry.Record.Term,
 			CourseID: entry.Record.CourseID, CourseName: entry.Record.CourseName,
-			CourseGroup: entry.Record.CourseGroup, Score: entry.Record.Score,
+			CourseGroup: entry.Record.CourseGroup, Score: entry.Record.Score, Pending: entry.Record.Pending,
 			Credit: entry.Record.Credit, Property: entry.Record.Property,
 			ExamType: entry.Record.ExamType, Remark: entry.Record.Remark,
 			IsRetake: entry.IsRetake, RecordCount: entry.RecordCount,
@@ -721,7 +698,7 @@ func (s *Scores) selectedRecord() (academicRecord, bool) {
 	item := s.data.Scores[s.win.Cursor]
 	return academicRecord{
 		Year: item.Year, Term: item.Term, CourseID: item.CourseID, CourseName: item.CourseName,
-		CourseGroup: item.CourseGroup, Score: item.Score, Credit: item.Credit,
+		CourseGroup: item.CourseGroup, Score: item.Score, Credit: item.Credit, Pending: item.Pending,
 		Property: item.Property, ExamType: item.ExamType, Remark: item.Remark,
 	}, true
 }
@@ -734,6 +711,7 @@ type academicRecord struct {
 	CourseName  string
 	CourseGroup string
 	Score       string
+	Pending     bool
 	Credit      float64
 	Property    string
 	ExamType    string

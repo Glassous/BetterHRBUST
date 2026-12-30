@@ -160,7 +160,7 @@
             </div>
           </template>
 
-          <div v-if="trendPoints.length === 0" class="h-52 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+          <div v-if="trendPoints.length === 0" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
             暂无可计算绩点的学期成绩
           </div>
           <div v-else class="h-58 w-full flex flex-col justify-end">
@@ -252,7 +252,7 @@
 
         <!-- 必修课成绩分段分布 -->
         <UiCard title="必修课成绩分段分布">
-          <div v-if="!stats.gpaAvailable" class="h-58 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">暂无已出分的必修成绩</div>
+          <div v-if="!stats.gpaAvailable" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">暂无已出分的必修成绩</div>
           <div v-else class="h-58 flex flex-col justify-center space-y-4">
             <div v-for="seg in distribution" :key="seg.label">
               <div class="flex justify-between text-[13px] mb-1.5">

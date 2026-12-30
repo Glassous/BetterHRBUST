@@ -60,18 +60,12 @@ func (v ScoreValue) estimatedOrZero() float64 {
 	return *v.Estimated
 }
 
-// isPlainDecimal 等价于 JS 的 `/^-?\d+(\.\d+)?$/`。
+// isPlainDecimal 仅接受普通非负十进制成绩文本。
 func isPlainDecimal(text string) bool {
 	if text == "" {
 		return false
 	}
 	index := 0
-	if text[0] == '-' {
-		index = 1
-		if len(text) == 1 {
-			return false
-		}
-	}
 	digits := 0
 	for index < len(text) && text[index] >= '0' && text[index] <= '9' {
 		index++
@@ -105,7 +99,7 @@ func ParseScoreValue(raw string) ScoreValue {
 	}
 	if isPlainDecimal(text) {
 		number, err := strconv.ParseFloat(text, 64)
-		if err != nil {
+		if err != nil || number < 0 || number > 100 {
 			return ScoreValue{}
 		}
 		point := 0.0
@@ -136,7 +130,7 @@ func levelScore(key string) (float64, float64, bool) {
 		return 2.5, 75, true
 	case "及格", "合格", "及格线":
 		return 1.5, 65, true
-	case "不及格", "不合格":
+	case "不及格", "不合格", "不通过":
 		return 0, 0, true
 	default:
 		return 0, 0, false
@@ -145,6 +139,23 @@ func levelScore(key string) (float64, float64, bool) {
 
 // GradePoint 只取绩点，供展示使用。
 func GradePoint(raw string) float64 { return ParseScoreValue(raw).GradePoint }
+
+// HasGradedScore distinguishes a confirmed grade, including actual zero, from pending/unparseable records.
+func HasGradedScore(record model.ScoreRecord) bool {
+	return !record.Pending && ParseScoreValue(record.Score).Estimated != nil
+}
+func HasGradedCredit(record model.ScoreRecord) bool {
+	return record.Credit > 0 && !math.IsNaN(record.Credit) && !math.IsInf(record.Credit, 0) && HasGradedScore(record)
+}
+
+// GradedPoint is nil for unknown grades and never uses a numeric zero as a missing-data sentinel.
+func GradedPoint(record model.ScoreRecord) *float64 {
+	if !HasGradedScore(record) {
+		return nil
+	}
+	value := GradePoint(record.Score)
+	return &value
+}
 
 // Property 是归一化后的选课属性。
 type Property int
@@ -271,12 +282,20 @@ func Dedupe(scores []model.ScoreRecord) []model.ScoreRecord {
 		sorted := make([]model.ScoreRecord, len(items))
 		copy(sorted, items)
 		sort.SliceStable(sorted, func(left, right int) bool {
+			if sorted[left].Pending != sorted[right].Pending {
+				return !sorted[left].Pending
+			}
 			if sorted[left].Passed != sorted[right].Passed {
 				return sorted[left].Passed
 			}
-			leftScore := ParseScoreValue(sorted[left].Score).estimatedOrZero()
-			rightScore := ParseScoreValue(sorted[right].Score).estimatedOrZero()
-			return leftScore > rightScore
+			l, r := ParseScoreValue(sorted[left].Score).Estimated, ParseScoreValue(sorted[right].Score).Estimated
+			if l == nil {
+				return false
+			}
+			if r == nil {
+				return true
+			}
+			return *l > *r
 		})
 		best := sorted[0]
 		attempts := map[string]struct{}{}
@@ -360,8 +379,13 @@ func selectDegreeCourses(deduped []model.ScoreRecord) []model.ScoreRecord {
 	}
 
 	better := func(left, right model.ScoreRecord) bool {
-		leftScore := ParseScoreValue(left.Score).Estimated
-		rightScore := ParseScoreValue(right.Score).Estimated
+		var leftScore, rightScore *float64
+		if HasGradedScore(left) {
+			leftScore = ParseScoreValue(left.Score).Estimated
+		}
+		if HasGradedScore(right) {
+			rightScore = ParseScoreValue(right.Score).Estimated
+		}
 		switch {
 		case leftScore != nil && rightScore != nil:
 			if *leftScore != *rightScore {
@@ -431,6 +455,7 @@ type weighted struct {
 	gpa         float64
 	weightedAvg float64
 	excellent   int
+	graded      int
 }
 
 // calcWeighted 计算学分加权绩点、加权平均分与优秀门数。
@@ -438,15 +463,13 @@ type weighted struct {
 // 只统计有学分且成绩可折算的课程；「缓考」「免修」不参与分母。
 func calcWeighted(courses []model.ScoreRecord) weighted {
 	var creditSum, scoreWeight, gpaWeight float64
-	excellent := 0
+	excellent, graded := 0, 0
 	for _, item := range courses {
-		if item.Credit <= 0 {
+		if !HasGradedCredit(item) {
 			continue
 		}
 		value := ParseScoreValue(item.Score)
-		if value.Estimated == nil {
-			continue
-		}
+		graded++
 		creditSum += item.Credit
 		scoreWeight += *value.Estimated * item.Credit
 		gpaWeight += value.GradePoint * item.Credit
@@ -458,7 +481,7 @@ func calcWeighted(courses []model.ScoreRecord) weighted {
 			excellent++
 		}
 	}
-	out := weighted{creditSum: creditSum, excellent: excellent}
+	out := weighted{creditSum: creditSum, excellent: excellent, graded: graded}
 	if creditSum > 0 {
 		out.gpa = Round2(gpaWeight / creditSum)
 		out.weightedAvg = Round1(scoreWeight / creditSum)
@@ -470,7 +493,7 @@ func calcWeighted(courses []model.ScoreRecord) weighted {
 func GPAOf(records []model.ScoreRecord) float64 {
 	var totalCredits, totalWeight float64
 	for _, item := range records {
-		if item.Credit <= 0 || ParseScoreValue(item.Score).Estimated == nil {
+		if !HasGradedCredit(item) {
 			continue
 		}
 		totalCredits += item.Credit
@@ -485,7 +508,7 @@ func GPAOf(records []model.ScoreRecord) float64 {
 // HasCredits 判断是否有有效学分。
 func HasCredits(records []model.ScoreRecord) bool {
 	for _, item := range records {
-		if item.Credit > 0 {
+		if HasGradedCredit(item) {
 			return true
 		}
 	}
@@ -495,6 +518,7 @@ func HasCredits(records []model.ScoreRecord) bool {
 // DegreeStats 是学位证资格判定结果。
 type DegreeStats struct {
 	GPA             float64 `json:"gpa"`
+	GPAAvailable    bool    `json:"gpaAvailable"`
 	CourseCount     int     `json:"courseCount"`
 	RequiredCredits float64 `json:"requiredCredits"`
 	EarnedCredits   float64 `json:"earnedCredits"`
@@ -533,22 +557,25 @@ type EarlyGraduationStats struct {
 
 // AcademicStats 是学业统计总览（必修课口径）。
 type AcademicStats struct {
-	GPA             float64              `json:"gpa"`
-	WeightedAvg     float64              `json:"weightedAvg"`
-	CourseCount     int                  `json:"courseCount"`
-	RawCourseCount  int                  `json:"rawCourseCount"`
-	DedupedCount    int                  `json:"dedupedCount"`
-	RetakeCount     int                  `json:"retakeCount"`
-	ExcellentRate   int                  `json:"excellentRate"`
-	TotalCredits    float64              `json:"totalCredits"`
-	EarnedCredits   float64              `json:"earnedCredits"`
-	EarnedRatio     float64              `json:"earnedRatio"`
-	FailedCount     int                  `json:"failedCount"`
-	FailedCredits   float64              `json:"failedCredits"`
-	Degree          DegreeStats          `json:"degree"`
-	Recommend       RecommendStats       `json:"recommend"`
-	Risk            RiskStats            `json:"risk"`
-	EarlyGraduation EarlyGraduationStats `json:"earlyGraduation"`
+	GPA               float64              `json:"gpa"`
+	GPAAvailable      bool                 `json:"gpaAvailable"`
+	GradedCourseCount int                  `json:"gradedCourseCount"`
+	GradedCredits     float64              `json:"gradedCredits"`
+	WeightedAvg       float64              `json:"weightedAvg"`
+	CourseCount       int                  `json:"courseCount"`
+	RawCourseCount    int                  `json:"rawCourseCount"`
+	DedupedCount      int                  `json:"dedupedCount"`
+	RetakeCount       int                  `json:"retakeCount"`
+	ExcellentRate     int                  `json:"excellentRate"`
+	TotalCredits      float64              `json:"totalCredits"`
+	EarnedCredits     float64              `json:"earnedCredits"`
+	EarnedRatio       float64              `json:"earnedRatio"`
+	FailedCount       int                  `json:"failedCount"`
+	FailedCredits     float64              `json:"failedCredits"`
+	Degree            DegreeStats          `json:"degree"`
+	Recommend         RecommendStats       `json:"recommend"`
+	Risk              RiskStats            `json:"risk"`
+	EarlyGraduation   EarlyGraduationStats `json:"earlyGraduation"`
 }
 
 // BuildAcademicStats 计算学业统计总览。
@@ -556,7 +583,7 @@ type AcademicStats struct {
 // 除学位绩点外，全部指标只统计**必修课**，且先做补考 / 重修去重：
 //
 //   - 已获学分、挂科门数与挂科学分排除 pending（未出分）记录；
-//   - 总学分、课程数与优秀率分母包含 pending（它们是「应修」口径）；
+//   - 总学分、课程数保留应修口径；优秀率仅使用已出分且有学分的课程；
 //   - 风险警戒线严格大于（16 学分才触发留降级，15 不触发）。
 func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 	deduped := Dedupe(scores)
@@ -624,8 +651,8 @@ func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 	}
 
 	excellentRate := 0
-	if len(required) > 0 {
-		excellentRate = int(math.Round(float64(overall.excellent) / float64(len(required)) * 100))
+	if overall.graded > 0 {
+		excellentRate = int(math.Round(float64(overall.excellent) / float64(overall.graded) * 100))
 	}
 	earnedRatio := 0.0
 	if totalCredits > 0 {
@@ -633,20 +660,24 @@ func BuildAcademicStats(scores []model.ScoreRecord) AcademicStats {
 	}
 
 	return AcademicStats{
-		GPA:            overall.gpa,
-		WeightedAvg:    overall.weightedAvg,
-		CourseCount:    len(required),
-		RawCourseCount: len(scores),
-		DedupedCount:   len(deduped),
-		RetakeCount:    dedupedRetakes,
-		ExcellentRate:  excellentRate,
-		TotalCredits:   totalCredits,
-		EarnedCredits:  earnedCredits,
-		EarnedRatio:    earnedRatio,
-		FailedCount:    failedCount,
-		FailedCredits:  failedCredits,
+		GPA:               overall.gpa,
+		GPAAvailable:      overall.creditSum > 0,
+		GradedCourseCount: overall.graded,
+		GradedCredits:     Round1(overall.creditSum),
+		WeightedAvg:       overall.weightedAvg,
+		CourseCount:       len(required),
+		RawCourseCount:    len(scores),
+		DedupedCount:      len(deduped),
+		RetakeCount:       dedupedRetakes,
+		ExcellentRate:     excellentRate,
+		TotalCredits:      totalCredits,
+		EarnedCredits:     earnedCredits,
+		EarnedRatio:       earnedRatio,
+		FailedCount:       failedCount,
+		FailedCredits:     failedCredits,
 		Degree: DegreeStats{
 			GPA:             degreeWeight.gpa,
+			GPAAvailable:    degreeWeight.creditSum > 0,
 			CourseCount:     len(degreeSelected),
 			RequiredCredits: Round1(degreeCredits),
 			EarnedCredits:   Round1(degreeEarned),

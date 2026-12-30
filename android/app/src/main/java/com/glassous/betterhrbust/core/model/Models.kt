@@ -249,7 +249,10 @@ data class ScoreStats(
     val degree: DegreeStats = DegreeStats(),
     val recommend: RecommendStats = RecommendStats(),
     val risk: RiskStats = RiskStats(),
-    val earlyGraduation: EarlyGradStats = EarlyGradStats()
+    val earlyGraduation: EarlyGradStats = EarlyGradStats(),
+    val gpaAvailable: Boolean = false,
+    val gradedCourseCount: Int = 0,
+    val gradedCredits: Double = 0.0
 )
 
 /** 特色算法 ① 学位证：学位课（必修 + 限选）平均学分绩点与达标判定 */
@@ -261,7 +264,8 @@ data class DegreeStats(
     val earnedCredits: Double = 0.0,
     val allPassed: Boolean = false,
     val threshold: Double = 1.5,
-    val qualified: Boolean = false
+    val qualified: Boolean = false,
+    val gpaAvailable: Boolean = false
 )
 
 /** 特色算法 ② 推免 / 保研资格自检（必修课口径） */
