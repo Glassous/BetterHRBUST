@@ -128,6 +128,8 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			Label:           "成绩核心指标",
 		})
 
+		buildGradeForecastPanel(c, s, th)
+
 		// 2. 三栏算法卡：学位资格 / 推免自检 / 学业风险
 		md3e.BentoGrid(c.Key("scores-3-algo"), func() {
 			// 学位资格

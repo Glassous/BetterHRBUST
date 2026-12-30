@@ -185,6 +185,8 @@ struct ScoresView: View {
                 if includeOverview {
                     overviewCard(columns: overviewColumns)
                 }
+                GradeForecastCard()
+                    .id(GradeForecastSource.account(app.username))
                 searchAndFilterBar
                 Text("\(filtered.count) 门课程")
                     .font(.caption.weight(.semibold))

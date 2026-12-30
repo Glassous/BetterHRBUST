@@ -269,6 +269,9 @@ fun ScoresScreen(
                     if (!embedded) {
                         item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle("成绩单", emphasized = true) }
                     }
+                    item(key = "grade-forecast", span = { GridItemSpan(maxLineSpan) }) {
+                        GradeForecastCard()
+                    }
 
                     // 学业概览 + 可展开特色算法（M3E Tonal Hero 卡片）
                     item(span = { GridItemSpan(maxLineSpan) }) {

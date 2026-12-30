@@ -1,0 +1,23 @@
+{
+  "assessments": [
+    {"raw":"分散考核：平时２０％ ＋ 期末６０％ ＋ 实验２０％","values":{"平时":"90","期末":"77","实验":"80"},"target":"80","unknown":"期末","parts":[["平时",2000],["期末",6000],["实验",2000]],"total":80.2,"need":77},
+    {"raw":"平时80.25%+期末19.75%","values":{"平时":"60"},"target":"60","unknown":"期末","parts":[["平时",8025],["期末",1975]],"total":null,"need":60},
+    {"raw":"平时20%+期末60%+实验20%","values":{"平时":"90","期末":"0","实验":"80"},"target":"100","unknown":"期末","parts":[["平时",2000],["期末",6000],["实验",2000]],"total":34,"need":110},
+    {"raw":"平时20%+期末60%+实验20%","values":{"平时":"90","实验":"80"},"target":"34","unknown":"期末","parts":[["平时",2000],["期末",6000],["实验",2000]],"total":null,"need":0},
+    {"raw":"平时50%期末60%","values":{},"target":"80","unknown":"期末","parts":[],"total":null,"need":null},
+    {"raw":"平时40%、期末60%（期末必须及格）","values":{},"target":"80","unknown":"期末","parts":[],"total":null,"need":null},
+    {"raw":"平时0%期末100%","values":{},"target":"80","unknown":"期末","parts":[],"total":null,"need":null},
+    {"raw":"平时50% 平时50%","values":{},"target":"80","unknown":"平时","parts":[],"total":null,"need":null},
+    {"raw":"平时20%期末80%+","values":{},"target":"80","unknown":"期末","parts":[],"total":null,"need":null},
+    {"raw":"考试","values":{},"target":"80","unknown":"期末","parts":[],"total":null,"need":null}
+  ],
+  "manual":[{"raw":"0","total":0},{"raw":"99.25","total":99.25},{"raw":"","total":null},{"raw":"100.01","total":null},{"raw":"9e1","total":null},{"raw":"3.141","total":null},{"raw":"-1","total":null}],
+  "projection":[
+    {"name":"weighted required only","scores":[{"courseId":"B","courseName":"算法","score":"70","passed":true,"credit":3,"property":"必修"}],"course":{"courseId":"S","courseName":"软件测试","credit":2,"property":"必修"},"total":80.2,"before":2,"after":2.408,"repeated":false},
+    {"name":"limited elective excluded","scores":[{"courseId":"B","courseName":"算法","score":"70","passed":true,"credit":3,"property":"必修"}],"course":{"courseId":"S","courseName":"专业课","credit":2,"property":"限选"},"total":95,"before":2,"after":null,"repeated":false},
+    {"name":"pending plus measured zero","scores":[{"courseId":"B","courseName":"算法","score":"70","passed":true,"credit":3,"property":"必修"},{"courseId":"S","courseName":"软件测试","score":"","pending":true,"credit":2,"property":"必修"},{"courseId":"S","courseName":"软件测试","score":"0","passed":false,"credit":2,"property":"必修"}],"course":{"courseId":"S","courseName":"软件测试","credit":2,"property":"必修"},"total":60,"before":1.2,"after":1.6,"repeated":true},
+    {"name":"higher passed grade retained","scores":[{"courseId":"B","courseName":"算法","score":"70","passed":true,"credit":3,"property":"必修"},{"courseId":"S","courseName":"软件测试","score":"优秀","passed":true,"credit":2,"property":"必修"}],"course":{"courseId":"S","courseName":"软件测试","credit":2,"property":"必修"},"total":59,"before":3,"after":3,"repeated":true},
+    {"name":"unknown history still not GPA","scores":[{"courseId":"S","courseName":"软件测试","score":"缓考","pending":true,"credit":2,"property":"必修"}],"course":{"courseId":"S","courseName":"软件测试","credit":2,"property":"必修"},"total":0,"before":null,"after":0,"repeated":false},
+    {"name":"same name but different course ID","scores":[{"courseId":"B","courseName":"软件测试","score":"70","passed":true,"credit":3,"property":"必修"}],"course":{"courseId":"S","courseName":"软件测试","credit":2,"property":"必修"},"total":80.2,"before":2,"after":2.408,"repeated":false}
+  ]
+}

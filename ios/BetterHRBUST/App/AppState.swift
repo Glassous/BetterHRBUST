@@ -58,6 +58,8 @@ final class AppState: ObservableObject {
     @Published var courses: [CurrentCourseItem] = []
     @Published var timetable = TimetableResult()
     @Published var scores: [ScoreItem] = []
+    @Published private(set) var gradeForecastSource: GradeForecastSource?
+    private var gradeForecastGeneration = 0
     @Published var exams: [ExamItem] = []
     @Published var curriculum = CurriculumPlanResult()
     @Published var notices: [NoticeItem] = []
@@ -311,6 +313,8 @@ final class AppState: ObservableObject {
         connectionMode = mode
         http.setBaseUrl(resolvedBaseUrl())
         persistPreferences()
+        gradeForecastGeneration += 1
+        loadGradeForecastSource(owner: username)
     }
 
     func applyCustomBaseUrl() -> String? {
@@ -323,10 +327,48 @@ final class AppState: ObservableObject {
         else { connectionMode = .custom }
         http.setBaseUrl(normalized)
         persistPreferences()
+        gradeForecastGeneration += 1
+        loadGradeForecastSource(owner: username)
         return nil
     }
 
+    // Direct and aTrust are the same verified school realm; custom endpoints remain separate.
+    var gradeForecastRealm: String {
+        connectionMode == .custom ? "custom:" + resolvedBaseUrl() : "official"
+    }
+
+    // Forecast inputs have separate owner/term verification, not the legacy global display cache.
+    private func loadGradeForecastSource(owner: String) {
+        let realm = gradeForecastRealm
+        guard let name = GradeForecastSource.fileName(owner, realm: realm),
+              let source = CacheStore.load(GradeForecastSource.self, name: name),
+              source.belongs(to: owner, realm: realm) else { gradeForecastSource = nil; return }
+        gradeForecastSource = source
+    }
+
+    private func updateGradeForecastSource(owner: String, realm: String, generation: Int, courses: [CurrentCourseItem]? = nil,
+                                           year: String = "", term: String = "", scores: [ScoreItem]? = nil) {
+        guard isLoggedIn, gradeForecastGeneration == generation, gradeForecastRealm == realm,
+              !owner.isEmpty, GradeForecastSource.account(username) == owner,
+              GradeForecastSource.account(profile.studentNumber) == owner,
+              let name = GradeForecastSource.fileName(owner, realm: realm) else { return }
+        let previous = gradeForecastSource.flatMap { $0.belongs(to: owner, realm: realm) ? $0 : nil }
+            ?? CacheStore.load(GradeForecastSource.self, name: name).flatMap { $0.belongs(to: owner, realm: realm) ? $0 : nil }
+        var source = previous ?? GradeForecastSource(owner: owner, realm: realm)
+        if let courses { source.updateCourses(courses, year: year, term: term) }
+        if let scores { source.updateScores(scores) }
+        gradeForecastSource = source
+        CacheStore.save(source, name: name)
+    }
+
+    func clearGradeForecastSource() {
+        gradeForecastGeneration += 1
+        gradeForecastSource = nil
+        CacheStore.clearGradeForecastSources()
+    }
+
     func restoreCache() {
+        loadGradeForecastSource(owner: username)
         timetable = CacheStore.load(TimetableResult.self, name: "timetable.json") ?? timetable
         scores = CacheStore.load([ScoreItem].self, name: "scores.json") ?? scores
         exams = CacheStore.load([ExamItem].self, name: "exams.json") ?? exams
@@ -380,6 +422,8 @@ final class AppState: ObservableObject {
             "学生证与缓考": MockData.portalFiles.filter { $0.column == "学生证与缓考" }
         ]
         portalUpdatedAt = Date()
+        gradeForecastGeneration += 1
+        gradeForecastSource = nil
         currentWeek = SchoolCalendar.weekOn() ?? 17
         selectedWeek = currentWeek
         selectedDay = TimetableLogic.todayDayOfWeek()
@@ -463,6 +507,12 @@ final class AppState: ObservableObject {
             }
             loadAISessions()
             persistPreferences()
+            gradeForecastGeneration += 1
+            loadGradeForecastSource(owner: trimmedNumber)
+            if !AcademicParsers.isLoginPage(contextHtml), !context.courses.isEmpty {
+                updateGradeForecastSource(owner: trimmedNumber, realm: gradeForecastRealm, generation: gradeForecastGeneration,
+                                          courses: context.courses, year: context.year, term: context.term)
+            }
             await syncAll(manual: false)
             showGuide = !PreferenceStore.bool("guide_done")
             return nil
@@ -484,6 +534,8 @@ final class AppState: ObservableObject {
         pendingOpenAI = false
         secondaryStack.removeAll()
         tabPaths.removeAll()
+        gradeForecastGeneration += 1
+        gradeForecastSource = nil
         PreferenceStore.set(false, key: "logged_in")
         #if DEBUG
         PreferenceStore.set(false, key: "demo_mode")
@@ -513,6 +565,9 @@ final class AppState: ObservableObject {
             if manual { showSyncBanner(msg, isError: true) }
             return
         }
+        let forecastOwner = GradeForecastSource.account(username)
+        let forecastGeneration = gradeForecastGeneration
+        let forecastRealm = gradeForecastRealm
         do {
             // 1. 先核验教务会话与档案，会话失效或 VPN 过期时立即给出准确提示
             let profileHtml = try await http.get("showPersonalInfo.do", preferred: .utf8)
@@ -530,7 +585,13 @@ final class AppState: ObservableObject {
                 if !context.studentId.isEmpty { studentId = context.studentId }
                 if !context.year.isEmpty { year = context.year }
                 if !context.term.isEmpty { term = context.term }
-                if !context.courses.isEmpty { courses = context.courses }
+                if !context.courses.isEmpty {
+                    courses = context.courses
+                    if !forecastOwner.isEmpty && GradeForecastSource.account(parsedProfile.studentNumber) == forecastOwner {
+                        updateGradeForecastSource(owner: forecastOwner, realm: forecastRealm, generation: forecastGeneration,
+                                                  courses: context.courses, year: context.year, term: context.term)
+                    }
+                }
             }
             if studentId.isEmpty,
                let modifyHtml = try? await http.get("student/studentinfo/studentInfoModifyIndex.do", preferred: CharsetDecoder.gbk, sessionSensitive: false),
@@ -544,7 +605,12 @@ final class AppState: ObservableObject {
             do {
                 let scoresHtml = try await http.get(scoresUrl, preferred: .utf8)
                 let scoreResult = AcademicParsers.parseScores(scoresHtml)
-                if !scoreResult.scores.isEmpty { scores = scoreResult.scores }
+                if !scoreResult.scores.isEmpty {
+                    scores = scoreResult.scores
+                    if !forecastOwner.isEmpty && GradeForecastSource.account(parsedProfile.studentNumber) == forecastOwner {
+                        updateGradeForecastSource(owner: forecastOwner, realm: forecastRealm, generation: forecastGeneration, scores: scoreResult.scores)
+                    }
+                }
                 if year.isEmpty, let y = scoresHtml.firstMatch(#"<select[^>]*name=["']year["'][\s\S]*?<option[^>]*selected[^>]*value=["'](\d+)["']"#) {
                     year = y
                 }
