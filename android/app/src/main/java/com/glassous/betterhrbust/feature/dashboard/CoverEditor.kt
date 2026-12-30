@@ -40,6 +40,9 @@ import com.glassous.betterhrbust.core.ui.components.dockGlass
 import com.glassous.glescompose.glass.liquidGlassSurfaceAvailable
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.betterhrbust.core.ui.theme.appColorScheme
+import com.glassous.betterhrbust.core.datastore.InterfacePalette
+import com.glassous.betterhrbust.core.ui.theme.LocalInterfacePalette
+import com.glassous.betterhrbust.core.ui.theme.LocalScenicSeed
 import com.glassous.betterhrbust.core.ui.theme.LocalMonetEnabled
 import com.materialkolor.ktx.animateColorScheme
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
@@ -489,7 +492,13 @@ internal fun DashboardSurface(
     initialSeed: Int? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val scheme = if (editor == null) MaterialTheme.colorScheme else {
+    val palette = LocalInterfacePalette.current
+    val scenicSeed = LocalScenicSeed.current
+    val scheme = if (editor == null) {
+        if (scenicSeed != null && palette != InterfacePalette.DEFAULT)
+            animateColorScheme(appColorScheme(LocalDarkTheme.current, scenicSeed, palette))
+        else MaterialTheme.colorScheme
+    } else {
         var seed by remember(editor) { mutableStateOf<Int?>(null) }
         val crop = editor.crop
         val currentFrame = editor.frame
@@ -500,9 +509,9 @@ internal fun DashboardSurface(
         }
         // 新封面取色完成前沿用当前已生效的莫奈种子，避免进入预览时先闪回关闭莫奈态再切回。
         val effectiveSeed = seed ?: initialSeed
-        animateColorScheme(appColorScheme(LocalDarkTheme.current, if (monet) effectiveSeed else null))
+        animateColorScheme(appColorScheme(LocalDarkTheme.current, if (monet) effectiveSeed else null, palette))
     }
-    val enabled = if (editor == null) LocalMonetEnabled.current else monet
+    val enabled = if (editor == null) scenicSeed != null else monet
     CompositionLocalProvider(LocalMonetEnabled provides enabled, LocalContentColor provides scheme.onBackground) {
         MaterialTheme(colorScheme = scheme) {
             Box(modifier.background(scheme.background), content = content)

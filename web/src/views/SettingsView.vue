@@ -38,7 +38,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">深色模式 / 浅色模式</div>
-          <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1">Material 3 Expressive 设计系统 · 品牌靛蓝 HCT 派生配色（与 Android 端一致，自动适配浅色与深色界面）</div>
+          <div class="text-[13px] text-[var(--app-color-on-surface-muted)] mt-1">亮暗模式与主题配色可独立设置；默认理工靛蓝与 Android 端一致。</div>
         </div>
         <UiTabs
           :items="[
@@ -49,6 +49,9 @@
           :modelValue="themeMode"
           @update:modelValue="setTheme($event)"
         />
+      </div>
+      <div class="mt-5 pt-4 border-t border-[var(--app-color-outline-hairline)]">
+        <ThemePalettePicker />
       </div>
     </UiCard>
 
@@ -169,6 +172,7 @@ import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import AcademicBaseCard from '@/components/settings/AcademicBaseCard.vue';
 import AiSettingsCard from '@/components/settings/AiSettingsCard.vue';
+import ThemePalettePicker from '@/components/settings/ThemePalettePicker.vue';
 import ContributorsSection from '@/components/settings/ContributorsSection.vue';
 import { OPEN_SOURCE_LIBRARIES, PROJECT_LICENSE } from '@/data/licenses.js';
 import { useTheme } from '@/composables/useTheme.js';

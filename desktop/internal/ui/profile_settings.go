@@ -314,23 +314,25 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 					})
 				})
 
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
-					ui.Column(c).Gap(2).Children(func() {
-						md3e.TextWith(c, "颜色风格与莫奈取色", md3e.TextOptions{Role: tokens.BodyMedium})
-						md3e.TextWith(c, fmt.Sprintf("当前：%s · %s", themeColorSourceLabel(s.ColorSource), themeVariantLabel(s.ColorVariant)), md3e.TextOptions{
-							Role:  tokens.BodySmall,
-							Color: cs.OnSurfaceVariant,
+				buildInterfacePalettes(c, s)
+				if s.Dashboard.Layout.Appearance.InterfacePalette == "" {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
+						ui.Column(c).Gap(2).Children(func() {
+							md3e.TextWith(c, "颜色风格与莫奈取色", md3e.TextOptions{Role: tokens.BodyMedium})
+							md3e.TextWith(c, fmt.Sprintf("当前：%s · %s", themeColorSourceLabel(s.ColorSource), themeVariantLabel(s.ColorVariant)), md3e.TextOptions{
+								Role:  tokens.BodySmall,
+								Color: cs.OnSurfaceVariant,
+							})
 						})
+						if md3e.Button(c.Key("settings-open-monet-dialog"), "具体风格设置", md3e.ButtonOptions{
+							Variant:     md3e.ButtonTonal,
+							Size:        tokens.SizeS,
+							LeadingIcon: symbols.Palette.Draw,
+						}).Clicked() {
+							s.Settings.MonetDialogOpen = true
+						}
 					})
-					if md3e.Button(c.Key("settings-open-monet-dialog"), "具体风格设置", md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Palette.Draw,
-					}).Clicked() {
-						s.Settings.MonetDialogOpen = true
-					}
-				})
-
+				}
 				if md3e.Button(c.Key("settings-appearance"), "界面设置", md3e.ButtonOptions{Variant: md3e.ButtonTonal, LeadingIcon: symbols.Palette.Draw}).Clicked() {
 					s.Navigate("appearance")
 				}

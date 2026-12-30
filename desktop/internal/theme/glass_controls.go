@@ -90,6 +90,12 @@ func SidebarBarGlass(surface ui.Color, radius [4]float32, alpha float32) liquidg
 	}
 }
 
+// Neutral surfaces are opted into only by the new interface palettes.
+// Do not identify the saved brand/Monet/system/cover themes by their colors.
+func usesPaletteGlass(th *md3e.Theme) bool {
+	return th.SurfaceStyle == tokens.SurfaceNeutral
+}
+
 func boolFloat(b bool) float32 {
 	if b {
 		return 1
@@ -233,8 +239,9 @@ func LiquidGlassSwitch(c *ui.Context, on *bool, opts ...md3e.SwitchOptions) ui.E
 	}
 	el.TextColor(ink)
 
+	paletteGlass := usesPaletteGlass(th)
 	onTrack := cs.Primary
-	if th.Dark {
+	if th.Dark && !paletteGlass {
 		onTrack = ui.Hex("#6366F1")
 	}
 	offTrack := cs.SurfaceContainerHighest
@@ -306,6 +313,9 @@ func LiquidGlassSwitch(c *ui.Context, on *bool, opts ...md3e.SwitchOptions) ui.E
 
 			if reduceTrans {
 				thumbColor := ui.RGB(255, 255, 255)
+				if paletteGlass {
+					thumbColor = cs.Outline.MixOklab(cs.OnPrimary, clamp01(colorP))
+				}
 				if disabled {
 					thumbColor = cs.OnSurface.Alpha(float32(tokens.DisabledContentOpacity))
 				}
@@ -314,6 +324,9 @@ func LiquidGlassSwitch(c *ui.Context, on *bool, opts ...md3e.SwitchOptions) ui.E
 			} else {
 				tintAlpha := float32(0.94) - 0.56*pressClamped
 				thumbTint := ui.RGB(255, 255, 255).Alpha(tintAlpha)
+				if paletteGlass {
+					thumbTint = cs.Outline.MixOklab(cs.OnPrimary, clamp01(colorP))
+				}
 				if disabled {
 					thumbTint = cs.OnSurface.Alpha(float32(tokens.DisabledContentOpacity))
 				}
@@ -634,6 +647,10 @@ func GlassSegmentedTabs(c *ui.Context, items []md3e.TabItem, opts ...md3e.PillTa
 	if th.Dark {
 		trackTint = ui.Hex("#222836").Alpha(0.48)
 	}
+	paletteGlass := usesPaletteGlass(th)
+	if paletteGlass {
+		trackTint = cs.SurfaceContainerHigh.Alpha(.72)
+	}
 	if reduceTrans {
 		track.Background(cs.SurfaceContainerHigh).
 			Border(1, cs.OutlineVariant.Alpha(0.45))
@@ -680,8 +697,11 @@ func GlassSegmentedTabs(c *ui.Context, items []md3e.TabItem, opts ...md3e.PillTa
 			Scale(scaleX, scaleY).
 			ZIndex(0)
 
-		if reduceTrans {
+		if reduceTrans || paletteGlass {
 			lensBg := cs.PrimaryContainer
+			if paletteGlass {
+				lensBg = cs.SecondaryContainer
+			}
 			if o.Disabled {
 				lensBg = cs.OnSurface.Alpha(float32(tokens.DisabledContainerOpacity))
 			}
@@ -712,6 +732,9 @@ func GlassSegmentedTabs(c *ui.Context, items []md3e.TabItem, opts ...md3e.PillTa
 				color = cs.Primary
 				if th.Dark {
 					color = cs.OnPrimaryContainer
+				}
+				if paletteGlass {
+					color = cs.OnSecondaryContainer
 				}
 			}
 			if o.Disabled {
