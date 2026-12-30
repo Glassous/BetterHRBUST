@@ -158,14 +158,14 @@ class LiveGuideDeviceTest {
                     waitFor("关闭 NekoHub", exact = true)
                     tap("关闭 NekoHub")
                     waitForDisappearance("关闭 NekoHub")
-                    waitFor("我的 → 资料查找")
+                    waitFor("我的 → 教务工具 → 资料查找")
                     waitFor("概览", exact = true)
                     waitFor("下一步", exact = true)
                     click("下一步")
                     waitFor("点击底栏的「我的」")
                     assertNull(find("测试连接", exact = true))
                     tap("我的")
-                    waitFor("点击「AI 模型设置」")
+                    waitFor("点击「AI 学业助手」里的「AI 模型设置」")
                     assertNull(find("测试连接", exact = true))
                     screenshot("11-deepseek-entry.png")
                     click("AI 模型设置", scroll = true)
@@ -175,7 +175,16 @@ class LiveGuideDeviceTest {
                     waitFor("下一步", exact = true)
                     waitFor("从导航栏的 AI 按钮打开教务助手")
                     click("下一步")
-                    waitFor("清理离线缓存")
+                    val privacyNote = waitFor("本机数据与隐私", exact = true)
+                    assertFalse(
+                        "Privacy explanation must not be a clickable action",
+                        generateSequence(privacyNote) { it.parent }.any { it.isClickable }
+                    )
+                    // The highlighted explanation is safe to tap on the loopback fixture.
+                    tap("本机数据与隐私")
+                    waitFor("结束导览", exact = true)
+                    SystemClock.sleep(300)
+                    assertNull(find("确认清理缓存？", exact = true))
                     click("结束导览")
                     assertEquals(1, timetableCalls.get())
                     runBlocking {
@@ -206,8 +215,13 @@ class LiveGuideDeviceTest {
                     assertNull(find("关闭 NekoHub", exact = true))
                     assertNull(find("测试连接", exact = true))
                     assertEquals(replayNetworkBaseline, timetableCalls.get())
+                    waitFor("本机数据与隐私", exact = true)
                     click("结束导览")
                     waitFor("功能导览", scroll = true)
+                    // Normal settings retain the explicit cache-clear action; don't invoke it.
+                    val clearCache = waitFor("清理离线缓存", scroll = true, exact = true)
+                    assertTrue(generateSequence(clearCache) { it.parent }.any { it.isClickable })
+                    assertEquals(replayNetworkBaseline, timetableCalls.get())
                 }
             } finally {
                 releaseTimetable.countDown()

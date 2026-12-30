@@ -1,5 +1,5 @@
 <template>
-  <UiCard title="AI 对话" subtitle="用自然语言查询本地缓存（只读工具，数字与页面一致）">
+  <UiCard title="AI 与 API" subtitle="配置模型服务、API Key，以及是否允许发送查询数据">
     <template #header-action>
       <span
         class="text-[12px] px-2 py-0.5 rounded-[var(--app-shape-badge)]"
