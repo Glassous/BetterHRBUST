@@ -39,7 +39,7 @@ private fun ExamAgendaCardPreview() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            rows.forEach { ExamAgendaCard(it, showHistoryDetails = true) }
+            rows.forEach { ExamAgendaCard(it, showHistoryDetails = false) }
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.Lifecycle
@@ -89,13 +90,16 @@ internal fun ExamAgendaCard(
         modifier = modifier.fillMaxWidth()
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().clip(AppShapes.BentoCard)) {
-            val corner = (item.stableKey.hashCode() and Int.MAX_VALUE) % 4
+            val exam = item.exam
+            val corner = remember(exam.courseId, exam.courseName, exam.time) {
+                ("${exam.courseId}_${exam.courseName}_${exam.time}".hashCode() and Int.MAX_VALUE) % 4
+            }
             val onStart = corner == 0 || corner == 2
             val onTop = corner < 2
             val countdown = !showHistoryDetails && maxWidth >= 250.dp
             if (countdown) {
-                val bleedX = 40.dp
-                val bleedY = 28.dp
+                val bleedX = 44.dp
+                val bleedY = 30.dp
                 val alignment = when (corner) {
                     0 -> Alignment.TopStart
                     1 -> Alignment.TopEnd
@@ -108,7 +112,7 @@ internal fun ExamAgendaCard(
                     modifier = Modifier
                         .align(alignment)
                         .offset(x = if (onStart) -bleedX else bleedX, y = if (onTop) -bleedY else bleedY)
-                        .size(148.dp)
+                        .size(156.dp)
                         .clip(AppShapes.CookieBadge)
                         .background(badgeColor)
                         .padding(
@@ -121,23 +125,29 @@ internal fun ExamAgendaCard(
                 ) {
                     if (item.phase == ExamPhase.UPCOMING) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(item.countdownDays.toString(), fontSize = 36.sp,
+                            Text(item.countdownDays.toString(), fontSize = 38.sp, lineHeight = 40.sp,
                                 fontWeight = FontWeight.ExtraBold, color = badgeText)
-                            Text(L("天后", "days"), color = badgeText, fontSize = 12.sp)
+                            Text(L("天后", "days"), color = badgeText.copy(alpha = .85f),
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
-                        Text(item.localizedStatusLabel(), color = badgeText, fontWeight = FontWeight.Bold)
+                        Text(
+                            item.localizedStatusLabel(),
+                            color = badgeText,
+                            fontSize = if (item.phase == ExamPhase.TODAY) 28.sp else 14.sp,
+                            fontWeight = if (item.phase == ExamPhase.TODAY) FontWeight.ExtraBold else FontWeight.Bold
+                        )
                     }
                 }
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(
-                    start = if (countdown && onStart) 114.dp else 16.dp,
-                    end = if (countdown && !onStart) 114.dp else 16.dp,
-                    top = if (showHistoryDetails) 18.dp else 16.dp,
-                    bottom = if (showHistoryDetails) 18.dp else 16.dp
+                    start = if (countdown && onStart) 118.dp else 18.dp,
+                    end = if (countdown && !onStart) 118.dp else 18.dp,
+                    top = 18.dp,
+                    bottom = 18.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(if (showHistoryDetails) 6.dp else 0.dp)
             ) {
                 if (showHistoryDetails) {
                     Row(
@@ -149,14 +159,32 @@ internal fun ExamAgendaCard(
                         ExamStatusLabel(item)
                     }
                 } else {
-                    ExamTitle(item, content, Modifier.fillMaxWidth())
-                    if (!countdown) ExamStatusLabel(item)
+                    Text(
+                        text = item.exam.courseName.ifBlank { L("未命名考试", "Untitled Exam") },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = content,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!countdown) {
+                        Spacer(Modifier.height(6.dp))
+                        ExamStatusLabel(item)
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                item.timeLabel?.let { ExamSupportingLine(Icons.Default.CalendarMonth, it, content) }
-                ExamSupportingLine(Icons.Default.Place, item.locationLabel, content)
-                val details = if (showHistoryDetails) item.historicalDetail else item.primaryDetail
-                details?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = content.copy(alpha = .8f))
+                val iconColor = if (showHistoryDetails) content.copy(alpha = .8f)
+                    else if (urgent) content else cs.primary
+                val labelColor = if (showHistoryDetails) content else content.copy(alpha = .9f)
+                val time = item.timeLabel ?: if (showHistoryDetails) null else L("时间待定", "Time TBA")
+                time?.let { ExamSupportingLine(Icons.Default.CalendarMonth, it, labelColor, iconColor) }
+                if (!showHistoryDetails) Spacer(Modifier.height(6.dp))
+                ExamSupportingLine(Icons.Default.Place, item.locationLabel, labelColor, iconColor,
+                    if (showHistoryDetails) FontWeight.Normal else FontWeight.Medium)
+                item.historicalDetail?.let {
+                    if (!showHistoryDetails) Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.labelMedium,
+                        color = content.copy(alpha = if (showHistoryDetails) .8f else .72f))
                 }
             }
         }
@@ -193,7 +221,13 @@ private fun ExamStatusLabel(item: ExamAgendaItem) {
 }
 
 @Composable
-private fun ExamSupportingLine(icon: ImageVector, label: String, color: androidx.compose.ui.graphics.Color) {
+private fun ExamSupportingLine(
+    icon: ImageVector,
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    iconColor: androidx.compose.ui.graphics.Color,
+    fontWeight: FontWeight = FontWeight.Normal
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,12 +235,13 @@ private fun ExamSupportingLine(icon: ImageVector, label: String, color: androidx
     ) {
         Icon(
             icon, contentDescription = null,
-            tint = color.copy(alpha = .8f),
+            tint = iconColor,
             modifier = Modifier.padding(top = 2.dp).size(16.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = fontWeight,
             color = color,
             modifier = Modifier.weight(1f)
         )
