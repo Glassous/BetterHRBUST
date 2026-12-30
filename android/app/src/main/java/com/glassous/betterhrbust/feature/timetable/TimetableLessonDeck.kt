@@ -329,8 +329,9 @@ fun TimetableLessonDeck(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(top = topSafeInset, bottom = bottomSafeInset)
+            // 安全边距只约束主卡布局，前后卡片可延伸到边距内。
             .clipToBounds()
+            .padding(top = topSafeInset, bottom = bottomSafeInset)
     ) {
         val containerHeight = maxHeight
         val containerWidth = maxWidth
