@@ -100,6 +100,7 @@ import com.glassous.glescompose.glass.sheetInnerGlass
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.CourseCardColors
+import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
 import com.glassous.betterhrbust.core.ui.theme.LocalDarkTheme
 import com.glassous.betterhrbust.core.util.LessonTemporalState
@@ -113,7 +114,9 @@ import com.glassous.betterhrbust.widget.TimetableWidgetUpdater
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -160,8 +163,14 @@ private data class RescheduleDialogState(
     val location: String = "",
     val teacher: String = "",
     val note: String = "",
-    val customEntry: CustomCourseEntry? = null
+    val customEntry: CustomCourseEntry? = null,
+    // Old saved state without an owner is safely dismissed rather than rebound to a new account.
+    val editScope: ManualTimetableEditScope? = null,
+    val draftId: String = ""
 )
+
+private fun AppPreferences?.manualEditScope(): ManualTimetableEditScope? =
+    this?.let { ManualTimetableEditScope.capture(it.username, it.studentId, it.lastLoginAt, it.currentSemesterId) }
 
 /** 课表展示形态。 */
 private enum class TimetableViewMode(val label: String) {
@@ -216,12 +225,14 @@ fun TimetableScreen(
     val isDark = LocalDarkTheme.current
 
     val prefs by prefsManager.preferencesFlow.collectAsState(initial = null)
+    val activeManualScope = prefs.manualEditScope()
+    val cacheOwnerKey = listOf(prefs?.username, prefs?.studentId, prefs?.lastLoginAt, prefs?.year, prefs?.term)
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
-    var timetableResult by remember { mutableStateOf<TimetableResult?>(null) }
-    var currentCourses by remember { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
-    var exams by remember { mutableStateOf<List<ExamItem>>(emptyList()) }
-    var cacheError by remember { mutableStateOf("") }
+    var timetableResult by remember(cacheOwnerKey) { mutableStateOf<TimetableResult?>(null) }
+    var currentCourses by remember(cacheOwnerKey) { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
+    var exams by remember(cacheOwnerKey) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    var cacheError by remember(cacheOwnerKey) { mutableStateOf("") }
     val syncReport by syncManager.report.collectAsState()
     val syncFailure = syncReport?.takeIf { it.loginAt == prefs?.lastLoginAt }
         ?.failures?.get(com.glassous.betterhrbust.data.sync.AcademicSyncManager.Item.TIMETABLE)
@@ -233,9 +244,10 @@ fun TimetableScreen(
     })
 
     val studentId = prefs?.studentId.orEmpty()
-    val timetableOverrides by remember(studentId) {
-        academicRepo.observeTimetableOverrides(studentId)
-    }.collectAsState(initial = TimetableOverridesPayload())
+    val timetableOverrides by key(cacheOwnerKey) {
+        remember(studentId) { academicRepo.observeTimetableOverrides(studentId) }
+            .collectAsState(initial = TimetableOverridesPayload())
+    }
 
     var today by remember { mutableStateOf(LocalDate.now()) }
     val todayDay = remember(today) { today.dayOfWeek.value } // 1..7
@@ -271,14 +283,16 @@ fun TimetableScreen(
         }
     }
 
-    var rescheduleMode by remember { mutableStateOf(false) }
-    var rescheduleSource by remember { mutableStateOf<TimetableCell?>(null) }
-    var rescheduleSourceWeek by remember { mutableIntStateOf(currentWeek) }
-    var dragTargetWeek by remember { mutableStateOf<Int?>(null) }
+    var rescheduleMode by remember(activeManualScope) { mutableStateOf(false) }
+    var rescheduleSource by remember(activeManualScope) { mutableStateOf<TimetableCell?>(null) }
+    var rescheduleSourceWeek by remember(activeManualScope) { mutableIntStateOf(currentWeek) }
+    var dragTargetWeek by remember(activeManualScope) { mutableStateOf<Int?>(null) }
     var editorDraft by rememberDetailSelection<CustomCourseEntry>()
+    var editorScope by rememberDetailSelection<ManualTimetableEditScope>()
     var isEditingCustom by rememberSaveable { mutableStateOf(false) }
     var rescheduleDialogState by rememberDetailSelection<RescheduleDialogState>()
     val snackbarHostState = remember { SnackbarHostState() }
+    var manualCommitInFlight by remember { mutableStateOf(false) }
 
     fun notifyMessage(msg: String) {
         coroutineScope.launch {
@@ -287,9 +301,97 @@ fun TimetableScreen(
         }
     }
 
-    suspend fun syncWidgetsAndReminders() {
-        TimetableWidgetUpdater.refreshAllWidgets(app)
-        ClassReminderTicker.refreshAsync(app, forceReschedule = true)
+    fun requireManualScope(expected: ManualTimetableEditScope? = activeManualScope): ManualTimetableEditScope? {
+        if (!expected.matches(activeManualScope)) {
+            notifyMessage("账号或学期已变化，请同步后重新打开课表编辑")
+            return null
+        }
+        return expected
+    }
+
+    suspend fun commitManualEdit(expected: ManualTimetableEditScope?, persist: suspend (ManualTimetableEditScope) -> Boolean): Boolean {
+        if (manualCommitInFlight) return false
+        manualCommitInFlight = true
+        try {
+            val result = runScopedManualTimetableEdit(
+                expected = expected,
+                readCurrent = { prefsManager.preferencesFlow.firstOrNull().manualEditScope() },
+                persist = persist
+            )
+            when (result) {
+                ManualEditResult.STALE -> notifyMessage("账号或学期已变化，本次修改未保存")
+                ManualEditResult.REJECTED -> notifyMessage("课程记录已变化，请重新打开后操作")
+                ManualEditResult.SAVED_PREVIOUS_SCOPE -> notifyMessage("原课表已保存，当前账号或学期已变化")
+                ManualEditResult.SAVED -> return true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: AccountSwitchedException) {
+            notifyMessage("账号或学期已变化，请重新打开课表")
+        } catch (_: Exception) {
+            notifyMessage("课表修改失败，请重试")
+        } finally {
+            manualCommitInFlight = false
+        }
+        return false
+    }
+
+    suspend fun commitManualRemoval(expected: ManualTimetableEditScope?, kind: ManualOverrideKind, id: String): Boolean =
+        commitManualEdit(expected) { scope ->
+            val snapshot = academicRepo.getTimetableOverridesSnapshot(scope.studentId)
+            if (!snapshot.canRemoveInScope(kind, id, scope) ||
+                !scope.matches(prefsManager.preferencesFlow.firstOrNull().manualEditScope())) {
+                return@commitManualEdit false
+            }
+            when (kind) {
+                ManualOverrideKind.CUSTOM -> academicRepo.removeCustomCourse(scope.studentId, id)
+                ManualOverrideKind.RESCHEDULE -> academicRepo.removeTimetableReschedule(scope.studentId, id)
+                ManualOverrideKind.CANCELLED -> academicRepo.removeCancelledCourse(scope.studentId, id)
+            }
+            true
+        }
+
+    suspend fun commitManualWrite(expected: ManualTimetableEditScope?, kind: ManualOverrideKind, id: String, persist: suspend (ManualTimetableEditScope) -> Unit): Boolean =
+        commitManualEdit(expected) { scope ->
+            if (id.isNotBlank()) {
+                val snapshot = academicRepo.getTimetableOverridesSnapshot(scope.studentId)
+                if (!snapshot.canUpsertInScope(kind, id, scope) ||
+                    !scope.matches(prefsManager.preferencesFlow.firstOrNull().manualEditScope())) {
+                    return@commitManualEdit false
+                }
+            }
+            persist(scope)
+            true
+        }
+
+    /** 课表已持久化后，刷新失败不能让用户误以为未保存，也不能跳转到新账号的页面。 */
+    suspend fun finishManualEdit(expected: ManualTimetableEditScope?, message: String, navigate: () -> Unit = {}) {
+        val widgetsOk = try {
+            TimetableWidgetUpdater.refreshAllWidgets(app)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        val reminderOk = try {
+            ClassReminderTicker.refreshAsync(app, forceReschedule = true)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!expected.matches(prefsManager.preferencesFlow.firstOrNull().manualEditScope())) {
+            notifyMessage("原课表已保存，当前账号或学期已变化")
+            return
+        }
+        navigate()
+        val refreshFailures = listOfNotNull(
+            "桌面小部件".takeUnless { widgetsOk },
+            "上课提醒".takeUnless { reminderOk }
+        )
+        notifyMessage(if (refreshFailures.isEmpty()) message else "$message；${refreshFailures.joinToString("、")}刷新失败")
     }
 
     // 恢复上次的「周 / 日」与「大节 / 小节」：偏好异步读到后套用一次（冷启动、旋转重建均生效），
@@ -326,6 +428,24 @@ fun TimetableScreen(
     // 详情底部面板：分别承载已排课程与未排课课程
     var selectedCourseDetail by rememberDetailSelection<TimetableCell>()
     var selectedUnarrangedDetail by rememberDetailSelection<UnarrangedCourse>()
+    var detailScope by rememberDetailSelection<ManualTimetableEditScope>()
+
+    // Wait for preferences to load before discarding valid restored state. Old-state prompts never render under another owner.
+    LaunchedEffect(prefs != null, activeManualScope) {
+        if (prefs == null) return@LaunchedEffect
+        if (editorDraft != null && !editorScope.matches(activeManualScope)) {
+            editorDraft = null
+            editorScope = null
+        }
+        if (rescheduleDialogState != null && !rescheduleDialogState?.editScope.matches(activeManualScope)) {
+            rescheduleDialogState = null
+        }
+        if ((selectedCourseDetail != null || selectedUnarrangedDetail != null) && !detailScope.matches(activeManualScope)) {
+            selectedCourseDetail = null
+            selectedUnarrangedDetail = null
+            detailScope = null
+        }
+    }
 
     val isDayView = viewMode == TimetableViewMode.DAY
     val isLessonView = viewMode == TimetableViewMode.LESSON
@@ -505,6 +625,7 @@ fun TimetableScreen(
     }
 
     fun openCourse(cell: TimetableCell) {
+        detailScope = activeManualScope
         selectedUnarrangedDetail = null
         selectedCourseDetail = cell
     }
@@ -533,9 +654,11 @@ fun TimetableScreen(
     }
 
     fun openQuickAdd(day: Int = selectedDay, period: Int = 1) {
+        val scope = requireManualScope() ?: return
+        editorScope = scope
         isEditingCustom = false
         editorDraft = CustomCourseEntry(
-            id = "",
+            id = TimetableOverrides.newId("custom"),
             category = "lab",
             courseName = "",
             week = selectedWeek,
@@ -543,14 +666,17 @@ fun TimetableScreen(
             timeMode = "slot",
             slotType = if (sectionMode == SectionMode.BASE) "base" else "combine",
             slotPeriod = period,
-            slotSpan = 1
+            slotSpan = 1,
+            semesterId = scope.semesterId
         )
     }
 
-    fun openQuickAddFromUnarranged(item: UnarrangedCourse) {
+    fun openQuickAddFromUnarranged(item: UnarrangedCourse, expected: ManualTimetableEditScope? = activeManualScope) {
+        val scope = requireManualScope(expected) ?: return
+        editorScope = scope
         isEditingCustom = false
         editorDraft = CustomCourseEntry(
-            id = "",
+            id = TimetableOverrides.newId("custom"),
             category = "lab",
             courseName = item.courseName,
             location = item.location,
@@ -560,12 +686,15 @@ fun TimetableScreen(
             timeMode = "slot",
             slotType = if (sectionMode == SectionMode.BASE) "base" else "combine",
             slotPeriod = 1,
-            slotSpan = 1
+            slotSpan = 1,
+            semesterId = scope.semesterId
         )
     }
 
-    fun openEditCustom(cell: TimetableCell) {
-        val existing = timetableOverrides.customCourses.firstOrNull { it.id == cell.id } ?: return
+    fun openEditCustom(cell: TimetableCell, expected: ManualTimetableEditScope? = activeManualScope) {
+        val scope = requireManualScope(expected) ?: return
+        val existing = timetableOverrides.customCourses.firstOrNull { it.id == cell.id && it.semesterId == scope.semesterId } ?: return
+        editorScope = scope
         isEditingCustom = true
         editorDraft = existing
     }
@@ -577,10 +706,11 @@ fun TimetableScreen(
         sourceWeek: Int = rescheduleSourceWeek,
         targetWeek: Int = selectedWeek
     ) {
+        val scope = requireManualScope() ?: return
         if (source.isMovedOut) return
-        val existingResched = timetableOverrides.reschedules.firstOrNull { it.id == source.rescheduleId }
+        val existingResched = timetableOverrides.reschedules.firstOrNull { it.id == source.rescheduleId && it.semesterId == scope.semesterId }
         val customEntry = if (source.isCustomCourse) {
-            timetableOverrides.customCourses.firstOrNull { it.id == source.id }
+            timetableOverrides.customCourses.firstOrNull { it.id == source.id && it.semesterId == scope.semesterId }
         } else null
         val match = TimetableOverrides.buildRescheduleSourceMatch(source, existingResched)
         val effectiveSourceWeek = existingResched?.week ?: sourceWeek
@@ -606,19 +736,22 @@ fun TimetableScreen(
             location = source.location.ifBlank { match.originLocation },
             teacher = source.teacher.ifBlank { match.originTeacher },
             note = source.note,
-            customEntry = customEntry
+            customEntry = customEntry,
+            editScope = scope,
+            draftId = existingResched?.id ?: TimetableOverrides.newId("resched")
         )
     }
 
-    fun openRescheduleFromDetail(source: TimetableCell) {
+    fun openRescheduleFromDetail(source: TimetableCell, expected: ManualTimetableEditScope? = activeManualScope) {
+        val scope = requireManualScope(expected) ?: return
         val defaultPeriod = if (sectionMode == SectionMode.BASE) {
             if (source.sectionIndex == 1) 3 else 1
         } else {
             if (source.sectionIndex == 1) 2 else 1
         }
-        val existingResched = timetableOverrides.reschedules.firstOrNull { it.id == source.rescheduleId }
+        val existingResched = timetableOverrides.reschedules.firstOrNull { it.id == source.rescheduleId && it.semesterId == scope.semesterId }
         val customEntry = if (source.isCustomCourse) {
-            timetableOverrides.customCourses.firstOrNull { it.id == source.id }
+            timetableOverrides.customCourses.firstOrNull { it.id == source.id && it.semesterId == scope.semesterId }
         } else null
         val match = TimetableOverrides.buildRescheduleSourceMatch(source, existingResched)
         val effectiveSourceWeek = existingResched?.week ?: selectedWeek
@@ -633,12 +766,15 @@ fun TimetableScreen(
             location = source.location.ifBlank { match.originLocation },
             teacher = source.teacher.ifBlank { match.originTeacher },
             note = source.note,
-            customEntry = customEntry
+            customEntry = customEntry,
+            editScope = scope,
+            draftId = existingResched?.id ?: TimetableOverrides.newId("resched")
         )
     }
 
     fun openMovedOutReschedule(cell: TimetableCell) {
-        val existing = timetableOverrides.reschedules.firstOrNull { it.id == cell.rescheduleId } ?: return
+        val scope = requireManualScope() ?: return
+        val existing = timetableOverrides.reschedules.firstOrNull { it.id == cell.rescheduleId && it.semesterId == scope.semesterId } ?: return
         rescheduleDialogState = RescheduleDialogState(
             sourceWeek = existing.week,
             targetWeek = TimetableOverrides.effectiveTargetWeek(existing),
@@ -648,7 +784,9 @@ fun TimetableScreen(
             targetPeriod = if (sectionMode == SectionMode.BASE) existing.targetBaseSection else existing.targetCombineSection,
             location = existing.location,
             teacher = existing.teacher,
-            note = existing.note
+            note = existing.note,
+            editScope = scope,
+            draftId = existing.id
         )
     }
 
@@ -804,7 +942,7 @@ fun TimetableScreen(
         }
     }
 
-    LaunchedEffect(prefs?.studentId, prefs?.lastFullSyncDate, prefs?.year, prefs?.term) {
+    LaunchedEffect(cacheOwnerKey, prefs?.lastFullSyncDate) {
         if (prefs != null && prefs!!.studentId.isNotEmpty()) {
             loadCache()
         }
@@ -898,6 +1036,7 @@ fun TimetableScreen(
     contentActions.onMovedOutClick = { cell -> openMovedOutReschedule(cell) }
     contentActions.onUnarrangedClick = { item ->
         closeCourse()
+        detailScope = activeManualScope
         selectedUnarrangedDetail = item
     }
     contentActions.onScheduleUnarranged = { item -> openQuickAddFromUnarranged(item) }
@@ -905,12 +1044,13 @@ fun TimetableScreen(
     val lessonBackdrop = rememberLayerBackdrop()
 
     AdaptiveDetailLayout(
-        selection = selectedCourseDetail ?: selectedUnarrangedDetail,
+        selection = if (detailScope.matches(activeManualScope)) selectedCourseDetail ?: selectedUnarrangedDetail else null,
         modifier = modifier,
         minMain = if (isDayView || isLessonView) 420.dp else 620.dp,
         detail = { selection, inPane ->
             if (selection is TimetableCell) {
                 val currentDetail = selection
+                val expected = detailScope
                 CourseDetailContent(
                     inPane = inPane,
                     cell = currentDetail,
@@ -918,43 +1058,44 @@ fun TimetableScreen(
                     isDark = isDark,
                     onEditCustom = {
                         closeCourse()
-                        openEditCustom(currentDetail)
+                        openEditCustom(currentDetail, expected)
                     },
                     onDeleteCustom = {
                         closeCourse()
                         coroutineScope.launch {
-                            academicRepo.removeCustomCourse(studentId, currentDetail.id)
-                            syncWidgetsAndReminders()
-                            notifyMessage("已从课表移除")
+                            if (!commitManualRemoval(expected, ManualOverrideKind.CUSTOM, currentDetail.id)) return@launch
+                            finishManualEdit(expected, "已从课表移除")
                         }
                     },
                     onReschedule = {
                         closeCourse()
-                        openRescheduleFromDetail(currentDetail)
+                        openRescheduleFromDetail(currentDetail, expected)
                     },
                     onRestoreReschedule = {
                         closeCourse()
                         coroutineScope.launch {
-                            academicRepo.removeTimetableReschedule(studentId, currentDetail.rescheduleId)
-                            syncWidgetsAndReminders()
-                            notifyMessage("已还原原排课")
+                            if (!commitManualRemoval(expected, ManualOverrideKind.RESCHEDULE, currentDetail.rescheduleId)) return@launch
+                            finishManualEdit(expected, "已还原原排课")
                         }
                     },
                     onHideThisWeek = {
+                        val weekToCancel = selectedWeek
                         closeCourse()
                         coroutineScope.launch {
-                            val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
-                            academicRepo.upsertCancelledCourse(
-                                studentId,
-                                com.glassous.betterhrbust.core.model.CancelledCourseEntry(
-                                    id = "",
-                                    week = selectedWeek,
-                                    sourceMatch = match,
-                                    reason = "本周停课"
+                            if (!commitManualWrite(expected, ManualOverrideKind.CANCELLED, "") { scope ->
+                                val match = TimetableOverrides.buildRescheduleSourceMatch(currentDetail)
+                                academicRepo.upsertCancelledCourse(
+                                    scope.studentId,
+                                    com.glassous.betterhrbust.core.model.CancelledCourseEntry(
+                                        id = "",
+                                        week = weekToCancel,
+                                        sourceMatch = match,
+                                        reason = "本周停课",
+                                        semesterId = scope.semesterId
+                                    )
                                 )
-                            )
-                            syncWidgetsAndReminders()
-                            notifyMessage("已停课第 $selectedWeek 周该节课程")
+                            }) return@launch
+                            finishManualEdit(expected, "已停课第 $weekToCancel 周该节课程")
                         }
                     },
                     onRestoreCancelled = {
@@ -962,9 +1103,8 @@ fun TimetableScreen(
                         closeCourse()
                         if (cancelId.isNotEmpty()) {
                             coroutineScope.launch {
-                                academicRepo.removeCancelledCourse(studentId, cancelId)
-                                syncWidgetsAndReminders()
-                                notifyMessage("已恢复课程")
+                                if (!commitManualRemoval(expected, ManualOverrideKind.CANCELLED, cancelId)) return@launch
+                                finishManualEdit(expected, "已恢复课程")
                             }
                         }
                     },
@@ -972,13 +1112,14 @@ fun TimetableScreen(
                 )
             } else if (selection is UnarrangedCourse) {
                 val currentUnarrangedDetail = selection
+                val expected = detailScope
                 UnarrangedDetailContent(
                     inPane = inPane,
                     course = currentUnarrangedDetail,
                     isDark = isDark,
                     onSchedule = {
                         selectedUnarrangedDetail = null
-                        openQuickAddFromUnarranged(currentUnarrangedDetail)
+                        openQuickAddFromUnarranged(currentUnarrangedDetail, expected)
                     },
                     onDismiss = { selectedUnarrangedDetail = null }
                 )
@@ -1048,12 +1189,12 @@ fun TimetableScreen(
                             },
                             onQuickAdd = { openQuickAdd() },
                             onImportNotice = onOpenNoticeImport,
-                            cancelledCourses = timetableOverrides.cancelledCourses,
+                            cancelledCourses = TimetableOverrides.scopeToSemester(timetableOverrides, activeManualScope?.semesterId).cancelledCourses,
                             onRestoreCancelled = { cancelledId ->
+                                val expected = activeManualScope
                                 coroutineScope.launch {
-                                    academicRepo.removeCancelledCourse(studentId, cancelledId)
-                                    syncWidgetsAndReminders()
-                                    notifyMessage("已恢复课程显示")
+                                    if (!commitManualRemoval(expected, ManualOverrideKind.CANCELLED, cancelledId)) return@launch
+                                    finishManualEdit(expected, "已恢复课程显示")
                                 }
                             },
                             selectedWeek = dragTargetWeek ?: selectedWeek,
@@ -1289,38 +1430,47 @@ fun TimetableScreen(
         )
     }
 
-    val currentEditor = editorDraft
+    val currentEditor = editorDraft.takeIf { editorScope.matches(activeManualScope) }
     if (currentEditor != null) {
+        val expected = editorScope
+        val wasEditing = isEditingCustom
         CustomCourseEditorSheet(
             initialEntry = currentEditor,
             isEditing = isEditingCustom,
             maxTeachingWeek = maxTeachingWeek,
             quickSuggestions = quickCourseSuggestions,
+            saving = manualCommitInFlight,
             onSave = { saved ->
-                editorDraft = null
                 coroutineScope.launch {
-                    academicRepo.upsertCustomCourse(studentId, saved)
-                    syncWidgetsAndReminders()
-                    if (saved.week != selectedWeek) {
-                        navigateTo(saved.week, saved.day)
+                    if (!commitManualWrite(expected, ManualOverrideKind.CUSTOM, saved.id) { scope ->
+                        academicRepo.upsertCustomCourse(scope.studentId, saved.copy(semesterId = scope.semesterId))
+                    }) return@launch
+                    if (editorDraft == currentEditor && editorScope == expected) {
+                        editorDraft = null
+                        editorScope = null
                     }
-                    notifyMessage(if (isEditingCustom) "已更新课程信息" else "已添加到第 ${saved.week} 周课表")
+                    finishManualEdit(expected, if (wasEditing) "已更新课程信息" else "已添加到第 ${saved.week} 周课表") {
+                        if (saved.week != selectedWeek) navigateTo(saved.week, saved.day)
+                    }
                 }
             },
             onDelete = { id ->
-                editorDraft = null
                 coroutineScope.launch {
-                    academicRepo.removeCustomCourse(studentId, id)
-                    syncWidgetsAndReminders()
-                    notifyMessage("已从课表移除")
+                    if (!commitManualRemoval(expected, ManualOverrideKind.CUSTOM, id)) return@launch
+                    if (editorDraft == currentEditor && editorScope == expected) {
+                        editorDraft = null
+                        editorScope = null
+                    }
+                    finishManualEdit(expected, "已从课表移除")
                 }
             },
-            onDismiss = { editorDraft = null }
+            onDismiss = { editorDraft = null; editorScope = null }
         )
     }
 
-    val currentReschedDialog = rescheduleDialogState
+    val currentReschedDialog = rescheduleDialogState.takeIf { it?.editScope.matches(activeManualScope) }
     if (currentReschedDialog != null) {
+        val expected = currentReschedDialog.editScope
         RescheduleCourseSheet(
             sourceWeek = currentReschedDialog.sourceWeek,
             initialTargetWeek = currentReschedDialog.targetWeek,
@@ -1333,10 +1483,10 @@ fun TimetableScreen(
             initialLocation = currentReschedDialog.location,
             initialTeacher = currentReschedDialog.teacher,
             initialNote = currentReschedDialog.note,
+            saving = manualCommitInFlight,
             onSave = { entry ->
                 val customBase = currentReschedDialog.customEntry
-                rescheduleDialogState = null
-                rescheduleSource = null
+                val modeAtSave = sectionMode
                 coroutineScope.launch {
                     if (customBase != null) {
                         val targetW = TimetableOverrides.effectiveTargetWeek(entry)
@@ -1350,36 +1500,44 @@ fun TimetableScreen(
                             teacher = entry.teacher,
                             note = entry.note
                         )
-                        academicRepo.upsertCustomCourse(studentId, updatedCustom)
-                        syncWidgetsAndReminders()
-                        if (targetW != selectedWeek) {
-                            navigateTo(targetW, entry.targetDay)
+                        if (!commitManualWrite(expected, ManualOverrideKind.CUSTOM, updatedCustom.id) { scope ->
+                            academicRepo.upsertCustomCourse(scope.studentId, updatedCustom.copy(semesterId = scope.semesterId))
+                        }) return@launch
+                        if (rescheduleDialogState == currentReschedDialog) {
+                            rescheduleDialogState = null
+                            rescheduleSource = null
                         }
-                        notifyMessage("已调整实验/课程位置")
+                        finishManualEdit(expected, "已调整实验/课程位置") {
+                            if (targetW != selectedWeek) navigateTo(targetW, entry.targetDay)
+                        }
                     } else {
-                        academicRepo.upsertTimetableReschedule(studentId, entry)
-                        syncWidgetsAndReminders()
+                        val stableId = currentReschedDialog.draftId.ifBlank { entry.id }
+                        if (!commitManualWrite(expected, ManualOverrideKind.RESCHEDULE, stableId) { scope ->
+                            academicRepo.upsertTimetableReschedule(scope.studentId, entry.copy(id = stableId, semesterId = scope.semesterId))
+                        }) return@launch
+                        if (rescheduleDialogState == currentReschedDialog) {
+                            rescheduleDialogState = null
+                            rescheduleSource = null
+                        }
                         val targetW = TimetableOverrides.effectiveTargetWeek(entry)
-                        val targetPeriod = if (sectionMode == SectionMode.BASE) entry.targetBaseSection else entry.targetCombineSection
-                        val daySec = TimetableOverrides.formatDaySectionLabel(entry.targetDay, targetPeriod, sectionMode)
-                        if (targetW != entry.week) {
-                            notifyMessage("已将第 ${entry.week} 周课程调至第 ${targetW} 周 $daySec")
-                            if (targetW != selectedWeek) {
-                                navigateTo(targetW, selectedDay)
-                            }
-                        } else {
-                            notifyMessage("第 ${entry.week} 周已调至 $daySec")
+                        val targetPeriod = if (modeAtSave == SectionMode.BASE) entry.targetBaseSection else entry.targetCombineSection
+                        val daySec = TimetableOverrides.formatDaySectionLabel(entry.targetDay, targetPeriod, modeAtSave)
+                        val message = if (targetW != entry.week) "已将第 ${entry.week} 周课程调至第 ${targetW} 周 $daySec"
+                            else "第 ${entry.week} 周已调至 $daySec"
+                        finishManualEdit(expected, message) {
+                            if (targetW != entry.week && targetW != selectedWeek) navigateTo(targetW, entry.targetDay)
                         }
                     }
                 }
             },
             onRestore = { id ->
-                rescheduleDialogState = null
-                rescheduleSource = null
                 coroutineScope.launch {
-                    academicRepo.removeTimetableReschedule(studentId, id)
-                    syncWidgetsAndReminders()
-                    notifyMessage("已还原原排课")
+                    if (!commitManualRemoval(expected, ManualOverrideKind.RESCHEDULE, id)) return@launch
+                    if (rescheduleDialogState == currentReschedDialog) {
+                        rescheduleDialogState = null
+                        rescheduleSource = null
+                    }
+                    finishManualEdit(expected, "已还原原排课")
                 }
             },
             onDismiss = { rescheduleDialogState = null }

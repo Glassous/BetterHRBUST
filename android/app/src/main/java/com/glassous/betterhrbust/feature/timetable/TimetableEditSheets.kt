@@ -24,6 +24,7 @@ import com.glassous.betterhrbust.core.model.CustomCourseEntry
 import com.glassous.betterhrbust.core.model.RescheduleSourceMatch
 import com.glassous.betterhrbust.core.model.TimetableRescheduleEntry
 import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingSheetValue
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
@@ -43,9 +44,14 @@ internal fun CustomCourseEditorSheet(
     quickSuggestions: List<Pair<String, String>>,
     onSave: (CustomCourseEntry) -> Unit,
     onDelete: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    saving: Boolean = false
 ) {
-    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
+    val latestSaving by rememberUpdatedState(saving)
+    val sheetState = rememberFloatingBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { value -> value != FloatingSheetValue.Hidden || !latestSaving }
+    )
 
     var category by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.category.ifBlank { "lab" }) }
     var courseName by rememberSaveable(initialEntry) { mutableStateOf(initialEntry.courseName) }
@@ -78,7 +84,7 @@ internal fun CustomCourseEditorSheet(
     val slots = if (slotType == "base") BaseSlots else CombineSlots
 
     FloatingBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
         sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -105,6 +111,7 @@ internal fun CustomCourseEditorSheet(
                 listOf("lab" to "实验课", "custom" to "自定义课程").forEach { (value, label) ->
                     val selected = category == value
                     FilterChip(
+                        enabled = !saving,
                         selected = selected,
                         onClick = { category = value },
                         label = { Text(label) },
@@ -132,6 +139,7 @@ internal fun CustomCourseEditorSheet(
                     ) {
                         quickSuggestions.forEach { (name, sugTeacher) ->
                             AssistChip(
+                                enabled = !saving,
                                 onClick = {
                                     courseName = name
                                     nameError = ""
@@ -147,6 +155,8 @@ internal fun CustomCourseEditorSheet(
             }
 
             OutlinedTextField(
+
+                enabled = !saving,
                 value = courseName,
                 onValueChange = {
                     courseName = it
@@ -170,13 +180,14 @@ internal fun CustomCourseEditorSheet(
             ) {
                 Box {
                     OutlinedButton(
+                        enabled = !saving,
                         onClick = { showWeekMenu = true },
                         shape = AppShapes.InnerCard
                     ) {
                         Text("第 $week 周")
                     }
                     DropdownMenu(
-                        expanded = showWeekMenu,
+                        expanded = showWeekMenu && !saving,
                         onDismissRequest = { showWeekMenu = false },
                         modifier = Modifier.heightIn(max = 280.dp)
                     ) {
@@ -201,6 +212,7 @@ internal fun CustomCourseEditorSheet(
                     (1..7).forEach { d ->
                         val selected = day == d
                         FilterChip(
+                            enabled = !saving,
                             selected = selected,
                             onClick = { day = d },
                             label = { Text(DayShortNames[d - 1]) }
@@ -231,6 +243,7 @@ internal fun CustomCourseEditorSheet(
                     ) {
                         listOf("slot" to "选择第几节", "custom" to "自定义时间").forEach { (mode, label) ->
                             FilterChip(
+                                enabled = !saving,
                                 selected = timeMode == mode,
                                 onClick = {
                                     timeMode = mode
@@ -245,6 +258,7 @@ internal fun CustomCourseEditorSheet(
                     if (timeMode == "slot") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
+                                enabled = !saving,
                                 selected = slotType == "combine",
                                 onClick = {
                                     if (slotType != "combine") {
@@ -255,6 +269,7 @@ internal fun CustomCourseEditorSheet(
                                 label = { Text("按大节 (1-6)") }
                             )
                             FilterChip(
+                                enabled = !saving,
                                 selected = slotType == "base",
                                 onClick = {
                                     if (slotType != "base") {
@@ -274,6 +289,7 @@ internal fun CustomCourseEditorSheet(
                         ) {
                             slots.forEach { slot ->
                                 FilterChip(
+                                    enabled = !saving,
                                     selected = slotPeriod == slot.period,
                                     onClick = { slotPeriod = slot.period },
                                     label = {
@@ -299,6 +315,7 @@ internal fun CustomCourseEditorSheet(
                                 )
                                 (1..4).forEach { span ->
                                     FilterChip(
+                                        enabled = !saving,
                                         selected = slotSpan == span,
                                         onClick = { slotSpan = span },
                                         label = { Text("${span}节") }
@@ -315,12 +332,14 @@ internal fun CustomCourseEditorSheet(
                                 label = "开始时间",
                                 timeText = startTime,
                                 onClick = { editingTimeTarget = "start" },
+                                enabled = !saving,
                                 modifier = Modifier.weight(1f)
                             )
                             TimePickBox(
                                 label = "结束时间",
                                 timeText = endTime,
                                 onClick = { editingTimeTarget = "end" },
+                                enabled = !saving,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -344,6 +363,8 @@ internal fun CustomCourseEditorSheet(
             }
 
             OutlinedTextField(
+
+                enabled = !saving,
                 value = location,
                 onValueChange = { location = it },
                 label = { Text(if (category == "lab") "实验室 / 教室" else "上课地点") },
@@ -357,6 +378,7 @@ internal fun CustomCourseEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
+                    enabled = !saving,
                     value = teacher,
                     onValueChange = { teacher = it },
                     label = { Text("指导教师") },
@@ -364,6 +386,7 @@ internal fun CustomCourseEditorSheet(
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
+                    enabled = !saving,
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("备注 / 分组") },
@@ -379,6 +402,7 @@ internal fun CustomCourseEditorSheet(
             ) {
                 if (isEditing) {
                     OutlinedButton(
+                        enabled = !saving,
                         onClick = { onDelete(initialEntry.id) },
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -389,10 +413,11 @@ internal fun CustomCourseEditorSheet(
                         Text("删除")
                     }
                 } else {
-                    TextButton(onClick = { dismiss() }) { Text("取消") }
+                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text("取消") }
                 }
 
                 Button(
+                    enabled = !saving,
                     onClick = {
                         if (courseName.isBlank()) {
                             nameError = "请填写实验或课程名称"
@@ -427,7 +452,7 @@ internal fun CustomCourseEditorSheet(
                         )
                     }
                 ) {
-                    Text(if (isEditing) "保存修改" else "添加到课表")
+                    Text(if (saving) "正在保存…" else if (isEditing) "保存修改" else "添加到课表")
                 }
             }
         }
@@ -468,13 +493,14 @@ private fun TimePickBox(
     label: String,
     timeText: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Column(
         modifier = modifier
             .clip(AppShapes.InnerCard)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -521,9 +547,14 @@ internal fun RescheduleCourseSheet(
     initialNote: String,
     onSave: (TimetableRescheduleEntry) -> Unit,
     onRestore: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    saving: Boolean = false
 ) {
-    val sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true)
+    val latestSaving by rememberUpdatedState(saving)
+    val sheetState = rememberFloatingBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { value -> value != FloatingSheetValue.Hidden || !latestSaving }
+    )
     val slots = slotsOf(sectionMode)
 
     var targetWeek by rememberSaveable(sourceMatch, initialTargetWeek) {
@@ -555,7 +586,7 @@ internal fun RescheduleCourseSheet(
     }
 
     FloatingBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
         sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -640,6 +671,7 @@ internal fun RescheduleCourseSheet(
                 ) {
                     (1..maxTeachingWeek).forEach { w ->
                         FilterChip(
+                            enabled = !saving,
                             selected = targetWeek == w,
                             onClick = { targetWeek = w },
                             label = {
@@ -664,6 +696,7 @@ internal fun RescheduleCourseSheet(
                 ) {
                     (1..7).forEach { d ->
                         FilterChip(
+                            enabled = !saving,
                             selected = targetDay == d,
                             onClick = { targetDay = d },
                             label = { Text(DayNames[d - 1]) }
@@ -686,6 +719,7 @@ internal fun RescheduleCourseSheet(
                 ) {
                     slots.forEach { slot ->
                         FilterChip(
+                            enabled = !saving,
                             selected = targetPeriod == slot.period,
                             onClick = { targetPeriod = slot.period },
                             label = {
@@ -715,6 +749,8 @@ internal fun RescheduleCourseSheet(
             }
 
             OutlinedTextField(
+
+                enabled = !saving,
                 value = location,
                 onValueChange = { location = it },
                 label = { Text("调整后教室（可单独自定义）") },
@@ -728,6 +764,7 @@ internal fun RescheduleCourseSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
+                    enabled = !saving,
                     value = teacher,
                     onValueChange = { teacher = it },
                     label = { Text("任课教师") },
@@ -735,6 +772,7 @@ internal fun RescheduleCourseSheet(
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
+                    enabled = !saving,
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("调课备注") },
@@ -750,17 +788,17 @@ internal fun RescheduleCourseSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (existingId.isNotEmpty()) {
-                    OutlinedButton(onClick = { onRestore(existingId) }) {
+                    OutlinedButton(enabled = !saving, onClick = { onRestore(existingId) }) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("还原原排课")
                     }
                 } else {
-                    TextButton(onClick = { dismiss() }) { Text("取消") }
+                    TextButton(enabled = !saving, onClick = { dismiss() }) { Text("取消") }
                 }
 
                 Button(
-                    enabled = isPositionValid,
+                    enabled = isPositionValid && !saving,
                     onClick = {
                         val targetCombine = if (sectionMode == SectionMode.BASE) {
                             (targetPeriod + 1) / 2
@@ -791,7 +829,7 @@ internal fun RescheduleCourseSheet(
                         )
                     }
                 ) {
-                    Text("确认调课")
+                    Text(if (saving) "正在保存…" else "确认调课")
                 }
             }
         }
