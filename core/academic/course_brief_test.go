@@ -36,7 +36,7 @@ func TestCourseBriefCrossPlatformFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "fixtures", "course-study-brief.json"))
+	raw, err := os.ReadFile(filepath.Join(dir, "scenarios", "course-study-brief.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,7 +39,7 @@ test('equal times with conflicting rooms cannot name just one as the exam room',
 
 test('shared cross-client examination decisions', async () => {
   const { readFile } = await import('node:fs/promises');
-  const f = JSON.parse(await readFile(new URL('../../shared/parity/fixtures/course-study-brief.json',import.meta.url), 'utf8'));
+  const f = JSON.parse(await readFile(new URL('../../shared/parity/scenarios/course-study-brief.json',import.meta.url), 'utf8'));
   const values=upcomingExamByCourse(f.courses.map(([id,name])=>({id,name})), f.exams, Date.parse(f.now));
   for (const [id, expected] of Object.entries(f.expected)) {
     const v=values.get(id);

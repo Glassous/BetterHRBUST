@@ -25,7 +25,7 @@ class CourseExamBriefTest {
     }
     @Test fun readsSharedCourseCases() {
         val fixture = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }
-            .map { File(it,"shared/parity/fixtures/course-study-brief.json") }.first { it.isFile }
+            .map { File(it,"shared/parity/scenarios/course-study-brief.json") }.first { it.isFile }
         val f = Json.parseToJsonElement(fixture.readText()).jsonObject
         val ids = f.getValue("courses").jsonArray.map { val v=it.jsonArray; v[0].jsonPrimitive.content to v[1].jsonPrimitive.content }
         val rows = f.getValue("exams").jsonArray.map { val v=it.jsonObject

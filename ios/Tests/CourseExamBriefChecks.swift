@@ -18,7 +18,7 @@ import Foundation
         precondition(result["B"]?.status == .undated && result["OLD"]?.status == .ambiguous)
         precondition(CourseExamBrief.index(ids, rows, now:fmt.date(from:"2026-12-30T17:10:00+08:00")!)["A"]?.status == .ambiguous)
         precondition(CourseExamBrief.index(ids, rows + [exam("A","课程甲",rows[0].time,"H408")], now:now)["A"]?.conflictingRoom == true)
-        let data = try Data(contentsOf: URL(fileURLWithPath:"shared/parity/fixtures/course-study-brief.json"))
+        let data = try Data(contentsOf: URL(fileURLWithPath:"shared/parity/scenarios/course-study-brief.json"))
         let f = try JSONSerialization.jsonObject(with:data) as! [String:Any]
         let cases = (f["courses"] as! [[String]]).map { ($0[0],$0[1]) }
         let exams = (f["exams"] as! [[String:String]]).map { exam($0["courseId"]!,$0["courseName"]!,$0["time"]!,$0["location"]!) }
