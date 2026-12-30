@@ -110,6 +110,8 @@ type ClassroomState struct {
 	RoomQuery                          string
 	FreeOnly                           bool
 	DetailOpen                         bool
+	DetailTab                          int
+	DetailSingle                       bool
 	QuickLoginOpen                     bool
 	QuickLoginPrompted                 bool
 	Selected                           academic.ClassroomRoom

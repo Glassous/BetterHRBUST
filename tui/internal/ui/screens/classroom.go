@@ -59,8 +59,11 @@ type Classroom struct {
 	loading bool
 	errText string
 
-	sched     campus.ClassroomWeekSchedule
-	summaries []academic.ClassroomRoomSummary
+	sched        campus.ClassroomWeekSchedule
+	summaries    []academic.ClassroomRoomSummary
+	detailOffset int
+	detailMax    int
+	detailPage   int
 
 	keys struct {
 		Area     key.Binding
@@ -196,6 +199,7 @@ func (s *Classroom) currentBuildingName() string {
 }
 
 func (s *Classroom) recomputeSummaries() {
+	s.detailOffset = 0
 	opts := academic.ClassroomScheduleOptions{MinSpan: s.minSpan}
 	if s.dayFilter > 0 {
 		s.summaries = academic.SummarizeDayClassrooms(s.sched.Rooms, s.dayFilter, opts)
@@ -305,16 +309,37 @@ func (s *Classroom) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.recomputeSummaries()
 		return s, nil
 	case key.Matches(msg, s.keys.Open):
+		s.detailOffset = 0
 		s.focus.Set(int(paneClassroomDetail))
 		return s, nil
 	}
 
+	if s.focus.Is(int(paneClassroomDetail)) {
+		switch msg.String() {
+		case "down", "j":
+			s.detailOffset++
+		case "up", "k":
+			s.detailOffset--
+		case "pgdown", "ctrl+d":
+			s.detailOffset += maxInt(1, s.detailPage)
+		case "pgup", "ctrl+u":
+			s.detailOffset -= maxInt(1, s.detailPage)
+		case "home":
+			s.detailOffset = 0
+		case "end":
+			s.detailOffset = s.detailMax
+		}
+		s.detailOffset = minInt(maxInt(0, s.detailOffset), s.detailMax)
+		return s, nil
+	}
 	if s.focus.Is(int(paneClassroomList)) {
 		switch {
 		case key.Matches(msg, s.keys.Up):
 			s.win.Move(-1, len(s.summaries))
+			s.detailOffset = 0
 		case key.Matches(msg, s.keys.Down):
 			s.win.Move(1, len(s.summaries))
+			s.detailOffset = 0
 		}
 	}
 	return s, nil
@@ -334,6 +359,9 @@ func (s *Classroom) Keys() []key.Binding {
 func (s *Classroom) View() string {
 	th := s.deps.Themes.Get()
 	if s.Width < 64 || s.Height < 14 {
+		if s.focus.Is(int(paneClassroomDetail)) {
+			return s.renderDetail(th, s.Width, s.Height)
+		}
 		return s.renderList(th, s.Width, s.Height)
 	}
 	widths := components.ColumnWidths(s.Width-1, []int{5, 4})
@@ -447,11 +475,29 @@ func (s *Classroom) renderDetail(th theme.Theme, width, height int) string {
 		lines = append(lines, components.Wrap(joined, inner)...)
 	}
 
+	// Card clips its body to the viewport. Keep all wrapped lines reachable by keyboard.
+	var rows []string
+	for _, line := range lines {
+		if line == "" {
+			rows = append(rows, "")
+			continue
+		}
+		rows = append(rows, components.Wrap(line, inner)...)
+	}
+	s.detailPage = maxInt(1, height-3)
+	s.detailMax = maxInt(0, len(rows)-s.detailPage)
+	s.detailOffset = minInt(maxInt(0, s.detailOffset), s.detailMax)
+	end := minInt(len(rows), s.detailOffset+s.detailPage)
+	footer := ""
+	if s.detailMax > 0 {
+		footer = fmt.Sprintf("↑↓ 翻看 · %d–%d/%d 行", s.detailOffset+1, end, len(rows))
+	}
 	return components.Card{
 		Icon:     th.Glyphs.Icons.Courses,
 		Title:    "教室占用详情",
 		Subtitle: fmt.Sprintf("%d / %d", s.win.Cursor+1, len(s.summaries)),
-		Body:     strings.Join(lines, "\n"),
+		Body:     strings.Join(rows[s.detailOffset:end], "\n"),
+		Footer:   footer,
 		Focused:  s.focus.Is(int(paneClassroomDetail)),
 		Width:    width,
 		Height:   height,
