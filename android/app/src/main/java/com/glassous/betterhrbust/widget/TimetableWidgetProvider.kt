@@ -335,9 +335,15 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 else -> course.tag
             }
             row.setTextViewText(R.id.widget_course_name,course.name)
-            row.setTextViewText(R.id.widget_course_detail,listOf(course.time,status).filter{it.isNotBlank()}.joinToString(" · "))
-            row.setTextViewText(R.id.widget_course_location,course.location)
-            row.setViewVisibility(R.id.widget_course_location,if(course.location.isBlank())android.view.View.GONE else android.view.View.VISIBLE)
+            val times = Regex("""\d{1,2}:\d{2}""").findAll(course.time).map { it.value }.toList()
+            val start = times.firstOrNull() ?: course.time
+            val end = times.getOrNull(1).orEmpty()
+            val supporting = listOf(course.location, status).filter { it.isNotBlank() }.joinToString(" · ")
+            row.setTextViewText(R.id.widget_course_detail, start)
+            row.setTextViewText(R.id.widget_course_end, end)
+            row.setViewVisibility(R.id.widget_course_end, if (end.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+            row.setTextViewText(R.id.widget_course_location, supporting)
+            row.setViewVisibility(R.id.widget_course_location, if (supporting.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
             val textSize=minOf((if(compact)12.5f else 13.5f)*scale,18f)
             val metaSize=minOf(11f*scale,15f)
             row.setTextViewTextSize(R.id.widget_course_name,android.util.TypedValue.COMPLEX_UNIT_DIP,textSize)
@@ -356,7 +362,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 }
             }
             ink(R.id.widget_course_name,course.cancelled)
-            ink(R.id.widget_course_detail,true);ink(R.id.widget_course_location,true)
+            ink(R.id.widget_course_detail,true);ink(R.id.widget_course_end,true);ink(R.id.widget_course_location,true)
             val colors=com.glassous.betterhrbust.core.ui.theme.CourseColorPalette
             val light=colors.cardColors(course.colorKey,false,muted=course.cancelled).accent.toArgb()
             val night=colors.cardColors(course.colorKey,true,muted=course.cancelled).accent.toArgb()

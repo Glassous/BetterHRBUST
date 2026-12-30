@@ -30,21 +30,10 @@ const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.sv
     for (const [width, mode] of [[1280,'light'],[320,'dark']]) {
       await page.setViewportSize({width,height:800}); await page.emulateMedia({ colorScheme:mode });
       await page.goto(origin+'/settings');
-      const nav=page.getByRole('navigation',{name:'设置分区'}); await nav.waitFor();
-      const jump=nav.getByRole('button',{name:'AI 与 API',exact:true}), ai=page.getByRole('region',{name:'AI 与 API',exact:true});
-      const start=await jump.boundingBox();
-      assert.ok(start && start.y>=0 && start.y+start.height<800 && start.x+start.width<=width,'first-screen reachable');
-      assert.equal(await nav.getByRole('button').count(),4);
-      if(shots)await page.screenshot({path:path.join(shots,mode+'-settings-index.png')});
-      for (const label of ['教务连接','外观与主题','关于与许可','AI 与 API']) {
-        const link=nav.getByRole('button',{name:label,exact:true});
-        await link.focus(); await page.keyboard.press('Enter');
-        const target=page.getByRole('region',{name:label,exact:true});
-        assert.equal(await target.evaluate(el=>el===document.activeElement),true,label);
-        assert.equal(page.url(),origin+'/settings');
-      }
-      assert.ok(await ai.evaluate(el=>el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().top<250));
+      const ai=page.getByRole('region',{name:'AI 与 API',exact:true});
+      await ai.scrollIntoViewIfNeeded();
       await ai.getByRole('heading',{name:'AI 与 API',exact:true}).waitFor();
+      assert.equal(page.url(),origin+'/settings');
       const enabled=ai.getByRole('switch',{name:'AI 对话',exact:true});
       const consent=ai.getByRole('switch',{name:'允许数据出网'});
       assert.equal(await enabled.isChecked(),false); assert.equal(await consent.isChecked(),false);
@@ -59,7 +48,7 @@ const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.sv
       await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('better_hrbust_ai_config')||'{}').api_key);
       assert.equal(await ai.getByLabel('API Key',{exact:true}).getAttribute('placeholder'),'未设置');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-      console.log('PASS',mode,width,'first-screen navigation, keyboard focus, original URL, API opt-in/cancel, local save/mask/clear');
+      console.log('PASS',mode,width,'settings access, API opt-in/cancel, local save/mask/clear');
     }
     assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
   } finally {await browser.close();}

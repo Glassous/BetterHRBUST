@@ -144,7 +144,7 @@ fun WearHomeScreen(
                             )
                         }
                     }
-                    snapshot.examOverlap?.takeIf { it.visibleAt(nowEpochMs) }?.let { overlap ->
+                    snapshot?.examOverlap?.takeIf { it.visibleAt(nowEpochMs) }?.let { overlap ->
                         item(key = "exam_overlap") {
                             Text(overlap.label, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurface)
                         }
@@ -161,7 +161,7 @@ fun WearHomeScreen(
                     item(key = "exam_sync_state") {
                         Text(
                             text = if (snapshot.upcomingExams.isEmpty()) WatchScheduleEvaluator.examEmptyLabel(snapshot)
-                            else "仅显示本机已知考试",
+                            else if (english) "Showing exams stored on this watch" else "仅显示本机已知考试",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

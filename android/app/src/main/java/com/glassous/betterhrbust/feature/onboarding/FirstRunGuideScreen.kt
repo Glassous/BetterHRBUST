@@ -60,7 +60,7 @@ private val GuidePage.hint: String get() = when (this) {
     GuidePage.EVALUATION -> "以后从「我的 → 教务工具」进入教学评价助手。"
     GuidePage.NEKOHUB -> "「概览」可重进社区。「我的 → 教务工具 → 资料查找」还能搜历年试卷。"
     GuidePage.AI -> "从导航栏的 AI 按钮打开教务助手，可对话或识别调课通知。"
-    GuidePage.PRIVACY -> "课表、成绩等教务缓存保存在本机。AI 输入发往所选服务。可在「我的 → 帮助与导览」重看导览。"
+    GuidePage.PRIVACY -> "课表、成绩等教务缓存保存在本机。AI 输入发往所选服务。可在「我的 → 关于与更新」重看导览。"
 }
 
 private val GuidePage.title: String get() = when (this) {
@@ -119,7 +119,7 @@ private fun GuidePage.entryPrompt(visibleTab: Int, entered: Boolean): String {
     return when (this) {
         GuidePage.EVALUATION -> "点击「教学评价助手」，查看待评课程。"
         GuidePage.NEKOHUB -> "点击 NekoHub 卡片，进入校园社区。"
-        GuidePage.AI -> "点击「AI 学业助手」里的「AI 模型设置」，可配置 DeepSeek 或兼容接口。"
+        GuidePage.AI -> "点击「教务工具」里的「AI 模型设置」，可配置 DeepSeek 或兼容接口。"
         else -> hint
     }
 }

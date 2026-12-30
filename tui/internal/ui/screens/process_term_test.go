@@ -39,8 +39,12 @@ func TestSelectedProcessTermNeverAdvancesOrInventsAWeek(t *testing.T) {
 			t.Fatal("previous semester should select the older sheet")
 		}
 		scr.Update(keyRune('h'))
+		if scr.semIdx != 0 {
+			t.Fatal("previous semester should wrap from oldest to newest")
+		}
+		scr.Update(keyRune('l'))
 		if scr.semIdx != 1 {
-			t.Fatal("oldest sheet must not wrap to newest")
+			t.Fatal("next semester should wrap from newest to oldest")
 		}
 		scr.Update(keyRune('l'))
 		if scr.semIdx != 0 {

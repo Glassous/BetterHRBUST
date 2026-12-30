@@ -373,6 +373,9 @@ internal fun TimetableGrid(
     var draggedCell by remember { mutableStateOf<TimetableCell?>(null) }
     // Root coordinates remain stable even when the scroll content, rows, or week changes.
     var dragFingerRoot by remember { mutableStateOf<Offset?>(null) }
+    var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragBlockWidth by remember { mutableStateOf(0.dp) }
+    var dragBlockHeight by remember { mutableStateOf(0.dp) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var viewportOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -380,7 +383,6 @@ internal fun TimetableGrid(
     var headerBottomRoot by remember { mutableFloatStateOf(0f) }
     val scrollState = rememberScrollState()
     val bottomInset = LocalBottomContentInset.current
-    val dragStripHeight = 52.dp * textScale.coerceIn(1f, 1.5f)
     var armedQuickAddCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     val isDragging = draggedCell != null
@@ -472,40 +474,39 @@ internal fun TimetableGrid(
     fun viewportRect() = TimetableInteractionPolicy.Rect(viewportOrigin.x, viewportOrigin.y,
         viewportOrigin.x + viewportSize.width, viewportOrigin.y + viewportSize.height)
     val bottomInsetPx = with(density) { bottomInset.toPx() }
-    val stripHeightPx = with(density) { dragStripHeight.toPx() }
     val latestBottomInsetPx by rememberUpdatedState(bottomInsetPx)
-    val latestStripHeightPx by rememberUpdatedState(stripHeightPx)
-    fun dragStripRect(): TimetableInteractionPolicy.Rect {
+    fun visibleGridRect(): TimetableInteractionPolicy.Rect {
         val v = viewportRect()
-        val bottom = (v.bottom - latestBottomInsetPx).coerceAtLeast(v.top)
-        return TimetableInteractionPolicy.Rect(v.left, (bottom-latestStripHeightPx).coerceAtLeast(v.top), v.right, bottom)
+        return TimetableInteractionPolicy.Rect(v.left, maxOf(v.top, headerBottomRoot), v.right, v.bottom - latestBottomInsetPx)
     }
-    fun visibleGridRect(dragging: Boolean): TimetableInteractionPolicy.Rect {
-        val v = viewportRect()
-        val bottom = if (dragging) dragStripRect().top else v.bottom - latestBottomInsetPx
-        return TimetableInteractionPolicy.Rect(v.left, maxOf(v.top, headerBottomRoot), v.right, bottom)
-    }
-    fun hitTestRoot(finger: Offset, dragging: Boolean): Pair<Int, Int>? {
+    fun hitTestRoot(finger: Offset): Pair<Int, Int>? {
         val bounds = latestRowBoundsPx
         val rowSlots = latestRows.slots
         if (gridSize.width <= 0 || gridSize.height <= 0 ||
             kotlin.math.abs(gridSize.height.toFloat() - (bounds.lastOrNull()?.second ?: 0f)) > 2f ||
             kotlin.math.abs(gridSize.width.toFloat() - latestDayWidthPx * latestDays.size) > latestDays.size.coerceAtLeast(2)) return null
         return TimetableInteractionPolicy.target(
-            TimetableInteractionPolicy.Point(finger.x, finger.y), gridRect(), visibleGridRect(dragging),
+            TimetableInteractionPolicy.Point(finger.x, finger.y), gridRect(), visibleGridRect(),
             latestDays, bounds.mapIndexed { i, b -> TimetableInteractionPolicy.Row(b.first,b.second,rowSlots[i].period) },
             latestDayWidthPx
         )?.let { it.day to it.period }
     }
-    fun hitTestTarget(posInGrid: Offset): Pair<Int, Int>? = hitTestRoot(gridOrigin + posInGrid, draggedCell != null)
+    fun hitTestTarget(posInGrid: Offset): Pair<Int, Int>? = hitTestRoot(gridOrigin + posInGrid)
 
-    val dragHoverTarget by remember { derivedStateOf { dragFingerRoot?.let { hitTestRoot(it, true) } } }
+    val dragHoverTarget by remember { derivedStateOf { dragFingerRoot?.let { hitTestRoot(it) } } }
     val latestMaxWeek by rememberUpdatedState(maxTeachingWeek)
-    val dragEdgeDir by remember { derivedStateOf {
-        dragFingerRoot?.let { finger ->
-            TimetableInteractionPolicy.weekDirection(TimetableInteractionPolicy.Point(finger.x, finger.y),
-                dragStripRect(), latestSelectedWeek, latestMaxWeek)
-        } ?: 0
+    val edgeWidthPx = with(density) { 28.dp.toPx() }
+    val dragEdgeDir by remember(edgeWidthPx) { derivedStateOf {
+        val finger = dragFingerRoot ?: return@derivedStateOf 0
+        val grid = gridRect()
+        val visible = visibleGridRect()
+        if (!visible.contains(TimetableInteractionPolicy.Point(finger.x, finger.y)) ||
+            finger.x < grid.left || finger.x >= grid.right) return@derivedStateOf 0
+        when {
+            finger.x <= grid.left + edgeWidthPx && latestSelectedWeek > 1 -> -1
+            finger.x >= grid.right - edgeWidthPx && latestSelectedWeek < latestMaxWeek -> 1
+            else -> 0
+        }
     } }
     val latestDragEdgeStep by rememberUpdatedState(onDragEdgeWeekStep)
     val latestEdgeDir by rememberUpdatedState(dragEdgeDir)
@@ -527,7 +528,7 @@ internal fun TimetableGrid(
         while (draggedCell != null && latestDragEnabled) {
             val finger = dragFingerRoot
             if (finger != null) {
-                val rect = visibleGridRect(true)
+                val rect = visibleGridRect()
                 val grid = gridRect()
                 val xBounded = TimetableInteractionPolicy.Rect(grid.left, rect.top, grid.right, rect.bottom)
                 val step = TimetableInteractionPolicy.scrollStep(TimetableInteractionPolicy.Point(finger.x,finger.y),
@@ -540,7 +541,7 @@ internal fun TimetableGrid(
         }
     }
 
-    data class HitCourseBlock(val cell: TimetableCell)
+    data class HitCourseBlock(val cell: TimetableCell, val topLeft: Offset, val width: Dp, val height: Dp)
 
     fun hitTestCourseBlock(posInGrid: Offset): HitCourseBlock? {
         val wPx = latestDayWidthPx
@@ -559,7 +560,7 @@ internal fun TimetableGrid(
             val topPx = with(density) { block.top.toPx() }
             val heightPx = with(density) { block.height.toPx() }
             if (posInGrid.x in leftPx..(leftPx + widthPx) && posInGrid.y in topPx..(topPx + heightPx)) {
-                return HitCourseBlock(block.cell)
+                return HitCourseBlock(block.cell, Offset(leftPx, topPx), with(density) { widthPx.toDp() }, block.height)
             }
         }
         return null
@@ -711,7 +712,7 @@ internal fun TimetableGrid(
                                         if (!latestDragEnabled) return@awaitEachGesture
                                         fun visibleSource(pos: Offset): HitCourseBlock? {
                                             val root = gridOrigin + pos
-                                            if (!visibleGridRect(false).contains(TimetableInteractionPolicy.Point(root.x, root.y))) return null
+                                            if (!visibleGridRect().contains(TimetableInteractionPolicy.Point(root.x, root.y))) return null
                                             return hitTestCourseBlock(pos)?.takeIf {
                                                 TimetableInteractionPolicy.movableSource(it.cell.isExam,it.cell.isMovedOut,it.cell.isCancelled)
                                             }
@@ -736,6 +737,9 @@ internal fun TimetableGrid(
                                         armedQuickAddCell = null
                                         val initialFinger = gridOrigin + long.position
                                         var movedEnough = false
+                                        dragGrabOffset = long.position - hit.topLeft
+                                        dragBlockWidth = hit.width
+                                        dragBlockHeight = hit.height
                                         dragFingerRoot = initialFinger
                                         latestDragStateChanged(true)
                                         try {
@@ -753,7 +757,7 @@ internal fun TimetableGrid(
                                                 change.consume()
                                                 if (!change.pressed) {
                                                     // Use the actual final UP sample, not a cached hover or accumulated delta.
-                                                    val target = hitTestRoot(finger, true)
+                                                    val target = hitTestRoot(finger)
                                                     val targetWeek = latestSelectedWeek
                                                     val valid = movedEnough && target != null && checkDragValid(cell, target.first, target.second)
                                                     draggedCell = null
@@ -1029,6 +1033,76 @@ internal fun TimetableGrid(
                             }
 
 
+                            // 拖拽到左右边缘时的跨周翻页提示条
+                            if (dragEdgeDir != 0) {
+                                val targetWeekHint = (selectedWeek + dragEdgeDir).coerceIn(1, maxTeachingWeek)
+                                Box(
+                                    modifier = Modifier
+                                        .zIndex(15f)
+                                        .align(if (dragEdgeDir < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                                        .fillMaxHeight()
+                                        .width(28.dp)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = (if (dragEdgeDir < 0) "‹" else "›") + "\n" + AppLocale.weekLabel(targetWeekHint, isEnglish()),
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            // 拖拽调课时的随指悬浮预览卡
+                            val floatingCell = draggedCell
+                            val finger = dragFingerRoot?.minus(gridOrigin)
+                            if (floatingCell != null && finger != null) {
+                                val previewPos = finger - dragGrabOffset
+                                val key = CourseColorPalette.keyOf(
+                                    floatingCell.courseName,
+                                    floatingCell.courseSeq,
+                                    floatingCell.courseId,
+                                    floatingCell.id
+                                )
+                                val colors = CourseColorPalette.cardColors(key = key, dark = isDark, muted = false)
+                                val shape = RoundedCornerShape(corner)
+                                Column(
+                                    modifier = Modifier
+                                        .zIndex(20f)
+                                        .offset { IntOffset(previewPos.x.roundToInt(), previewPos.y.roundToInt()) }
+                                        .width(dragBlockWidth)
+                                        .height(dragBlockHeight)
+                                        .graphicsLayer {
+                                            scaleX = 1.05f
+                                            scaleY = 1.05f
+                                            alpha = 0.94f
+                                        }
+                                        .shadow(14.dp, shape)
+                                        .clip(shape)
+                                        .background(colors.container)
+                                        .border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                                        .padding(horizontal = if (dense) BlockHorizontalPadding else 10.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = floatingCell.courseName,
+                                        fontSize = if (dense) 10.sp else 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.content,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = floatingCell.location.ifEmpty { L("待定", "TBA") },
+                                        fontSize = if (dense) 9.sp else 11.sp,
+                                        color = colors.content.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1133,66 +1207,7 @@ internal fun TimetableGrid(
                 )
             }
 
-            if (isDragging) {
-                // Dedicated previous/next week targets occupy their own strip, not ordinary cells.
-                Surface(shape = AppShapes.Card, tonalElevation = 3.dp,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset)
-                        .fillMaxWidth().height(dragStripHeight).zIndex(20f),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        val normal = MaterialTheme.colorScheme.onSurfaceVariant
-                        val hot = MaterialTheme.colorScheme.onPrimaryContainer
-                        Box(Modifier.weight(.3f).fillMaxHeight().background(
-                            if (dragEdgeDir < 0) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-                            contentAlignment = Alignment.Center) {
-                            Text(L("‹ 上周", "‹ Prev"), color = if (selectedWeek <= 1) normal.copy(alpha = .55f)
-                                else if (dragEdgeDir < 0) hot else normal, style = MaterialTheme.typography.labelLarge)
-                        }
-                        Column(Modifier.weight(.4f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(AppLocale.weekLabel(selectedWeek, isEnglish()), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text(L("悬停切周", "Hold to switch"), style = MaterialTheme.typography.labelSmall, color = normal)
-                        }
-                        Box(Modifier.weight(.3f).fillMaxHeight().background(
-                            if (dragEdgeDir > 0) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-                            contentAlignment = Alignment.Center) {
-                            Text(L("下周 ›", "Next ›"), color = if (selectedWeek >= maxTeachingWeek) normal.copy(alpha = .55f)
-                                else if (dragEdgeDir > 0) hot else normal, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-                val cell = draggedCell
-                if (cell != null) {
-                    val colors = CourseColorPalette.cardColors(CourseColorPalette.keyOf(
-                        cell.courseName, cell.courseSeq, cell.courseId, cell.id), dark = isDark, muted = false)
-                    val previewWidth = 148.dp.coerceAtMost(availableWidth * .48f)
-                    val previewHeight = 64.dp * textScale.coerceAtMost(1.3f)
-                    Surface(shape = AppShapes.InnerCard, color = colors.container, shadowElevation = 8.dp,
-                        modifier = Modifier.zIndex(21f).absoluteOffset {
-                            val finger = dragFingerRoot ?: viewportOrigin
-                            val position = TimetableInteractionPolicy.preview(
-                                TimetableInteractionPolicy.Point(finger.x, finger.y), visibleGridRect(true),
-                                previewWidth.toPx(), previewHeight.toPx(), 12.dp.toPx())
-                            IntOffset((position.x - viewportOrigin.x).roundToInt(), (position.y - viewportOrigin.y).roundToInt())
-                        }.size(previewWidth, previewHeight)
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary, AppShapes.InnerCard)) {
-                        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.Center) {
-                            Text(cell.courseName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-                                color = colors.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val target = dragHoverTarget
-                            val valid = target != null && checkDragValid(cell, target.first, target.second)
-                            val englishPreview = isEnglish()
-                            Text(when {
-                                dragEdgeDir != 0 -> L("悬停切周", "Hold to switch")
-                                target == null -> L("移到课表格内", "Move into grid")
-                                valid && target != null -> if (englishPreview) "${AppLocale.weekdayShort(target.first, true)} · ${if (sectionMode == SectionMode.COMBINE) "B" else "P"}${target.second}" else "周${DayShortNames[target.first-1]} · 第${target.second}${if (sectionMode == SectionMode.COMBINE) "大节" else "节"}"
-                                else -> L("原位置", "Origin")
-                            }, style = MaterialTheme.typography.labelSmall, color = colors.content,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
+
         }
 }
 

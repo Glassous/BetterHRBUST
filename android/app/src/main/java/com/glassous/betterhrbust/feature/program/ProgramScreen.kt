@@ -288,12 +288,9 @@ internal fun CurriculumGroupCard(presentation: ProgramGroupPresentation) {
     val collapsedDesc = L("已收起", "Collapsed")
     Card(modifier = Modifier.fillMaxWidth(), shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.fillMaxWidth()
-                    .clickable(enabled = group.courses.isNotEmpty(), role = Role.Button) { expanded = !expanded }
-                    .semantics { if (group.courses.isNotEmpty()) stateDescription = if (expanded) expandedDesc else collapsedDesc }
-                    .heightIn(min = 48.dp),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -308,11 +305,7 @@ internal fun CurriculumGroupCard(presentation: ProgramGroupPresentation) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (group.courses.isNotEmpty()) Icon(
-                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) L("收起课程", "Collapse courses") else L("展开课程", "Expand courses"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+
             }
             val requirement = listOfNotNull(
                 presentation.requiredCredits?.let { L("${trimCredits(it)} 学分", "${trimCredits(it)} cr") },
@@ -329,6 +322,23 @@ internal fun CurriculumGroupCard(presentation: ProgramGroupPresentation) {
                     color = if (presentation.creditQualified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
+            }
+            if (group.courses.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .semantics { stateDescription = if (expanded) expandedDesc else collapsedDesc }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        if (expanded) L("收起课组内课程", "Hide Courses")
+                        else L("查看课组内课程（${group.courses.size} 门）", "View Courses (${group.courses.size})"),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                }
             }
             AnimatedVisibility(visible = expanded && group.courses.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

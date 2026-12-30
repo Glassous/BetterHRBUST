@@ -71,6 +71,17 @@
           </template>
           <div class="space-y-3.5">
             <template v-if="cat.group">
+              <div
+                v-if="cat.gap?.creditGap != null && cat.group.requiredCredits > 0"
+                class="h-2.5 overflow-hidden rounded-full bg-[var(--md-sys-color-surface-container-low)]"
+                aria-hidden="true"
+              >
+                <div
+                  class="h-full rounded-full"
+                  :class="cat.gap.state === 'met' ? 'bg-[var(--app-color-success)]' : 'bg-[var(--md-sys-color-primary)]'"
+                  :style="{ width: `${Math.max(0, Math.min(100, (1 - cat.gap.creditGap / cat.group.requiredCredits) * 100))}%` }"
+                />
+              </div>
               <p class="text-base font-semibold leading-snug text-[var(--md-sys-color-on-surface)]">
                 {{ cat.gap ? gapLabel(cat.gap) : t('program.noPublishedScores') }}
               </p>
@@ -84,7 +95,7 @@
             <div v-if="(cat.group?.courses || []).length > 0" class="pt-2.5 border-t border-[var(--app-color-outline-hairline)]">
               <button
                 type="button"
-                class="min-h-11 w-full flex items-center justify-between py-1 text-[13px] font-medium text-[var(--md-sys-color-primary)] hover:underline cursor-pointer select-none"
+                class="min-h-[44px] w-full flex items-center justify-between py-1 text-[13px] font-medium text-[var(--md-sys-color-primary)] hover:underline cursor-pointer select-none"
                 :aria-expanded="expandedCategories.has(cat.key)"
                 @click="toggleExpand(cat.key)"
               >

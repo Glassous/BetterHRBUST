@@ -1,20 +1,25 @@
 <template>
   <div class="space-y-6">
-    <UiCard>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_9rem_auto] items-center gap-2.5">
+    <UiCard :title="t('courseSearch.title')">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <UiSelect
+          v-model="keywordType"
+          :items="typeItems"
+          :aria-label="t('courseSearch.fieldAria')"
+          custom-class="lg:w-[150px] shrink-0"
+        />
         <UiInput
           v-model="keyword"
           clearable
           :aria-label="t('courseSearch.keywordAria')"
           :placeholder="keywordType === 'pcourseid' ? t('courseSearch.placeholderCode') : t('courseSearch.placeholderName')"
-          custom-class="col-span-2 sm:col-span-1"
+          custom-class="min-w-0 flex-1"
           @enter="submit"
         >
           <template #prefix>
             <Icon name="search" customClass="w-4 h-4" />
           </template>
         </UiInput>
-        <UiSelect v-model="keywordType" :items="typeItems" :aria-label="t('courseSearch.fieldAria')" />
         <UiButton :loading="loading" custom-class="shrink-0" @click="submit">{{ t('courseSearch.query') }}</UiButton>
       </div>
 
@@ -50,26 +55,8 @@
         {{ notice || t('courseSearch.empty') }}
       </div>
 
-      <div v-else class="catalog-results">
-        <ul class="catalog-compact divide-y divide-[var(--app-color-outline-hairline)]">
-          <li v-for="course in items" :key="`${course.code}-${course.name}`">
-            <button
-              type="button"
-              :aria-label="detailLabel(course)"
-              class="flex w-full items-center gap-3 py-3.5 text-left rounded-[var(--md-sys-shape-corner-small)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)]"
-              @click="openCourse(course)"
-            >
-              <span class="flex min-w-0 flex-1 flex-col gap-1">
-                <span class="font-mono text-xs text-[var(--md-sys-color-on-surface-variant)] break-all">{{ course.code }}</span>
-                <span class="font-semibold leading-snug text-[var(--md-sys-color-on-surface)] [overflow-wrap:anywhere]">{{ course.name || course.code }}</span>
-                <span v-if="course.department" class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] [overflow-wrap:anywhere]">{{ course.department }}</span>
-                <span v-if="course.credit || course.hours || course.exam" class="text-xs num-tabular text-[var(--md-sys-color-on-surface-variant)]">{{ courseFacts(course) }}</span>
-              </span>
-              <Icon name="chevron-right" customClass="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-            </button>
-          </li>
-        </ul>
-        <table class="catalog-wide w-full text-[13px]">
+      <div v-else class="catalog-results overflow-x-auto">
+        <table class="w-full min-w-[720px] text-[13px]">
           <caption class="sr-only">{{ t('courseSearch.tableCaption') }}</caption>
           <thead>
             <tr class="text-left text-[12px] text-[var(--app-color-on-surface-muted)] border-b border-[var(--app-color-outline-hairline)]">
@@ -143,9 +130,7 @@ const modalVisible = ref(false);
 const selectedCourse = ref(null);
 
 const detailLabel = course => t('courseSearch.detailAria', { name: course.name || course.code });
-const courseFacts = course => [
-  course.credit && t('course.creditsCount', { n: course.credit }), course.hours && t('course.hoursCount', { n: course.hours }), course.exam
-].filter(Boolean).join(' · ');
+
 
 const resultSubtitle = computed(() => {
   if (loading.value) return t('courseSearch.searching');
@@ -184,13 +169,3 @@ function openCourse(course) {
   modalVisible.value = true;
 }
 </script>
-
-<style scoped>
-/* The sidebar can leave a tablet-sized window with a phone-width results pane. */
-.catalog-results { container-type: inline-size; }
-.catalog-wide { display: none; }
-@container (min-width: 44rem) {
-  .catalog-compact { display: none; }
-  .catalog-wide { display: table; }
-}
-</style>

@@ -18,7 +18,7 @@ func buildLoginView(c *ui.Context, s *app.State) {
 	s.EnsureLoginCaptcha()
 	pageContainer(c, &s.LoginScroll, func() {
 		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-			ui.Column(c).MaxWidth(560).FillWidth().MinWidth(0).Gap(14).Children(func() {
+			ui.Column(c).MaxWidth(580).FillWidth().MinWidth(0).Gap(16).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
 					if bmp := assets.AppLogoBitmap(); bmp != nil {
 						md3e.Image(c.Key("login-brand-logo"), bmp, md3e.ImageOptions{Width: 48, Height: 48, Fit: ui.Contain, Label: "BetterHRBUST"})

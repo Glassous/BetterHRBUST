@@ -193,14 +193,14 @@ func (s *Process) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.search.Open(i18n.Text(s.deps.Locale(), "筛选班级/校区", "Filter class/campus"))
 		return s, nil
 	case key.Matches(msg, s.keys.PrevSem):
-		if s.semIdx+1 < len(s.data.Semesters) {
-			s.semIdx++
+		if count := len(s.data.Semesters); count > 0 {
+			s.semIdx = (s.semIdx + 1) % count
 			s.applyFilter(true)
 		}
 		return s, nil
 	case key.Matches(msg, s.keys.NextSem):
-		if s.semIdx > 0 {
-			s.semIdx--
+		if count := len(s.data.Semesters); count > 0 {
+			s.semIdx = (s.semIdx - 1 + count) % count
 			s.applyFilter(true)
 		}
 		return s, nil

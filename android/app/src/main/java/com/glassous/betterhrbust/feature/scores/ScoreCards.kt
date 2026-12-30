@@ -2,6 +2,8 @@ package com.glassous.betterhrbust.feature.scores
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -209,55 +211,53 @@ internal fun ScoreCourseCard(
         colors = CardDefaults.cardColors(containerColor = container,
             contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface)
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            val stack = ScorePresentation.stackCard(maxWidth.value, LocalDensity.current.fontScale)
-            val grade: @Composable () -> Unit = {
-                Text(
-                    AppLocale.localizedScoreText(ScorePresentation.displayScore(item), english), style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when (status) {
-                        ScorePhase.FAILED -> colors.error
-                        ScorePhase.PENDING -> colors.onSurfaceVariant
-                        ScorePhase.PASSED -> if (selected) colors.onPrimaryContainer else colors.primary
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(item.courseName.ifBlank { L("未命名课程", "Untitled Course") },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    AnimatedVisibility(visible = status != ScorePhase.PASSED,
+                        enter = fadeIn() + scaleIn(initialScale = .85f)) {
+                        val failed = status == ScorePhase.FAILED
+                        MetricPill(
+                            if (failed) L("未通过", "Failed") else L("待出分", "Pending"),
+                            if (failed) colors.errorContainer else colors.surfaceContainerHigh,
+                            if (failed) colors.onErrorContainer else colors.onSurfaceVariant
+                        )
                     }
-                )
-            }
-            val title: @Composable (Modifier) -> Unit = { m ->
-                Text(item.courseName.ifBlank { L("未命名课程", "Untitled Course") }, modifier = m,
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            val badges: @Composable () -> Unit = {
-                if (status != ScorePhase.PASSED) MetricPill(status.label,
-                    if (status == ScorePhase.FAILED) colors.errorContainer else colors.surfaceContainerHigh,
-                    if (status == ScorePhase.FAILED) colors.onErrorContainer else colors.onSurfaceVariant)
-                if (recordCount > 1) MetricPill(L("$recordCount 条记录合并", "$recordCount merged"), colors.secondaryContainer, colors.onSecondaryContainer)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (stack) {
-                    title(Modifier.fillMaxWidth())
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.align(Alignment.CenterVertically)) { grade() }
-                        badges()
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-                        title(Modifier.weight(1f))
-                        Box(Modifier.widthIn(max = 112.dp)) { grade() }
-                    }
-                    if (status != ScorePhase.PASSED || recordCount > 1) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) { badges() }
+                    AnimatedVisibility(visible = recordCount > 1,
+                        enter = fadeIn() + scaleIn(initialScale = .85f)) {
+                        MetricPill(L("$recordCount 条记录合并", "$recordCount merged"),
+                            colors.secondaryContainer, colors.onSecondaryContainer)
                     }
                 }
                 Text(
-                    listOf(GpaCalculator.semesterLabel(item.year,item.term),
+                    listOf(GpaCalculator.semesterLabel(item.year, item.term),
                         AppLocale.localizedCourseProperty(item.property.trim(), english),
                         L("${ScorePresentation.credit(item.credit)} 学分", "${ScorePresentation.credit(item.credit)} cr"))
                         .filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                )
+            }
+            val (badgeColor, badgeText) = when (status) {
+                ScorePhase.FAILED -> colors.errorContainer to colors.error
+                ScorePhase.PENDING -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+                ScorePhase.PASSED -> colors.primaryContainer to colors.onPrimaryContainer
+            }
+            Surface(shape = AppShapes.Pill, color = badgeColor, contentColor = badgeText) {
+                Text(
+                    AppLocale.localizedScoreText(ScorePresentation.displayScore(item), english),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.widthIn(max = 140.dp).padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
         }

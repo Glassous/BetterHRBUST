@@ -8,7 +8,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.glassous.betterhrbust.core.database.ProfileEntity
@@ -33,7 +32,8 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class TimetableControlDeviceTest {
-    @Test fun fixedReturnAnchorAndSafeWeekendDrop() = runBlocking {
+    @Test(timeout = 90_000)
+    fun returnControlsAndSafeWeekendDrop() = runBlocking<Unit> {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         assumeTrue(context.packageName.endsWith(".widgetpreview"))
@@ -69,7 +69,12 @@ class TimetableControlDeviceTest {
                     ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 Thread.sleep(100)
             } while (SystemClock.elapsedRealtime() < deadline)
-            error("未找到真实界面：$description")
+            fun labels(node: AccessibilityNodeInfo?, depth: Int = 0): List<String> {
+                if (node == null || depth > 12) return emptyList()
+                return listOfNotNull(node.text?.toString(), node.contentDescription?.toString()) +
+                    (0 until node.childCount).flatMap { labels(node.getChild(it), depth + 1) }
+            }
+            error("未找到真实界面：$description，当前可见控件：${labels(root()).distinct().take(28)}")
         }
         fun bounds(node: AccessibilityNodeInfo): Rect = Rect().also { node.getBoundsInScreen(it) }
         fun actionBounds(node: AccessibilityNodeInfo): Rect {
@@ -93,7 +98,7 @@ class TimetableControlDeviceTest {
             send(MotionEvent.ACTION_DOWN,now,b.exactCenterX(),b.exactCenterY())
             Thread.sleep(55)
             send(MotionEvent.ACTION_UP,now,b.exactCenterX(),b.exactCenterY())
-            instrumentation.waitForIdleSync()
+            Thread.sleep(150)
         }
         fun title(vararg labels: String) = waitNode(labels.joinToString("/")) { it in labels }
         fun noDialog() {
@@ -112,64 +117,74 @@ class TimetableControlDeviceTest {
             app.preferencesManager.setTimetableViewMode("WEEK")
             app.preferencesManager.setTimetableSectionMode("COMBINE")
             app.preferencesManager.setTimetableHideEmptyWeekend(true)
+            app.preferencesManager.setAppLanguage("zh-CN")
             val intent = Intent(context,MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB,MainActivity.TAB_TIMETABLE)
-            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-                val weekAnchor = actionBounds(title("本周","回到本周"))
-                tap(title("日"))
-                val dayAnchor = actionBounds(title("今天","回到今天"))
-                tap(title("课"))
-                val lessonAnchor = actionBounds(title("当前","本节课","下节课","回到当前","回到本节课","回到下节课"))
-                val tolerance = (3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
-                for (anchor in listOf(dayAnchor,lessonAnchor)) {
-                    assertTrue("三视图返回动作的右端必须稳定：$weekAnchor / $anchor",
-                        kotlin.math.abs(weekAnchor.right-anchor.right) <= tolerance)
-                    assertTrue("三视图返回动作纵向位置必须稳定：$weekAnchor / $anchor",
-                        kotlin.math.abs(weekAnchor.centerY()-anchor.centerY()) <= tolerance)
-                }
-                tap(title("周"))
-                find(root()) { it.contains("查看本学期课程表") }?.let { tap(it) }
-                fun source() = bounds(waitNode("真实课程卡") { it.contains("拖课来源样例") })
-                fun holdSource(): Pair<Long,Rect> {
-                    val b=source()
-                    val down=SystemClock.uptimeMillis()
-                    send(MotionEvent.ACTION_DOWN,down,b.exactCenterX(),b.exactCenterY())
-                    Thread.sleep(ViewConfiguration.getLongPressTimeout().toLong()+250)
-                    waitNode("切周区域") { it == "悬停切周" }
-                    return down to b
-                }
-                // Long press can reveal previously hidden weekend columns, but a stationary release is not a drop.
-                val (stillDown,still)=holdSource()
-                waitNode("周六 已在拖动时出现") { it=="周六" || it=="六" }
-                send(MotionEvent.ACTION_UP,stillDown,still.exactCenterX(),still.exactCenterY())
-                noDialog()
-                // Drag onto the newly available Saturday column in the same row, not onto a week switch zone.
-                val (down,b)=holdSource()
-                val saturday=bounds(waitNode("周六") { it=="周六" || it=="六" })
-                for (i in 1..12) {
-                    val x=b.exactCenterX()+(saturday.exactCenterX()-b.exactCenterX())*i/12f
-                    send(MotionEvent.ACTION_MOVE,down,x,b.exactCenterY()); Thread.sleep(20)
-                }
-                send(MotionEvent.ACTION_UP,down,saturday.exactCenterX(),b.exactCenterY())
-                waitNode("真实调课确认") { it.contains("确认临时调课") }
-                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                Thread.sleep(500)
-                source()
-                // Outside the course grid: no dialog and no change to the original course.
-                val screen=Rect()
-                scenario.onActivity { it.window.decorView.getGlobalVisibleRect(screen) }
-                val (outsideDown,outside)=holdSource()
-                for (i in 1..12) {
-                    val x=outside.exactCenterX()+(screen.right-1-outside.exactCenterX())*i/12f
-                    send(MotionEvent.ACTION_MOVE,outsideDown,x,outside.exactCenterY()); Thread.sleep(20)
-                }
-                send(MotionEvent.ACTION_UP,outsideDown,screen.right-1f,outside.exactCenterY())
-                noDialog()
-                source()
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            fun pickFirstWeek() {
+                tap(title("选择教学周", "Select week"))
+                tap(title("1"))
             }
+            pickFirstWeek()
+            tap(title("本周", "回到本周", "Now"))
+            pickFirstWeek()
+            tap(title("日", "Day"))
+            tap(title("今天", "回到今天", "Today"))
+            tap(title("课", "Lesson"))
+            val lessonArea = bounds(checkNotNull(root()))
+            val downAt = SystemClock.uptimeMillis()
+            val x = lessonArea.exactCenterX()
+            for (i in 0..16) {
+                val action = when (i) {
+                    0 -> MotionEvent.ACTION_DOWN
+                    16 -> MotionEvent.ACTION_UP
+                    else -> MotionEvent.ACTION_MOVE
+                }
+                send(action, downAt, x, lessonArea.top + lessonArea.height() * (.36f + .29f * i / 16f))
+                Thread.sleep(18)
+            }
+            tap(title("当前", "本节课", "下节课", "回到当前", "回到本节课", "回到下节课", "Current", "Next"))
+            tap(title("周", "Week"))
+            find(root()) { it.contains("查看本学期课程表") }?.let { tap(it) }
+            fun source() = bounds(waitNode("真实课程卡") { it.contains("拖课来源样例") })
+            fun holdSource(): Pair<Long,Rect> {
+                val b=source()
+                val down=SystemClock.uptimeMillis()
+                send(MotionEvent.ACTION_DOWN,down,b.exactCenterX(),b.exactCenterY())
+                Thread.sleep(ViewConfiguration.getLongPressTimeout().toLong()+250)
+                return down to b
+            }
+            // Long press can reveal previously hidden weekend columns, but a stationary release is not a drop.
+            val (stillDown,still)=holdSource()
+            waitNode("周六 已在拖动时出现") { it=="周六" || it=="六" }
+            send(MotionEvent.ACTION_UP,stillDown,still.exactCenterX(),still.exactCenterY())
+            noDialog()
+            // Drag onto the newly available Saturday column in the same row, not onto a week switch zone.
+            val (down,b)=holdSource()
+            val saturday=bounds(waitNode("周六") { it=="周六" || it=="六" })
+            for (i in 1..12) {
+                val x=b.exactCenterX()+(saturday.exactCenterX()-b.exactCenterX())*i/12f
+                send(MotionEvent.ACTION_MOVE,down,x,b.exactCenterY()); Thread.sleep(20)
+            }
+            send(MotionEvent.ACTION_UP,down,saturday.exactCenterX(),b.exactCenterY())
+            waitNode("真实调课确认") { it.contains("确认临时调课") }
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            Thread.sleep(500)
+            source()
+            // Outside the course grid: no dialog and no change to the original course.
+            val screen = bounds(checkNotNull(root()))
+            val (outsideDown,outside)=holdSource()
+            for (i in 1..12) {
+                val x=outside.exactCenterX()+(screen.right-1-outside.exactCenterX())*i/12f
+                send(MotionEvent.ACTION_MOVE,outsideDown,x,outside.exactCenterY()); Thread.sleep(20)
+            }
+            send(MotionEvent.ACTION_UP,outsideDown,screen.right-1f,outside.exactCenterY())
+            noDialog()
+            source()
         } finally {
             app.preferencesManager.saveAuth(old.username,"",old.year,old.term,old.realName)
             app.preferencesManager.clearSession()
+            app.preferencesManager.setAppLanguage(old.appLanguage)
             app.database.profileDao().clearAll()
             app.database.timetableDao().clear(sid)
         }

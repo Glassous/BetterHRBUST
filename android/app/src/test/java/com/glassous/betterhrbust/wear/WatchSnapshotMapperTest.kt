@@ -68,10 +68,15 @@ class WatchSnapshotMapperTest {
             semesterCoursesFinished = true,
             hasUpcomingExams = false,
             isWinterHoliday = true,
-            message = ""
+            message = "",
+            examHistoryComplete = true
         )
         val mapped = WatchSnapshotMapper.fromWidgetSnapshot(snapshot)
         assertEquals(WatchSnapshot.HOLIDAY_WINTER, mapped.holidayState)
+        assertEquals(true, mapped.examHistoryComplete)
+        val unverified = WatchSnapshotMapper.fromWidgetSnapshot(snapshot.copy(examHistoryComplete = false))
+        assertEquals(WatchSnapshot.HOLIDAY_FINISHED, unverified.holidayState)
+        assertEquals(false, unverified.examHistoryComplete)
     }
 
     @Test

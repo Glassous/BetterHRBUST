@@ -510,27 +510,45 @@ struct ClassroomsView: View {
                         let list = ClassroomSlotList(minimum: minSpan, all: all)
                         let expanded = expandedRoom == room.id
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(room.name).font(.subheadline.weight(.semibold))
-                            if list.matches.isEmpty {
-                                Text(list.emptyDescription).font(.subheadline).foregroundStyle(.secondary)
-                            } else {
-                                let periods = list.visible(expanded: expanded).map(ClassroomSlotList.label)
-                                Text(periods.joined(separator: " · "))
-                                    .font(.subheadline.monospacedDigit())
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if list.matches.count > 2 {
-                                    Button(expanded ? L10n.t("收起时段", "Hide Slots") : (L10n.isEnglish ? "Show \(list.matches.count - 2) more" : "展开其余 \(list.matches.count - 2) 段")) {
-                                        expandedRoom = expanded ? nil : room.id
-                                    }
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(minHeight: 44)
-                                    .accessibilityHint(L10n.isEnglish ? "Show or hide free slots for \(room.name)" : "查看或收起" + room.name + "的空闲时段")
+                            HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(room.name).font(.subheadline.weight(.semibold))
+                                    let occupied = room.occupancy.filter { $0.day == d }.count
+                                    Text(L10n.isEnglish ? "\(occupied) occupied periods" : "已排 \(occupied) 节")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                 }
+                                Spacer()
+                                if list.matches.isEmpty {
+                                    StatusPill(text: list.emptyDescription, color: .secondary)
+                                } else {
+                                    VStack(alignment: .trailing, spacing: 4) {
+                                        ForEach(list.matches.prefix(2)) { slot in
+                                            StatusPill(text: ClassroomSlotList.label(slot), color: AppTheme.emerald)
+                                        }
+                                    }
+                                }
+                            }
+                            if list.matches.count > 2 {
+                                if expanded {
+                                    Text(list.matches.dropFirst(2).map(ClassroomSlotList.label).joined(separator: " · "))
+                                        .font(.subheadline.monospacedDigit())
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Button(expanded ? L10n.t("收起时段", "Hide Slots") : (L10n.isEnglish ? "Show \(list.matches.count - 2) more" : "展开其余 \(list.matches.count - 2) 段")) {
+                                    expandedRoom = expanded ? nil : room.id
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 44)
+                                .accessibilityHint(L10n.isEnglish ? "Show or hide free slots for \(room.name)" : "查看或收起" + room.name + "的空闲时段")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(
+                            list.matches.isEmpty ? Color(.tertiarySystemGroupedBackground) : AppTheme.emerald.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
                     }
                     if filteredRooms.count > slotRoomLimit {
                         Button(L10n.isEnglish ? "Show \(min(30, filteredRooms.count - slotRoomLimit)) more rooms" : "再显示 \(min(30, filteredRooms.count - slotRoomLimit)) 间教室") {

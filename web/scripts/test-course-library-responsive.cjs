@@ -12,7 +12,7 @@ const html = '<table><tr><th>课程号</th><th>课程名</th><th>学分</th><th>
   + '<tr><td>CS102</td><td>系统实践</td><td>1</td><td>16</td><td>计算机学院</td><td>考查</td></tr></table>';
 const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml'};
 
-test('course library: compact list and wide table open the same accessible details', async () => {
+test('course library: results table supports keyboard navigation on narrow and wide screens', async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
   try {
     for (const width of [320,390,900,1440]) {
@@ -44,13 +44,14 @@ test('course library: compact list and wide table open the same accessible detai
       await page.getByRole('button',{name:'查询',exact:true}).click();
       await page.getByText('共 2 门课程').waitFor();
       const button = page.getByRole('button',{name:'查看课程详情：'+longName,exact:true});
-      assert.equal(await button.count(),1,'hidden alternate layout must not add another tab stop');
-      const tableVisible=await page.getByRole('table').count()>0;
-      if(width===1440) assert.equal(tableVisible,true);
-      if(width<=390) assert.equal(tableVisible,false);
-      const available= await button.evaluate(el=>el.closest('.catalog-results').clientWidth);
-      assert.equal(tableVisible,available>=704);
-      assert.equal(await button.evaluate(el=>el.closest('.catalog-results').scrollWidth<=el.closest('.catalog-results').clientWidth),true);
+      assert.equal(await button.count(),1,'each result must have one detail action');
+      assert.equal(await page.getByRole('table').count(),1);
+      if (width <= 390) {
+        assert.equal(await button.evaluate(el => {
+          const container = el.closest('.catalog-results');
+          return container.scrollWidth > container.clientWidth && getComputedStyle(container).overflowX === 'auto';
+        }),true,'narrow layout scrolls the table inside the page');
+      }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       if (process.env.COURSE_AUDIT_DIR) await page.screenshot({path:path.join(process.env.COURSE_AUDIT_DIR,'library-'+width+'.png')});
       for(let i=0; i<8 && !(await button.evaluate(el=>el===document.activeElement)); i++) await page.keyboard.press('Tab');

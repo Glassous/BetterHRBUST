@@ -176,7 +176,7 @@ test('培养方案实际入口：课组达到学分仍缺一门，同名异号�
           name: '查看课组内课程（2 门）'
         });
         assert.equal(await button.getAttribute('aria-expanded'), 'false');
-        assert.ok((await button.boundingBox()).height >= 44);
+        assert.ok(await button.evaluate(el => el.offsetHeight >= 44));
         await button.click();
         assert.equal(
           await page

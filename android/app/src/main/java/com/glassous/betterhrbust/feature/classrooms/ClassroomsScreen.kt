@@ -576,22 +576,21 @@ fun ClassroomsScreen(
                             shape = AppTextFieldShape
                         )
 
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
-                            verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            (1..3).forEach { span ->
-                                FilterChip(selected=minSpan==span,onClick={ minSpan=span },
-                                    label={Text(L("连续≥${span}节", "≥${span} periods"),style=MaterialTheme.typography.labelMedium)},
-                                    shape=AppShapes.Pill,modifier=Modifier.heightIn(min=48.dp),
-                                    colors=FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor=MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor=MaterialTheme.colorScheme.onPrimary))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(1, 2, 3)) { span ->
+                                FilterChip(
+                                    selected = minSpan == span, onClick = { minSpan = span },
+                                    label = { Text(L("连续≥${span}节", "≥${span} periods")) },
+                                    shape = AppShapes.Pill
+                                )
                             }
-                            FilterChip(selected=onlyFree,onClick={ onlyFree=!onlyFree },
-                                label={Text(L("只看满足条件", "Matching only"),style=MaterialTheme.typography.labelMedium)},
-                                shape=AppShapes.Pill,modifier=Modifier.heightIn(min=48.dp),
-                                colors=FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor=MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor=MaterialTheme.colorScheme.onPrimary))
+                            item {
+                                FilterChip(
+                                    selected = onlyFree, onClick = { onlyFree = !onlyFree },
+                                    label = { Text(L("只看满足条件", "Matching only")) },
+                                    shape = AppShapes.Pill
+                                )
+                            }
                         }
 
                         when {
@@ -1107,24 +1106,49 @@ private fun RoomFreeRow(item: RoomSummary,threshold: Int) {
     Surface(shape=AppShapes.InnerCard,color=container,contentColor=title,modifier=Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
             verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Text(item.room.name,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,color=title)
-            val metadata=buildList {
-                add(item.room.roomType.ifBlank { "类型未知" })
-                if(item.room.seats>0) add("${item.room.seats} 座")
-                if(item.expectedDays.size>1&&!item.complete) add("已知 ${item.knownDays.size}/${item.expectedDays.size} 天")
-                if(item.occupiedCount>0) add("已知占用 ${item.occupiedCount} 节")
-            }.joinToString(" · ")
-            Text(metadata,style=MaterialTheme.typography.labelMedium,color=meta)
-            if(labels.isEmpty()) {
-                Text(ClassroomAvailability.statusLabel(item.status,threshold),style=MaterialTheme.typography.labelLarge,color=meta)
-            } else {
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    (if(expanded)labels else labels.take(2)).forEach { FreeSlotChip(it) }
+            val metadata = buildList {
+                add(item.room.roomType.ifBlank { L("类型未知", "Unknown type") })
+                if (item.room.seats > 0) add(L("${item.room.seats} 座", "${item.room.seats} seats"))
+                if (item.expectedDays.size > 1 && !item.complete) {
+                    add(L("已知 ${item.knownDays.size}/${item.expectedDays.size} 天",
+                        "${item.knownDays.size}/${item.expectedDays.size} days confirmed"))
                 }
-                if(labels.size>2) {
-                    TextButton(onClick={expanded=!expanded},modifier=Modifier.heightIn(min=48.dp)) {
-                        Text(if(expanded) L("收起其余空档", "Hide extra slots") else L("展开其余 ${labels.size-2} 个空档", "Show ${labels.size-2} more slots"),color=title)
+                if (item.occupiedCount > 0) add(L("已知占用 ${item.occupiedCount} 节", "${item.occupiedCount} occupied periods"))
+            }.joinToString(" · ")
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.room.name, style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold, color = title)
+                    Text(metadata, style = MaterialTheme.typography.labelMedium, color = meta)
+                }
+                if (labels.isEmpty()) {
+                    Text(ClassroomAvailability.statusLabel(item.status, threshold),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium, color = meta)
+                } else {
+                    FlowRow(
+                        modifier = Modifier.weight(1f, fill = false),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        labels.take(2).forEach { FreeSlotChip(it) }
                     }
+                }
+            }
+            if (labels.size > 2) {
+                if (expanded) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        labels.drop(2).forEach { FreeSlotChip(it) }
+                    }
+                }
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (expanded) L("收起其余空档", "Hide extra slots")
+                        else L("展开其余 ${labels.size - 2} 个空档", "Show ${labels.size - 2} more slots"), color = title)
                 }
             }
         }

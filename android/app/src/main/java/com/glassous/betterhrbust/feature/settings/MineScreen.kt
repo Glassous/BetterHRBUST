@@ -594,77 +594,6 @@ internal fun MineScreen(
                     }
                 }
 
-                // 帮助与配置入口靠前，方便首次使用后的再次发现。
-                item(key = MineSection.HELP.key) {
-                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel(L("帮助与导览", "Help & Guide"))
-                        TonalSurfaceCard(
-                            shape = AppShapes.Card,
-                            containerColor = surfaceCardColor,
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) {
-                            MineActionRow(
-                                icon = Icons.Outlined.LibraryBooks,
-                                title = L("功能导览", "Feature Guide"),
-                                subtitle = L("快速了解应用主要功能", "Quick tour of key features"),
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onOpenFirstRunGuide
-                            )
-                            MineActionRow(
-                                icon = Icons.Outlined.Feedback,
-                                title = L("意见反馈", "Feedback"),
-                                subtitle = L("提交使用中遇到的问题、建议或数据偏差", "Report bugs, ideas, or data mismatches"),
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
-                                onClick = onFeedback
-                            )
-                        }
-                    }
-                }
-
-                item(key = MineSection.AI.key) {
-                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel(L("AI 学业助手", "AI Assistant"))
-                        TonalSurfaceCard(
-                            shape = AppShapes.Card,
-                            containerColor = surfaceCardColor,
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) {
-                            MineActionRow(
-                                icon = Icons.Default.AutoAwesome,
-                                title = L("AI 模型设置", "AI Model Settings"),
-                                subtitle = if (aiSettings.apiKeyConfigured) {
-                                    L(
-                                        "已配置 ${aiSettings.model} · 接口、密钥、连接测试",
-                                        "Configured ${aiSettings.model} · Endpoint, key & test"
-                                    )
-                                } else {
-                                    L(
-                                        "未配置 · DeepSeek 或兼容接口、密钥与连接测试",
-                                        "Not configured · DeepSeek or compatible API"
-                                    )
-                                },
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.bringIntoViewRequester(aiSettingsRow)
-                                    .guideHighlight(GuidePage.AI),
-                                onClick = {
-                                    showAiSettingsSheet = true
-                                    onAiSettingsOpened()
-                                }
-                            )
-                            Text(
-                                text = "密钥保存在本机；使用 AI 时，相关输入会发送到所选服务。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-
                 // 2. 教务公告卡片（门户 columnId=354）：展示最新 2 条，点击进详情，全部进门户公告列表
                 item(key = MineSection.NOTICES.key) {
                     SharedCardOriginContainer(
@@ -839,6 +768,42 @@ internal fun MineScreen(
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 sharedOrigin = AppSharedOrigin.MINE_NATIVE_ENTRIES,
                                 onClick = onNativeEntries
+                            )
+                        }
+
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            MineActionRow(
+                                icon = Icons.Default.AutoAwesome,
+                                title = L("AI 模型设置", "AI Model Settings"),
+                                subtitle = if (aiSettings.apiKeyConfigured) {
+                                    L(
+                                        "已配置 ${aiSettings.model} · 接口、密钥、连接测试",
+                                        "Configured ${aiSettings.model} · Endpoint, key & test"
+                                    )
+                                } else {
+                                    L(
+                                        "未配置 · DeepSeek 或兼容接口、密钥与连接测试",
+                                        "Not configured · DeepSeek or compatible API"
+                                    )
+                                },
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.bringIntoViewRequester(aiSettingsRow)
+                                    .guideHighlight(GuidePage.AI),
+                                onClick = {
+                                    showAiSettingsSheet = true
+                                    onAiSettingsOpened()
+                                }
+                            )
+                            Text(
+                                text = "密钥保存在本机；使用 AI 时，相关输入会发送到所选服务。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -1039,83 +1004,6 @@ internal fun MineScreen(
                     }
                 }
 
-                // 桌面组件与系统权限独立于账号、缓存。
-                item(key = MineSection.WIDGETS.key) {
-                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MineSectionLabel(L("桌面小组件", "Home Screen Widgets"))
-                        TonalSurfaceCard(
-                            shape = AppShapes.Card,
-                            containerColor = surfaceCardColor,
-                            contentPadding = PaddingValues(vertical = 6.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                val pinSupported = widgetManager.isRequestPinAppWidgetSupported
-                                val manualPinInstructions = pinHelp
-                                MineActionRow(
-                                    icon = Icons.Default.CalendarMonth,
-                                    title = if (guidePage == GuidePage.WIDGET && pinnedCount > 0) "已添加到桌面" else "添加到桌面",
-                                    enabled = GuideProgress.canAddWidget(guidePage, pinnedCount, pinRequested),
-                                    modifier = Modifier.bringIntoViewRequester(widgetRow).guideHighlight(GuidePage.WIDGET),
-                                    subtitle = when {
-                                        pinnedCount > 0 -> "桌面已有 ${pinnedCount} 个课表组件"
-                                        !pinSupported -> manualPinInstructions
-                                        pinRequested -> "请在桌面确认。未添加时可再试，或手动添加。"
-                                        else -> "通过桌面启动器添加课表组件"
-                                    },
-                                    onClick = {
-                                        pinRequested = pinSupported && runCatching {
-                                            widgetManager.requestPinAppWidget(widgetProvider, null, null)
-                                        }.getOrDefault(false)
-                                        if (!pinRequested && guidePage == GuidePage.WIDGET) {
-                                            showPinHelp = true
-                                        } else if (!pinRequested) {
-                                            Toast.makeText(context, manualPinInstructions, Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                )
-                                // Default previews and per-widget settings do not require a cover.
-                                // The destination explains prerequisites for cover-dependent options.
-                                MineActionRow(
-                                    icon = Icons.Outlined.Palette,
-                                    title = "桌面小部件样式",
-                                    subtitle = "预览并调整课表小部件样式",
-                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    sharedOrigin = AppSharedOrigin.MINE_WIDGET_STYLE,
-                                    onClick = onWidgetStyle
-                                )
-                                MineActionRow(
-                                    icon = Icons.Default.Alarm,
-                                    title = "课表组件准点更新",
-                                    enabled = !exactAlarmAllowed,
-                                    subtitle = when {
-                                        Build.VERSION.SDK_INT < 31 -> "当前 Android 版本可直接安排准点更新"
-                                        exactAlarmAllowed -> "已允许闹钟和提醒，已添加的组件可安排准点刷新"
-                                        else -> "尚未允许闹钟和提醒。授权后可在课程结束和午夜准点刷新"
-                                    },
-                                    modifier = Modifier.bringIntoViewRequester(exactAlarmRow)
-                                        .guideHighlight(GuidePage.WIDGET_UPDATE),
-                                    onClick = {
-                                        if (Build.VERSION.SDK_INT >= 31 && !exactAllowed()) {
-                                            val opened = runCatching {
-                                                context.startActivity(
-                                                    Intent(
-                                                        android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                                        Uri.parse("package:${context.packageName}")
-                                                    )
-                                                )
-                                            }.isSuccess
-                                            if (!opened) Toast.makeText(
-                                                context, "此设备无法打开「闹钟和提醒」设置", Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // 5. 账号与数据
                 item(key = MineSection.ACCOUNT.key) {
                     Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1189,6 +1077,77 @@ internal fun MineScreen(
                                     subtitle = L("清除会话并返回登录页", "Clear session and return to sign-in"),
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = { showLogoutDialog = true }
+                                )
+                            }
+                        }
+
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val pinSupported = widgetManager.isRequestPinAppWidgetSupported
+                                val manualPinInstructions = pinHelp
+                                MineActionRow(
+                                    icon = Icons.Default.CalendarMonth,
+                                    title = if (guidePage == GuidePage.WIDGET && pinnedCount > 0) "已添加到桌面" else "添加到桌面",
+                                    enabled = GuideProgress.canAddWidget(guidePage, pinnedCount, pinRequested),
+                                    modifier = Modifier.bringIntoViewRequester(widgetRow).guideHighlight(GuidePage.WIDGET),
+                                    subtitle = when {
+                                        pinnedCount > 0 -> "桌面已有 ${pinnedCount} 个课表组件"
+                                        !pinSupported -> manualPinInstructions
+                                        pinRequested -> "请在桌面确认。未添加时可再试，或手动添加。"
+                                        else -> "通过桌面启动器添加课表组件"
+                                    },
+                                    onClick = {
+                                        pinRequested = pinSupported && runCatching {
+                                            widgetManager.requestPinAppWidget(widgetProvider, null, null)
+                                        }.getOrDefault(false)
+                                        if (!pinRequested && guidePage == GuidePage.WIDGET) {
+                                            showPinHelp = true
+                                        } else if (!pinRequested) {
+                                            Toast.makeText(context, manualPinInstructions, Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                )
+                                // Default previews and per-widget settings do not require a cover.
+                                // The destination explains prerequisites for cover-dependent options.
+                                MineActionRow(
+                                    icon = Icons.Outlined.Palette,
+                                    title = "桌面小部件样式",
+                                    subtitle = "预览并调整课表小部件样式",
+                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    sharedOrigin = AppSharedOrigin.MINE_WIDGET_STYLE,
+                                    onClick = onWidgetStyle
+                                )
+                                MineActionRow(
+                                    icon = Icons.Default.Alarm,
+                                    title = "课表组件准点更新",
+                                    enabled = !exactAlarmAllowed,
+                                    subtitle = when {
+                                        Build.VERSION.SDK_INT < 31 -> "当前 Android 版本可直接安排准点更新"
+                                        exactAlarmAllowed -> "已允许闹钟和提醒，已添加的组件可安排准点刷新"
+                                        else -> "尚未允许闹钟和提醒。授权后可在课程结束和午夜准点刷新"
+                                    },
+                                    modifier = Modifier.bringIntoViewRequester(exactAlarmRow)
+                                        .guideHighlight(GuidePage.WIDGET_UPDATE),
+                                    onClick = {
+                                        if (Build.VERSION.SDK_INT >= 31 && !exactAllowed()) {
+                                            val opened = runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                                        Uri.parse("package:${context.packageName}")
+                                                    )
+                                                )
+                                            }.isSuccess
+                                            if (!opened) Toast.makeText(
+                                                context, "此设备无法打开「闹钟和提醒」设置", Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -1358,6 +1317,30 @@ internal fun MineScreen(
                                 subtitle = "MIT License · 查看第三方开源组件与协议",
                                 sharedOrigin = AppSharedOrigin.MINE_OPEN_SOURCE,
                                 onClick = onOpenSource
+                            )
+                        }
+
+                        TonalSurfaceCard(
+                            shape = AppShapes.Card,
+                            containerColor = surfaceCardColor,
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
+                            MineActionRow(
+                                icon = Icons.Outlined.LibraryBooks,
+                                title = L("功能导览", "Feature Guide"),
+                                subtitle = L("快速了解应用主要功能", "Quick tour of key features"),
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenFirstRunGuide
+                            )
+                            MineActionRow(
+                                icon = Icons.Outlined.Feedback,
+                                title = L("意见反馈", "Feedback"),
+                                subtitle = L("提交使用中遇到的问题、建议或数据偏差", "Report bugs, ideas, or data mismatches"),
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                sharedOrigin = AppSharedOrigin.MINE_FEEDBACK,
+                                onClick = onFeedback
                             )
                         }
                     }

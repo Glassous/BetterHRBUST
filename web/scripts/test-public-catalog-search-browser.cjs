@@ -61,7 +61,7 @@ test('find a school attachment, open the indexed URL, and change filters', async
 
     await category.click();
     await page.getByRole('option', {name:'多媒体教室管理',exact:true}).click();
-    await page.getByRole('status').filter({hasText:'未找到匹配资料'}).waitFor();
+    await page.getByRole('status').filter({hasText:'暂无匹配资料'}).waitFor();
     await page.getByRole('button', {name:'搜索全部分类'}).click();
     await file.waitFor();
     assert.equal(await search.inputValue(),'学籍异动告知单');

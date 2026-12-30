@@ -9,10 +9,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +51,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.feature.settings.AssistantAvatar
 import com.glassous.betterhrbust.feature.settings.AssistantAvatarContent
@@ -116,12 +112,6 @@ internal fun AiChatPanelLayout(
     fun showPanel(page: PanelPage? = null) {
         focus.clearFocus()
         val request = ++panelRequest
-        // History is a local list and remains available even when the API key was removed.
-        if (page == PanelPage.History) {
-            initialPage = page
-            open = true
-            return
-        }
         scope.launch {
             val settings = vm.settingsForPanel()
             if (request != panelRequest) return@launch
@@ -151,7 +141,6 @@ internal fun AiChatPanelLayout(
                     onHeaderHeight = { headerHeight = it },
                     onBack = onBack,
                     onNewChat = onNewChat,
-                    onOpenHistory = { showPanel(PanelPage.History) },
                     onOpen = { showPanel() }
                 )
             }
@@ -232,7 +221,6 @@ private fun AiAssistantTopBar(
     onHeaderHeight: (Dp) -> Unit,
     onBack: () -> Unit,
     onNewChat: () -> Unit,
-    onOpenHistory: () -> Unit,
     onOpen: () -> Unit
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -247,38 +235,28 @@ private fun AiAssistantTopBar(
         )
     }
     Box(Modifier.fillMaxWidth().height(topInset).background(background.copy(alpha = 0.88f)))
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = topInset), contentAlignment = Alignment.TopCenter) {
-        val headerLayout = aiHistoryHeaderLayout(maxWidth.value, density.fontScale, hasConversation)
+    Box(Modifier.fillMaxWidth().padding(top = topInset), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.fillMaxWidth().height(headerHeight).background(fade))
         ChatProfileHeader(
             motion = motion,
             sharedTransitionScope = sharedScope,
             title = assistantName,
             showAvatarFrame = showAvatarFrame,
-            avatarSize = headerLayout.avatarWidthDp.dp,
+            avatarSize = AssistantAvatarSize,
             onOpen = onOpen,
-            modifier = Modifier.widthIn(max = headerLayout.centerMaxWidthDp.dp).onSizeChanged {
+            modifier = Modifier.onSizeChanged {
                 if (!motion.active && it.height > 0) onHeaderHeight(with(density) { it.height.toDp() })
             },
             avatar = { modifier -> AssistantAvatarContent(avatar = avatar, modifier = modifier) }
         )
         // 仅中间的头像和昵称向下延伸，两侧控件保持原顶栏的垂直位置。
         Box(Modifier.fillMaxWidth().height(GlesTopBarDefaults.PageTopBarHeight).padding(horizontal = 16.dp)) {
-            GlassTopBarIconButton(onClick = onBack, size = 48.dp, modifier = Modifier.align(Alignment.CenterStart)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(20.dp))
+            GlassTopBarIconButton(onClick = onBack, size = 42.dp, modifier = Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L("返回", "Back"), modifier = Modifier.size(20.dp))
             }
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                GlassTopBarIconButton(onClick = onOpenHistory, size = 48.dp, modifier = Modifier) {
-                    Icon(Icons.Default.History, contentDescription = "历史记录", modifier = Modifier.size(20.dp))
-                }
-                if (headerLayout.showStandaloneNewChat) {
-                    GlassTopBarIconButton(onClick = onNewChat, size = 48.dp, modifier = Modifier) {
-                        Icon(Icons.Default.Add, contentDescription = "新建对话", modifier = Modifier.size(20.dp))
-                    }
+            if (hasConversation) {
+                GlassTopBarIconButton(onClick = onNewChat, size = 40.dp, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Default.Add, contentDescription = L("新建对话", "New Chat"), modifier = Modifier.size(20.dp))
                 }
             }
         }

@@ -69,6 +69,8 @@ func TestAboutDialogContributorsFetchAvatarsAndOpenProfile(t *testing.T) {
 	s.Navigate("settings")
 	tt := ui.NewTester(BuildView(s), 1280, 1400)
 	tt.Frame()
+	tt.Scroll(640, 900, 0, 280)
+	tt.Frame()
 	clickText(t, tt, "许可声明与开源清单")
 	clickText(t, tt, "Contributors")
 

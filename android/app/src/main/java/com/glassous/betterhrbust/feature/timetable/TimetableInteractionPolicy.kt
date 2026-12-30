@@ -112,8 +112,12 @@ internal object TimetableInteractionPolicy {
         expectedDate != null && expectedDate == parsedDate && start != null && end != null &&
             start.toLocalDate() == parsedDate && end.toLocalDate() == parsedDate && end.isAfter(start)
 
-    fun directLessonReturn(from: Int, target: Int, compact: Boolean): Boolean =
-        compact || kotlin.math.abs(target.toLong() - from.toLong()) > 5
+    fun lessonReturnStepMillis(steps: Int): Int = when {
+        steps <= 2 -> 240
+        steps <= 5 -> 165
+        steps <= 12 -> 115
+        else -> 80
+    }
 
     fun compactDeck(width: Float, height: Float, fontScale: Float): Boolean =
         width < 320f || height < 480f || fontScale >= 1.35f

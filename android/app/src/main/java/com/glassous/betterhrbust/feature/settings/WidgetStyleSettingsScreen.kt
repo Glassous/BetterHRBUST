@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.unit.ColorProvider
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.R
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -633,6 +632,34 @@ fun WidgetStyleSettingsScreen(
                 }
             }
 
+            item {
+                val enabled = prefs != null && !busy
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = applyChanges,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(L("应用并保存", "Apply & Save"), fontSize = 13.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { if (adjustCoverMode) adjustCoverMode = false else confirmRestore = true },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            if (adjustCoverMode) L("完成调整", "Done") else L("恢复默认", "Restore Defaults"),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+
             item { WidgetStyleSectionLabel("已添加的小部件") }
             item {
                 TonalSurfaceCard(
@@ -674,15 +701,7 @@ fun WidgetStyleSettingsScreen(
             }
         }
         }
-            WidgetStyleActionBar(
-                changed = changed,
-                adjusting = adjustCoverMode,
-                busy = busy,
-                ready = prefs != null,
-                onApply = applyChanges,
-                onRestore = { confirmRestore = true },
-                onFinishAdjustment = { adjustCoverMode = false }
-            )
+
         }
     }
     if (confirmDiscard) {
@@ -712,67 +731,6 @@ fun WidgetStyleSettingsScreen(
                 TextButton(onClick = { confirmRestore = false }) { Text("取消") }
             }
         )
-    }
-}
-
-@Composable
-private fun WidgetStyleActionBar(
-    changed: Boolean,
-    adjusting: Boolean,
-    busy: Boolean,
-    ready: Boolean,
-    onApply: () -> Unit,
-    onRestore: () -> Unit,
-    onFinishAdjustment: () -> Unit
-) {
-    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            BoxWithConstraints(
-                Modifier.fillMaxWidth().padding(
-                    start = 16.dp, end = 16.dp, top = 8.dp,
-                    bottom = LocalBottomContentInset.current + 8.dp
-                )
-            ) {
-                // maxWidth excludes the horizontal padding above.
-                val stacked = stackWidgetStyleActions(maxWidth.value + 32f, LocalDensity.current.fontScale)
-                val status = when {
-                    busy -> "正在应用…"
-                    !ready -> "正在读取已保存的样式"
-                    adjusting -> if (changed) "封面调整中 · 修改尚未应用" else "封面调整中"
-                    changed -> "全局样式有未应用的修改"
-                    else -> "全局样式已保存"
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(status, style = MaterialTheme.typography.labelMedium,
-                        color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    val actionsEnabled = ready && !busy
-                    val secondaryAction = if (adjusting) onFinishAdjustment else onRestore
-                    val secondaryLabel = if (adjusting) "完成调整" else "恢复默认"
-                    if (stacked) {
-                        Button(onClick = onApply, enabled = actionsEnabled,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text("应用并保存")
-                        }
-                        TextButton(onClick = secondaryAction, enabled = actionsEnabled,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(secondaryLabel)
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onApply, enabled = actionsEnabled,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                Text("应用并保存")
-                            }
-                            OutlinedButton(onClick = secondaryAction, enabled = actionsEnabled,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                Text(secondaryLabel)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1639,11 +1597,12 @@ private fun DualDayAgendaColumnReplica(
     fun fontSize(base:Float,cap:Float)=(minOf(base*font,cap)/font).sp
     val inset=if(compact)6.dp else 8.dp
     Column(modifier.clip(RoundedCornerShape(19.dp)).background(panel).padding(start=inset,top=inset,end=inset,bottom=2.dp)) {
-        Text(column.title,color=ink,fontSize=fontSize(14f,if(layout==DualDayLayout.COLUMNS)17f else 20f),
-            fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        Text(column.subtitle,color=secondary,fontSize=fontSize(11f,if(layout==DualDayLayout.COLUMNS)14f else 17f),
-            maxLines=1,overflow=TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(column.title, modifier = Modifier.weight(1f), color = ink, fontSize = fontSize(15f, 20f),
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(column.subtitle, color = secondary, fontSize = fontSize(11f, 14f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(3.dp))
         if(column.items.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
@@ -1660,21 +1619,24 @@ private fun DualDayAgendaColumnReplica(
                         course.ongoing -> "上课中"
                         else -> course.tag
                     }
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical=4.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.width(3.dp).fillMaxHeight().padding(vertical=1.dp)
+                    val times = Regex("""\d{1,2}:\d{2}""").findAll(course.time).map { it.value }.toList()
+                    val supporting = listOf(course.location, tag).filter { it.isNotBlank() }.joinToString(" · ")
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(times.firstOrNull() ?: course.time, color = ink, fontSize = fontSize(11f, 15f),
+                                maxLines = 1, fontWeight = FontWeight.Bold)
+                            times.getOrNull(1)?.let { Text(it, color = secondary, fontSize = fontSize(10f, 14f)) }
+                        }
+                        Box(Modifier.padding(horizontal = 5.dp, vertical = 2.dp).width(3.dp).fillMaxHeight()
                             .clip(RoundedCornerShape(2.dp)).background(rail))
-                        Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(course.name,color=if(course.cancelled)secondary else ink,
-                                fontWeight=FontWeight.Medium,fontSize=fontSize(if(compact)12.5f else 13.5f,18f),
-                                maxLines=2,overflow=TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(2.dp))
-                            Text(listOf(course.time,tag).filter{it.isNotBlank()}.joinToString(" · "),color=secondary,
-                                fontSize=fontSize(11f,15f),maxLines=2,overflow=TextOverflow.Ellipsis)
-                            if(course.location.isNotBlank()) {
-                                Spacer(Modifier.height(1.dp))
-                                Text(course.location,color=secondary,fontSize=fontSize(11f,15f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(course.name, color = if (course.cancelled) secondary else ink,
+                                fontWeight = FontWeight.Bold, fontSize = fontSize(if (compact) 12.5f else 13.5f, 18f),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (supporting.isNotBlank()) {
+                                Text(supporting, color = secondary, fontSize = fontSize(11f, 15f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

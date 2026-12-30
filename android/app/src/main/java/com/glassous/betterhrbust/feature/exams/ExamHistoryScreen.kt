@@ -2,6 +2,7 @@ package com.glassous.betterhrbust.feature.exams
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -157,11 +158,11 @@ fun ExamHistoryScreen(
                     }
                     item(key = "filters") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            FlowRow(
+                            LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                ExamStatusFilter.entries.forEach { filter ->
+                                items(ExamStatusFilter.entries, key = { it.name }) { filter ->
                                     val count = when (filter) {
                                         ExamStatusFilter.ALL -> agenda.size
                                         ExamStatusFilter.UPCOMING -> agenda.count { !it.finished }
@@ -175,8 +176,8 @@ fun ExamHistoryScreen(
                                 }
                             }
                             if (properties.size > 1) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    properties.forEach { prop ->
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    items(properties, key = { it }) { prop ->
                                         FilterChip(
                                             selected = selectedProperty == prop,
                                             onClick = { selectedProperty = if (selectedProperty == prop) null else prop },

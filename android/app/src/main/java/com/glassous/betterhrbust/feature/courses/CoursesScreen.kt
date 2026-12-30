@@ -2,6 +2,7 @@ package com.glassous.betterhrbust.feature.courses
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -199,8 +200,11 @@ fun CoursesScreen(onBack:()->Unit,onOpenResources:()->Unit={},modifier:Modifier=
                                 trailingIcon={if(searchQuery.isNotEmpty())IconButton(onClick={searchQuery=""}){
                                     Icon(Icons.Default.Close,contentDescription=L("清除搜索", "Clear search"))
                                 }},singleLine=true,modifier=Modifier.fillMaxWidth().registerInputField(),shape=AppTextFieldShape)
-                            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                MyCourseFilter.entries.forEach{filter->
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(MyCourseFilter.entries, key = { it.name }) { filter ->
                                     val count=allCourses.count{MyCourseCatalog.matchesCategory(it,filter)}
                                     val fLabel = if (english) when (filter) {
                                         MyCourseFilter.ALL -> "All"

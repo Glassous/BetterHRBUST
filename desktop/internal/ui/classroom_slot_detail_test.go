@@ -53,12 +53,14 @@ func TestRoomSlotDetailOnlyShowsReturnedRoomDays(t *testing.T) {
 	b := academic.ClassroomRoom{ID: "example-b", Name: "相同名字"}
 	state := &app.ClassroomState{Selected: a, MinSpan: 1}
 	state.Schedule.Value.Days = []campus.ClassroomDaySchedule{{Day: 1, Rooms: []academic.ClassroomRoom{a}}, {Day: 2, Rooms: []academic.ClassroomRoom{b}}}
-	total, known, lines := classroomSlotDayLines(state, 1)
+	shell := &app.State{}
+	shell.Config.UI.Language = "zh-CN"
+	total, known, lines := classroomSlotDayLines(shell, state, 1)
 	if total != 1 || known != 1 || len(lines) != 1 || lines[0] != "周一 1–12 节" {
 		t.Fatalf("week included data not returned for this room: %d %d %q", total, known, lines)
 	}
 	state.Day = 2
-	total, known, lines = classroomSlotDayLines(state, 1)
+	total, known, lines = classroomSlotDayLines(shell, state, 1)
 	if total != 0 || known != 0 || len(lines) != 0 {
 		t.Fatalf("missing room should have no observed record: %d %d %q", total, known, lines)
 	}

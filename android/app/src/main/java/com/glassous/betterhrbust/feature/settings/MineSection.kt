@@ -6,21 +6,17 @@ import com.glassous.betterhrbust.feature.onboarding.GuidePage
 internal enum class MineSection(val key: String) {
     TITLE("title"),
     PROFILE("profile"),
-    HELP("help-guide"),
-    AI("ai-assistant"),
     NOTICES("notices"),
     TOOLS("tools"),
     APPEARANCE("appearance"),
-    WIDGETS("widgets"),
     ACCOUNT("account"),
     ABOUT("about");
 
     companion object {
         fun forGuide(page: GuidePage?): MineSection? = when (page) {
-            GuidePage.WIDGET, GuidePage.WIDGET_UPDATE -> WIDGETS
+            GuidePage.WIDGET, GuidePage.WIDGET_UPDATE -> ACCOUNT
             GuidePage.PRIVACY -> ACCOUNT
-            GuidePage.EVALUATION -> TOOLS
-            GuidePage.AI -> AI
+            GuidePage.EVALUATION, GuidePage.AI -> TOOLS
             else -> null
         }
     }

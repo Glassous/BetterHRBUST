@@ -12,11 +12,10 @@ func TestSettingsPrimaryEntriesStayDiscoverable(t *testing.T) {
 		w, h int
 		font float64
 		dark bool
-		wide bool
 	}{
-		{"wide", 1280, 820, 1, false, true},
-		{"compact", 480, 1000, 1.5, false, false},
-		{"medium-dark", 850, 1000, 1.5, true, false},
+		{"wide", 1280, 820, 1, false},
+		{"compact", 480, 1000, 1.5, false},
+		{"medium-dark", 850, 1000, 1.5, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newFixtureState(t, true)
@@ -26,20 +25,21 @@ func TestSettingsPrimaryEntriesStayDiscoverable(t *testing.T) {
 			tt := ui.NewTester(BuildView(s), tc.w, tc.h)
 			tt.SetDark(tc.dark)
 			tt.Frame()
-			guide, ok1 := tt.AccessByRole(ui.RoleButton, "开始导览")
-			ai, ok2 := tt.AccessByRole(ui.RoleButton, "配置 AI 助手")
-			if !ok1 || !ok2 || guide.Offscreen || ai.Offscreen || guide.Bounds.H <= 0 || ai.Bounds.H <= 0 {
-				t.Fatalf("guide and AI config must both be visible on the settings landing viewport: guide=%+v AI=%+v", guide, ai)
+			if _, ok := tt.Find("外观与主题"); !ok {
+				t.Fatal("appearance card is missing from the settings page")
 			}
-			if tc.wide && ai.Bounds.X <= guide.Bounds.X {
-				t.Fatalf("wide content should place the two independent entry cards side by side: guide=%+v AI=%+v", guide.Bounds, ai.Bounds)
-			}
-			if !tc.wide && ai.Bounds.Y <= guide.Bounds.Y {
-				t.Fatalf("compact/medium should stack entries in reading order: guide=%+v AI=%+v", guide.Bounds, ai.Bounds)
-			}
-			appearance, ok3 := tt.Find("外观与主题")
-			if !ok3 || appearance.Y <= ai.Bounds.Y {
-				t.Fatalf("existing appearance card should remain directly after AI/guide: %+v", appearance)
+			for _, label := range []string{"开始导览", "配置 AI 助手"} {
+				for n := 0; n < 8; n++ {
+					entry, ok := tt.AccessByRole(ui.RoleButton, label)
+					if ok && !entry.Offscreen && entry.Bounds.H > 0 {
+						break
+					}
+					if n == 7 {
+						t.Fatalf("settings entry %q is not reachable", label)
+					}
+					tt.Scroll(float32(tc.w)/2, float32(tc.h)/2, 0, 300)
+					tt.Frame()
+				}
 			}
 		})
 	}
@@ -55,6 +55,8 @@ func TestSettingsAiConfigurationKeepsKeyPrivateAndActions(t *testing.T) {
 	// must start with the key masked again.
 	s.Settings.ShowAPIKey = true
 	tt := ui.NewTester(BuildView(s), 480, 1000)
+	tt.Scroll(240, 500, 0, 900)
+	tt.Frame()
 	if err := tt.Click("配置 AI 助手"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +90,15 @@ func TestSettingsAiConfigurationKeepsKeyPrivateAndActions(t *testing.T) {
 	if s.Settings.AIDialogOpen || s.Settings.AIAPIKey != fakeKey {
 		t.Fatal("closing settings changed the key")
 	}
-	if err := tt.Click("开始导览"); err != nil {
-		t.Fatal(err)
+	for n := 0; n < 10; n++ {
+		if entry, ok := tt.AccessByRole(ui.RoleButton, "开始导览"); ok && !entry.Offscreen && entry.Bounds.H > 0 {
+			if err := tt.Click("开始导览"); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		tt.Scroll(240, 500, 0, -200)
+		tt.Frame()
 	}
 	tt.Frame()
 	if !s.Guide.Active {

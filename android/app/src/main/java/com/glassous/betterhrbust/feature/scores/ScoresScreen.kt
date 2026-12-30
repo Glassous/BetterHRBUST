@@ -1,5 +1,9 @@
 package com.glassous.betterhrbust.feature.scores
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.AnimatedContent
 import com.glassous.betterhrbust.core.ui.components.AdaptiveDetailLayout
 import com.glassous.betterhrbust.core.ui.components.DetailSurface
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -266,7 +270,7 @@ fun ScoresScreen(
 
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                Box(Modifier.fillMaxWidth()) {
                                     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
                                         OutlinedTextField(
                                             value = searchQuery,
@@ -287,48 +291,76 @@ fun ScoresScreen(
                                             shape = AppTextFieldShape
                                         )
                                     }
-                                    val filterButton: @Composable () -> Unit = {
-                                        FilledTonalButton(
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        search(Modifier.weight(1f))
+                                        BadgedBox(badge = {
+                                            if (activeFilters.isNotEmpty()) Badge { Text(activeFilters.size.toString()) }
+                                        }) {
+                                            FilledTonalIconButton(
+                                                onClick = { showFilterSheet = true },
+                                                modifier = Modifier.size(52.dp).guideHighlight(GuidePage.SCORES),
+                                                shape = AppShapes.InnerCard
+                                            ) {
+                                                Icon(Icons.Default.Tune, contentDescription = L("筛选成绩", "Filter Grades"))
+                                            }
+                                        }
+                                    }
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = selectedSemester != ScorePresentation.ALL,
                                             onClick = { showFilterSheet = true },
-                                            modifier = Modifier.heightIn(min = 52.dp).guideHighlight(GuidePage.SCORES),
-                                            shape = AppShapes.InnerCard,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                                        ) {
-                                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(if (activeFilters.isEmpty()) L("筛选", "Filter") else L("筛选 (${activeFilters.size})", "Filter (${activeFilters.size})"))
-                                        }
+                                            label = { Text(if (selectedSemester == ScorePresentation.ALL) L("学期：全部", "Term: All") else selectedSemester) },
+                                            shape = AppShapes.Pill
+                                        )
                                     }
-                                    if (maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            search(Modifier.fillMaxWidth())
-                                            filterButton()
-                                        }
-                                    } else {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            search(Modifier.weight(1f))
-                                            filterButton()
+                                    item {
+                                        val options = ScorePresentation.propertyOptions
+                                        FilterChip(
+                                            selected = selectedProperty != ScorePresentation.ALL,
+                                            onClick = { selectedProperty = options[(options.indexOf(selectedProperty) + 1) % options.size] },
+                                            label = { Text(if (selectedProperty == ScorePresentation.ALL) L("性质：全部", "Type: All") else localizedFilterLabel(selectedProperty)) },
+                                            shape = AppShapes.Pill
+                                        )
+                                    }
+                                    item {
+                                        val options = ScorePresentation.passOptions
+                                        FilterChip(
+                                            selected = selectedPassStatus != ScorePresentation.ALL,
+                                            onClick = { selectedPassStatus = options[(options.indexOf(selectedPassStatus) + 1) % options.size] },
+                                            label = { Text(if (selectedPassStatus == ScorePresentation.ALL) L("状态：全部", "Status: All") else localizedFilterLabel(selectedPassStatus)) },
+                                            shape = AppShapes.Pill
+                                        )
+                                    }
+                                    if (activeFilters.isNotEmpty()) {
+                                        item {
+                                            AssistChip(onClick = {
+                                                selectedSemester = ScorePresentation.ALL
+                                                selectedProperty = ScorePresentation.ALL
+                                                selectedPassStatus = ScorePresentation.ALL
+                                            }, label = { Text(L("重置", "Reset")) }, shape = AppShapes.Pill)
                                         }
                                     }
                                 }
-                                // Active values are always visible and open the real chooser.
-                                // No hidden horizontal scrolling or surprise cycling.
-                                if (activeFilters.isNotEmpty()) {
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        activeFilters.forEach { filter ->
-                                            FilterChip(selected = true, onClick = { showFilterSheet = true },
-                                                label = { Text(localizedFilterLabel(filter)) }, shape = AppShapes.Pill)
-                                        }
-                                        AssistChip(onClick = { clearFilters() }, label = { Text(L("清除", "Clear")) }, shape = AppShapes.Pill)
-                                    }
+                                AnimatedContent(
+                                    targetState = filteredScores.size,
+                                    transitionSpec = {
+                                        (fadeIn(tween(GlesMotion.SmoothMillis)) + slideInVertically(tween(GlesMotion.SmoothMillis)) { it / 2 })
+                                            .togetherWith(fadeOut(tween(120)))
+                                    },
+                                    label = "gradeResultCount"
+                                ) { count ->
+                                    Text(
+                                        if (hasFilters) L("找到 $count 门课程", "$count courses found")
+                                        else L("$count 门课程", "$count courses"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                Text(
-                                    if (hasFilters) L("找到 ${filteredScores.size} 门课程", "${filteredScores.size} courses found")
-                                    else L("${scoreItems.size} 门课程", "${scoreItems.size} courses"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
 

@@ -155,7 +155,6 @@ func buildNekoHubTitleBarLeading(c *ui.Context, s *app.State) ui.Element {
 
 // buildTitleBarTrailing 返回标题栏右侧的 NekoHub 刷新、同步、配色、主题与 AI 按钮。
 func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeClass) ui.Element {
-	cs := md3e.CurrentTheme(c).Colors
 	return ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 		if s.NavID == "nekohub" && s.NekoHub.UnsupportedReason == "" {
 			if md3e.Button(c.Key("title-nekohub-reload"), "刷新", md3e.ButtonOptions{
@@ -203,26 +202,14 @@ func buildTitleBarTrailing(c *ui.Context, s *app.State, class md3e.WindowSizeCla
 			}
 		}
 
-		// Compact windows have no sidebar, and the collapsed rail hides its AI
-		// avatar. Keep one real avatar entry visible in the title bar there.
 		if s.NavID != "login" && (class == md3e.WindowCompact || !s.SidebarExpanded) {
-			aiBtn := ui.ButtonBase(c.Key("title-ai-toggle")).Size(40, 40).Shrink(0).Radius(999).
-				AlignItems(ui.Center).Justify(ui.Center).Label("开关 AI 助手抽屉")
+			variant := md3e.ButtonTonal
 			if s.AISheetOpen {
-				aiBtn.Background(cs.PrimaryContainer)
-			} else if aiBtn.Hovered() {
-				aiBtn.Background(cs.SurfaceContainer)
+				variant = md3e.ButtonFilled
 			}
-			aiBtn.Children(func() {
-				bmp, needsFrame := s.AssistantAvatarBitmap(c.Now())
-				if needsFrame {
-					c.AnimationFrame()
-				}
-				if bmp != nil {
-					md3e.Image(c.Key("title-ai-avatar"), bmp, md3e.ImageOptions{Width: 32, Height: 32, Fit: ui.Contain, Label: "AI 助手"})
-				} else {
-					ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, r ui.Rect) { symbols.AutoAwesome.Draw(p, r, cs.Primary) })
-				}
+			aiBtn := md3e.Button(c.Key("title-ai-toggle"), "AI", md3e.ButtonOptions{
+				Variant: variant, Size: tokens.SizeXS, LeadingIcon: symbols.AutoAwesome.Draw,
+				Label: s.T("desktop.assistant.toggle"),
 			})
 			buildMascotSpeech(c, s, aiBtn, false)
 			if aiBtn.Clicked() {

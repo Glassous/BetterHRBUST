@@ -23,9 +23,9 @@ object WatchSnapshotMapper {
         locale: String = ""
     ): WatchSnapshot {
         val holidayState = when {
-            snapshot.isHolidayEgg && snapshot.isWinterHoliday ->
+            snapshot.isHolidayEgg && snapshot.examHistoryComplete && snapshot.isWinterHoliday ->
                 WatchSnapshot.HOLIDAY_WINTER
-            snapshot.isHolidayEgg ->
+            snapshot.isHolidayEgg && snapshot.examHistoryComplete ->
                 WatchSnapshot.HOLIDAY_SUMMER
             snapshot.semesterCoursesFinished ->
                 WatchSnapshot.HOLIDAY_FINISHED
@@ -45,7 +45,8 @@ object WatchSnapshotMapper {
             examOverlap = snapshot.examOverlap?.takeIf { it.visibleAt(nowEpochMs) },
             holidayState = holidayState,
             message = snapshot.message,
-            locale = locale
+            locale = locale,
+            examHistoryComplete = snapshot.examHistoryComplete
         )
     }
 

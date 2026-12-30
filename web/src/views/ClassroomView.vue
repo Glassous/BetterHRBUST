@@ -346,15 +346,15 @@
 
       <!-- 空闲时段 -->
       <UiCard :title="t('classroom.freeSlotsTitle')">
-        <div class="mb-4 flex flex-wrap items-center gap-2" role="group" :aria-label="t('classroom.freeSlotsFilterAria')">
-            <div class="relative min-w-0 basis-full sm:basis-44">
+        <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('classroom.freeSlotsFilterAria')">
+            <div class="relative">
               <Icon name="search" customClass="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-color-on-surface-muted)]" />
               <input
                 v-model="summaryQuery"
                 type="search"
                 :aria-label="t('classroom.filterRoomAria')"
                 :placeholder="t('classroom.filterRoomPlaceholder')"
-                class="w-full min-h-11 text-[13px] pl-8 pr-2.5 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] border border-transparent focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none transition-all duration-150"
+                class="w-36 min-h-11 text-[13px] pl-8 pr-2.5 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--app-color-on-surface-muted)] border border-transparent focus:bg-[var(--app-color-card-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none transition-all duration-150"
               />
             </div>
             <UiSelect
@@ -414,7 +414,7 @@
               </div>
             </div>
 
-            <div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:max-w-[62%] sm:justify-end">
+            <div class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-w-[62%]">
               <template v-if="room.visibleSlotLabels.length">
                 <UiBadge
                   v-for="(label, index) in (expandedRoom === (room.id || room.name) ? room.visibleSlotLabels : room.visibleSlotLabels.slice(0, 5))"

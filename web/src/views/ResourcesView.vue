@@ -1,8 +1,7 @@
 <template>
   <div class="space-y-6">
     <!-- 顶部搜索与分类栏 -->
-    <UiCard>
-      <p class="mb-3 font-medium text-sm text-[var(--md-sys-color-on-surface)]">{{ t('resources.publicTitle') }}</p>
+    <UiCard :title="t('resources.publicTitle')">
       <div class="flex flex-wrap items-center gap-3.5">
         <div class="flex-1 min-w-0 basis-56">
           <UiInput
@@ -52,7 +51,7 @@
         <article
           v-for="item in visible"
           :key="item.category + item.id"
-          class="px-1 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--md-sys-color-surface-container-low)]/45 transition-colors"
+          class="px-5 sm:px-6 py-4.5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-[var(--md-sys-color-surface-container-low)]/45 transition-colors"
         >
           <div class="min-w-0 flex-1 space-y-2.5">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -70,7 +69,7 @@
                   :href="file.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="inline-flex max-w-full min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-[var(--md-sys-shape-corner-medium)] border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--app-color-primary-soft)] hover:border-[var(--app-color-primary-border)] text-[13px] font-medium text-[var(--md-sys-color-primary)] transition-colors"
+                  class="inline-flex max-w-full min-h-11 items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--app-color-primary-soft)] hover:border-[var(--app-color-primary-border)] text-[13px] font-medium text-[var(--md-sys-color-primary)] transition-colors"
                 >
                   <Icon name="download" customClass="w-3.5 h-3.5 shrink-0" />
                   <span class="break-all">{{ file.title || t('resources.attachment') }}</span>

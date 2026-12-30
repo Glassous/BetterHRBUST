@@ -122,11 +122,12 @@ class TimetableInteractionPolicyTest {
         }
     }
 
-    @Test fun returnToAnActualLessonDoesNotAnimateDozensOfUnrelatedCards() {
-        assertFalse(TimetableInteractionPolicy.directLessonReturn(4,8,false))
-        assertTrue(TimetableInteractionPolicy.directLessonReturn(4,10,false))
-        assertTrue(TimetableInteractionPolicy.directLessonReturn(40,2,false))
-        assertTrue(TimetableInteractionPolicy.directLessonReturn(4,5,true))
+    @Test fun lessonReturnSpeedsUpWithoutSkippingAnimationBeyondFiveCards() {
+        assertEquals(240, TimetableInteractionPolicy.lessonReturnStepMillis(1))
+        assertEquals(165, TimetableInteractionPolicy.lessonReturnStepMillis(5))
+        assertEquals(115, TimetableInteractionPolicy.lessonReturnStepMillis(6))
+        assertEquals(115, TimetableInteractionPolicy.lessonReturnStepMillis(12))
+        assertEquals(80, TimetableInteractionPolicy.lessonReturnStepMillis(38))
     }
 
     @Test fun uncertainExamTimeCanBeBrowsedButNotUsedAsCurrentLessonAnchor() {

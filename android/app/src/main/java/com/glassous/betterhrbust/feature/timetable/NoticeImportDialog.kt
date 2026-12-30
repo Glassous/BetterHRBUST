@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.withTransaction
+import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.TimetableCell
 import com.glassous.betterhrbust.core.model.TimetableOverridesPayload
@@ -1116,8 +1117,6 @@ private fun NoticeImageCropPreview(
     val endFraction = bounds.endYExclusive.toFloat() / bitmap.height
     val startPercent = (startFraction * 100).roundToInt()
     val endPercent = (endFraction * 100).roundToInt()
-    val selectedPercent = (bounds.height.toFloat() / bitmap.height * 100).roundToInt()
-    val atMinimum = noticeCropAtMinimum(cropRange)
     val frameColor = MaterialTheme.colorScheme.primary
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1171,11 +1170,23 @@ private fun NoticeImageCropPreview(
                 }
             }
         }
-        Text(
-            text = "拖动左右滑块选择截图的上下边界，仅高亮区域会发送",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = L("拖动滑块框选通知区域（仅高亮部分会发送）", "Select the notice using the slider. Only the highlighted area is sent."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("$startPercent% – $endPercent%", style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
         RangeSlider(
             value = cropRange,
             onValueChange = { next ->
@@ -1184,17 +1195,6 @@ private fun NoticeImageCropPreview(
             },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = "上边界 ${startPercent}% · 下边界 ${endPercent}%",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = if (atMinimum) "已选约 ${selectedPercent}%（已到最小范围）" else "已选约 ${selectedPercent}% 的截图高度",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
         )
     }
 }

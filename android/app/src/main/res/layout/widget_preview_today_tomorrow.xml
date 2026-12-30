@@ -1,106 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native selector preview for the new dual-day layout. Example records only. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
-    android:padding="6dp" android:background="@drawable/widget_surface">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:orientation="horizontal">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="match_parent" android:padding="6dp" android:orientation="vertical"
-            android:background="@drawable/widget_today_panel">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="今天 12/29" android:textSize="14sp" android:textStyle="bold" android:includeFontPadding="false"
-                android:textColor="@color/widget_text" android:maxLines="1"/>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="周二 · 剩 2/3" android:textSize="11sp" android:includeFontPadding="false" android:layout_marginTop="2dp"
-                android:textColor="@color/widget_secondary" android:maxLines="1"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="4dp">
-                <ImageView android:layout_width="3dp" android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp" android:background="@drawable/widget_course_rail"/>
-                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="操作系统"
-                        android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_text"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="08:10–09:50 · 上课中"
-                        android:layout_marginTop="2dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="示例楼 402"
-                        android:layout_marginTop="1dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="4dp">
-                <ImageView android:layout_width="3dp" android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp" android:background="@drawable/widget_course_rail"/>
-                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="编译原理"
-                        android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_text"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="10:10–11:50"
-                        android:layout_marginTop="2dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="示例楼 201"
-                        android:layout_marginTop="1dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-        <LinearLayout android:layout_width="6dp" android:layout_height="match_parent" android:orientation="vertical"/>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="match_parent" android:padding="6dp" android:orientation="vertical"
-            android:background="@drawable/widget_tomorrow_panel">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="明天 12/30" android:textSize="14sp" android:textStyle="bold" android:includeFontPadding="false"
-                android:textColor="@color/widget_text" android:maxLines="1"/>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="周三 · 2节" android:textSize="11sp" android:includeFontPadding="false" android:layout_marginTop="2dp"
-                android:textColor="@color/widget_secondary" android:maxLines="1"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="4dp">
-                <ImageView android:layout_width="3dp" android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp" android:background="@drawable/widget_course_rail"/>
-                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="高等数学"
-                        android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_text"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="08:10–09:50"
-                        android:layout_marginTop="2dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="示例楼 201"
-                        android:layout_marginTop="1dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="4dp">
-                <ImageView android:layout_width="3dp" android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp" android:background="@drawable/widget_course_rail"/>
-                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                    android:orientation="vertical">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="数据结构"
-                        android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_text"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="13:30–15:10"
-                        android:layout_marginTop="2dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="实验楼 305"
-                        android:layout_marginTop="1dp" android:textSize="11sp" android:includeFontPadding="false"
-                        android:maxLines="1" android:textColor="@color/widget_secondary"/>
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:layout_marginTop="4dp" android:paddingHorizontal="7dp">
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="第16周 · 09:05 刷新" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"
-            android:textColor="@color/widget_secondary"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="今日已上 1/3" android:textSize="11sp" android:maxLines="1" android:textColor="@color/widget_secondary"/>
-    </LinearLayout>
-</LinearLayout>
+<!-- 双日课表（今明，4×3）静态选择器预览布局，直接复用高清预览图以保证 HyperOS / Android 12+ 一致渲染 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_thumbnail_today_tomorrow" />
+</FrameLayout>

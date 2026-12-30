@@ -1,19 +1,8 @@
 <template>
-  <div ref="settingsRoot" class="space-y-6 max-w-4xl">
-    <nav :aria-label="t('settings.sectionsAria')" class="flex flex-wrap gap-2">
-      <UiButton
-        v-for="item in sectionLinks"
-        :key="item.key"
-        size="sm"
-        variant="outline"
-        :aria-controls="`bth-settings-${item.key}`"
-        @click="focusSection(item.key)"
-      >{{ item.label }}</UiButton>
-    </nav>
-
+  <div class="space-y-6 max-w-4xl">
 
     <!-- Academic Affairs Online Connection Status -->
-    <UiCard id="bth-settings-connection" role="region" :aria-label="t('settings.sectionConnection')" tabindex="-1" class="scroll-mt-3" :title="t('settings.connectionTitle')">
+    <UiCard :title="t('settings.connectionTitle')">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div class="flex items-center gap-3">
           <span
@@ -34,7 +23,7 @@
     <AcademicBaseCard />
 
     <!-- Theme & Language Settings Card -->
-    <UiCard id="bth-settings-appearance" role="region" :aria-label="t('settings.sectionAppearance')" tabindex="-1" class="scroll-mt-3" :title="t('settings.appearance')">
+    <UiCard :title="t('settings.appearance')">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div class="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('settings.theme') }}</div>
@@ -72,11 +61,9 @@
       </button>
     </UiCard>
 
-    <!-- Keep consent, API key controls and local saving in the existing form. -->
-    <AiSettingsCard id="bth-settings-ai" role="region" :aria-label="t('settings.sectionAi')" tabindex="-1" class="scroll-mt-3" />
 
     <!-- System Architecture & Probe Summary Card -->
-    <UiCard id="bth-settings-about" role="region" :aria-label="t('settings.sectionAbout')" tabindex="-1" class="scroll-mt-3" :title="t('settings.about')">
+    <UiCard :title="t('settings.about')">
       <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] space-y-3.5 leading-relaxed">
         <p>
           <strong class="text-[var(--md-sys-color-on-surface)]">BetterHRBUST</strong> {{ t('settings.aboutIntro') }}
@@ -112,6 +99,7 @@
     </UiCard>
 
     <MascotHintSettings />
+    <AiSettingsCard id="bth-settings-ai" role="region" :aria-label="t('settings.sectionAi')" />
 
     <!-- 许可声明弹窗 -->
     <UiModal v-model="licenseModalOpen" :title="t('settings.licenseModalTitle')" maxWidth="lg">
@@ -215,21 +203,6 @@ const themeItems = computed(() => [
   { label: t('settings.themeLight'), value: 'light' },
   { label: t('settings.themeDark'), value: 'dark' }
 ]);
-
-// Scope the jump to this instance; don't change the URL/hash of a userscript host.
-const settingsRoot = ref(null);
-const sectionLinks = computed(() => [
-  { key: 'connection', label: t('settings.sectionConnection') },
-  { key: 'appearance', label: t('settings.sectionAppearance') },
-  { key: 'ai', label: t('settings.sectionAi') },
-  { key: 'about', label: t('settings.sectionAbout') }
-]);
-function focusSection(key) {
-  const target = settingsRoot.value?.querySelector(`#bth-settings-${key}`);
-  if (!target) return;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView({ block: 'start', behavior: 'instant' });
-}
 
 const licenseModalOpen = ref(false);
 const noticesModalOpen = ref(false);

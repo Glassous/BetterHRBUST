@@ -33,9 +33,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.core.i18n.AppLocale
@@ -144,9 +144,7 @@ internal fun TimetableDayAgenda(
         )
     }
 
-    val fontScale = LocalDensity.current.fontScale
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val layout = DayAgendaPolicy.layout((maxWidth.value - 28f).coerceAtLeast(0f), fontScale)
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,7 +154,7 @@ internal fun TimetableDayAgenda(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         // A single context header. Empty agenda already has an add action below.
-        AgendaHeader(dateLabel, isToday, summaryText, showAdd = dayCells.isNotEmpty(), compact = layout.inlineTime) {
+        AgendaHeader(dateLabel, isToday, summaryText, showAdd = dayCells.isNotEmpty()) {
             onQuickAdd(day, addPeriod)
         }
 
@@ -235,7 +233,6 @@ internal fun TimetableDayAgenda(
                     DayAgendaTimelineRow(
                         cell = cell,
                         range = ranges[cell],
-                        layout = layout,
                         active = active,
                         timeStatus = timeStatus,
                         isDark = isDark,
@@ -271,8 +268,7 @@ internal fun TimetableDayAgenda(
 }
 
 @Composable
-private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, showAdd: Boolean,
-                         compact: Boolean, onAdd: () -> Unit) {
+private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, showAdd: Boolean, onAdd: () -> Unit) {
     @Composable fun Title(modifier: Modifier = Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -301,17 +297,13 @@ private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, sho
             }
         }
     }
-    if (compact) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Title()
-            if (showAdd) Add(Modifier.align(Alignment.End))
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Title(Modifier.weight(1f))
-            if (showAdd) Add()
-        }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Title(Modifier.weight(1f))
+        if (showAdd) Add()
     }
 }
 
@@ -319,7 +311,6 @@ private fun AgendaHeader(dateLabel: String, today: Boolean, summary: String, sho
 private fun DayAgendaTimelineRow(
     cell: TimetableCell,
     range: DayAgendaPolicy.Range?,
-    layout: DayAgendaPolicy.Layout,
     active: Boolean,
     timeStatus: DayAgendaPolicy.Phase,
     isDark: Boolean,
@@ -346,32 +337,28 @@ private fun DayAgendaTimelineRow(
             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f)
     }
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f)
-    @Composable fun TimeLabel(modifier: Modifier = Modifier, inline: Boolean) {
-        Column(modifier.padding(top = if (inline) 0.dp else 6.dp),
-            horizontalAlignment = if (inline) Alignment.Start else Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val timeLabel = when {
-                range == null && inline -> L("时间待定", "TBA")
-                range == null -> L("时间\n待定", "TBA")
-                inline -> "${range.startLabel}–${range.endLabel}"
-                else -> range.startLabel
-            }
-            Text(timeLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                color = timeColor, textAlign = if (inline) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End)
-            if (!inline && range != null) Text(range.endLabel, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(contextLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
     @Composable fun Card() {
         if (cell.isMovedOut) MovedOutAgendaCard(cell = cell, onClick = onClick)
         else ActiveAgendaCard(cell = cell, active = active, timeStatus = timeStatus, isDark = isDark,
             selectedForReschedule = selectedForReschedule,
-            layout = layout, onClick = onClick, onLongClick = onLongClick)
+            onClick = onClick, onLongClick = onLongClick)
     }
 
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!layout.inlineTime) TimeLabel(Modifier.width(layout.timeColumnWidth.dp), inline = false)
+        Column(Modifier.width(46.dp).padding(top = 6.dp), horizontalAlignment = Alignment.End) {
+            Text(
+                range?.startLabel ?: L("待定", "TBA"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (timeStatus == DayAgendaPolicy.Phase.ONGOING) FontWeight.ExtraBold else FontWeight.Bold,
+                color = timeColor
+            )
+            range?.endLabel?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(contextLabel, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Column(Modifier.width(12.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(10.dp))
             Box(Modifier.size(if (timeStatus == DayAgendaPolicy.Phase.ONGOING) 12.dp else 10.dp)
@@ -383,8 +370,7 @@ private fun DayAgendaTimelineRow(
                     else Modifier))
             if (!isLast) Box(Modifier.padding(top = 4.dp).width(2.dp).weight(1f).background(lineColor))
         }
-        Column(Modifier.weight(1f).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (layout.inlineTime) TimeLabel(inline = true)
+        Box(Modifier.weight(1f).padding(bottom = 2.dp)) {
             Card()
         }
     }
@@ -461,7 +447,6 @@ private fun ActiveAgendaCard(
     timeStatus: DayAgendaPolicy.Phase,
     isDark: Boolean,
     selectedForReschedule: Boolean,
-    layout: DayAgendaPolicy.Layout,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -507,7 +492,7 @@ private fun ActiveAgendaCard(
         }
         @Composable fun Title(modifier: Modifier = Modifier) {
             Text(cell.courseName, modifier = modifier, style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, color = textColor)
+                fontWeight = FontWeight.Bold, color = textColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         @Composable fun Badge() {
             if (badgeText.isEmpty()) return
@@ -522,36 +507,26 @@ private fun ActiveAgendaCard(
                     color = badgeFg, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
             }
         }
-        if (layout.stackTitle) {
-            Title()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Title(Modifier.weight(1f))
             Badge()
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                Title(Modifier.weight(1f))
-                Badge()
-            }
         }
 
         // Exams have an exam property, not a teacher. Location is the most useful field.
         val place = cell.location.ifBlank { if (cell.isExam) L("考场待定", "Room TBA") else L("地点待定", "Room TBA") }
         val teacher = cell.teacher.takeIf { !cell.isExam && it.isNotBlank() }
-        val stackInfo = layout.stackInfo || place.length > 14 || (teacher?.length ?: 0) > 8
         @Composable fun Info(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
-            Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon, contentDescription = null, tint = textColor,
-                    modifier = Modifier.padding(top = 2.dp).size(14.dp))
+                    modifier = Modifier.size(14.dp))
                 Text(text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
-                    color = textColor.copy(alpha = .94f), modifier = Modifier.weight(1f))
+                    color = textColor.copy(alpha = .94f), modifier = Modifier.weight(1f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (teacher == null || stackInfo) {
-            Info(Icons.Default.LocationOn, place, Modifier.fillMaxWidth())
-            if (teacher != null) Info(Icons.Default.Person, teacher, Modifier.fillMaxWidth())
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Info(Icons.Default.LocationOn, place, Modifier.weight(1.5f))
-                Info(Icons.Default.Person, teacher, Modifier.weight(1f))
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Info(Icons.Default.LocationOn, place, Modifier.weight(1.5f))
+            if (teacher != null) Info(Icons.Default.Person, teacher, Modifier.weight(1f))
         }
 
         val meta = if (cell.isExam) cell.examProperty.trim().takeIf { it.isNotBlank() && it != "正常考试" }.orEmpty()

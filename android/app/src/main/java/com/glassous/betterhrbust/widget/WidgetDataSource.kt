@@ -47,7 +47,8 @@ data class WidgetSnapshot(
     val dualTomorrowUnknown: Boolean = tomorrowUnknown,
     val dualAfterTomorrowUnknown: Boolean = dayAfterTomorrowUnknown,
     val dualExamsLoaded: Boolean = true,
-    val dualUndatedExams: Int = 0
+    val dualUndatedExams: Int = 0,
+    val examHistoryComplete: Boolean = false
 ) {
     val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams && dualExamsLoaded && !dualTodayUnknown
     internal fun dualPlan(width: Int,height: Int,fontScale: Float,allowShift: Boolean,clock:LocalTime=time): DualDayAgenda =
@@ -81,7 +82,8 @@ object WidgetDataSource {
                 semesterCoursesFinished = true,
                 hasUpcomingExams = false,
                 isWinterHoliday = debugMode == com.glassous.betterhrbust.core.util.DebugScheduleMode.WINTER_HOLIDAY,
-                message = ""
+                message = "",
+                examHistoryComplete = true
             )
         }
         val week=prefs.teachingWeekOn(date)
@@ -205,7 +207,8 @@ object WidgetDataSource {
             dualTomorrowUnknown = unknown(date.plusDays(1),nextWeek),
             dualAfterTomorrowUnknown = unknown(afterTomorrowDate,afterTomorrowWeek),
             dualExamsLoaded = examCache != null,
-            dualUndatedExams = examProjection.undatedCount
+            dualUndatedExams = examProjection.undatedCount,
+            examHistoryComplete = examCache != null && examEntity?.historyComplete == true
         )
     }
 }

@@ -305,7 +305,9 @@ class NativePreviewTest {
                 NoticeEntity("demo-2", "关于开放本学期本科教学质量评价的通知", "请在规定窗口期内完成本学期课程教学评价。", today.minusDays(7).toString(), false)
             )
         )
-        app.database.aiChatSessionDao().upsert(AiChatSessionEntity("demo-ai-session-1", sid, "GPA 统计与近期考试查询", aiMessagesJson, "[]", 1))
+        val sessionDao = app.database.aiChatSessionDao()
+        sessionDao.deleteById("demo-ai-session-1", sid)
+        sessionDao.insertIfAbsent(AiChatSessionEntity("demo-ai-session-1", sid, "GPA 统计与近期考试查询", aiMessagesJson, "[]", 1))
         app.preferencesManager.saveAuth(number, sid, yearPart, termPart, "林同学")
         app.preferencesManager.updateFirstRunGuideStep(sid, 0, -1)
         app.preferencesManager.setCurrentWeek(activeWeek, teachingWeeks = totalWeeks)
@@ -446,7 +448,7 @@ class NativePreviewTest {
                   {"type":"assistant","id":"a1","markdown":"根据本地缓存统计（必修课口径）：\n\n- **平均学分绩点 GPA**：4.12（加权平均分 91.20）\n- **学位绩点**：4.16（已达标 ≥ 1.50）\n- **推免资格自检**：必修课全部合格，补考重修 0 / 2 门\n\n近期共有 2 场待考：\n1. **计算机网络**（9 天后 · 10-18 09:00 · 示例楼B-203 18号）\n2. **操作系统**（15 天后 · 10-24 14:00 · 示例楼A-205 07号）","toolTraces":[{"id":"t1","toolName":"query_gpa","label":"查询学业成绩与 GPA","summary":"必修 9 门 · GPA 4.12","isError":false},{"id":"t2","toolName":"query_exams","label":"查询近期考试日程","summary":"共 2 场待考","isError":false}],"proposals":[]}
                 ]
             """.trimIndent()
-            app.database.aiChatSessionDao().upsert(
+            app.database.aiChatSessionDao().insertIfAbsent(
                 AiChatSessionEntity(
                     id = "demo-ai-session-1",
                     studentId = sid,

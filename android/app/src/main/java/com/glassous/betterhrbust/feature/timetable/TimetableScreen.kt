@@ -2913,7 +2913,7 @@ private fun TimetableContent(
                     isValidDragTarget = isValidDragTarget,
                     onQuickAdd = onQuickAdd,
                     onRescheduleCellTap = onRescheduleCellTap,
-                    onRescheduleDragDrop = { cell, day, sec, _ -> onRescheduleDragDrop(cell, day, sec) },
+                    onRescheduleDragDrop = { cell, _, day, period -> onRescheduleDragDrop(cell, day, period) },
                     onMovedOutClick = onMovedOutClick,
                     footerContent = {
                         if (result.unarranged.isNotEmpty()) {

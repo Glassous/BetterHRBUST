@@ -1097,6 +1097,7 @@
     "reason3After": "，由教务决定最终落点，避免业务页改版后链接失效。"
   },
   "courseSearch": {
+    "title": "课程库检索",
     "keywordAria": "课程关键词",
     "placeholderCode": "课程号，如 A01",
     "placeholderName": "课程名称，如高等数学",

@@ -145,6 +145,7 @@ import com.glassous.betterhrbust.core.util.TimetableOverrides
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.feature.timetable.SectionMode
+import com.glassous.betterhrbust.feature.exams.localizedStatusLabel
 import com.glassous.betterhrbust.feature.exams.ExamAgendaItem
 import com.glassous.betterhrbust.feature.exams.ExamAgendaPolicy
 import com.glassous.betterhrbust.feature.exams.ExamPhase
@@ -1427,7 +1428,6 @@ private fun SemesterWeekBentoCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExamCountdownBentoCard(
     upcomingExam: ExamAgendaItem?,
@@ -1436,57 +1436,56 @@ internal fun ExamCountdownBentoCard(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val largeText = LocalDensity.current.fontScale >= 1.3f
-    TonalSurfaceCard(
-        contentPadding = PaddingValues(if (largeText) 12.dp else 14.dp),
+    if (upcomingExam == null) {
+        TonalSurfaceCard(onClick = onClick) {
+            OrganicIconBadge(
+                icon = Icons.Outlined.EventAvailable,
+                containerColor = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer,
+                shape = AppShapes.Clover, size = 38.dp, iconSize = 18.dp
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(L("考试日程", "Exams"), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(emptyLabel, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        return
+    }
+
+    val urgent = upcomingExam.urgent
+    val container = if (urgent) colors.errorContainer else colors.tertiaryContainer
+    val content = if (urgent) colors.onErrorContainer else colors.onTertiaryContainer
+    BentoAccentCard(
+        containerColor = container,
+        contentColor = content,
+        decorShape = AppShapes.Clover,
+        decorColor = content.copy(alpha = .09f),
+        decorSize = 84.dp,
+        decorAlignment = Alignment.BottomEnd,
+        decorOffsetX = 20.dp,
+        decorOffsetY = 20.dp,
         onClick = onClick
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(L("考试日程", "Exams"), style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-                if (upcomingExam != null) {
-                    MetricPill(
-                        text = upcomingExam.statusLabel,
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                        containerColor = when {
-                            upcomingExam.urgent -> colors.errorContainer
-                            upcomingExam.phase == ExamPhase.UNSCHEDULED -> colors.surfaceContainerHigh
-                            else -> colors.secondaryContainer
-                        },
-                        contentColor = when {
-                            upcomingExam.urgent -> colors.onErrorContainer
-                            upcomingExam.phase == ExamPhase.UNSCHEDULED -> colors.onSurfaceVariant
-                            else -> colors.onSecondaryContainer
-                        }
-                    )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(L("近期考试", "Upcoming Exams"), style = MaterialTheme.typography.labelLarge,
+                color = content.copy(alpha = .85f))
+            val status = upcomingExam.localizedStatusLabel()
+            if (upcomingExam.phase == ExamPhase.UPCOMING) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(upcomingExam.countdownDays.toString(),
+                        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text(L("天后", "days"), style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(bottom = 6.dp))
                 }
-            }
-            if (upcomingExam == null) {
-                Text(emptyLabel, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             } else {
-                Text(
-                    text = upcomingExam.exam.courseName.ifBlank { L("未命名考试", "Untitled Exam") },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface
-                )
-                upcomingExam.timeLabel?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
-                }
-                Text(
-                    upcomingExam.locationLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-                if (cachedWarning) {
-                    Text(L("本机记录", "Offline cache"), style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant)
-                }
+                Text(status, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            Text(upcomingExam.exam.courseName.ifBlank { L("未命名考试", "Untitled Exam") },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            upcomingExam.timeLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text(upcomingExam.locationLabel, style = MaterialTheme.typography.bodySmall)
+            if (cachedWarning) {
+                Text(L("本机记录", "Offline cache"), style = MaterialTheme.typography.labelSmall)
             }
         }
     }

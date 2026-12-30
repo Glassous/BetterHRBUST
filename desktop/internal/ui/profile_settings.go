@@ -201,97 +201,6 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 	pageContainer(c, &s.SettingsScroll, func() {
 		md3e.TextWith(c, s.T("desktop.settings.title"), md3e.TextOptions{Role: tokens.HeadlineMedium, Emphasized: true, Color: cs.OnBackground})
 
-		// 保留原卡片和入口；展开内容区域双列，紧凑区域单列。
-		md3e.BentoGrid(c.Key("settings-start-grid"), func() {
-			// 功能导览独立卡片：入口放在设置首屏。
-			theme.TonalSurfaceCard(c.Key("settings-guide-card"), func() {
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						theme.OrganicIconBadge(c, symbols.Explore.Draw, theme.OrganicIconBadgeOptions{
-							Shape:          theme.OrganicClover4Leaf,
-							Size:           42,
-							ContainerColor: cs.SecondaryContainer,
-							IconColor:      cs.OnSecondaryContainer,
-						})
-						ui.Column(c).Gap(3).Children(func() {
-							md3e.TextWith(c, s.T("desktop.settings.guideTitle"), md3e.TextOptions{
-								Role:       tokens.TitleMedium,
-								Emphasized: true,
-							})
-							md3e.BodyText(c, s.T("desktop.settings.guideDesc1"), md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.OnSurfaceVariant,
-							})
-							md3e.BodyText(c, s.T("desktop.settings.guideDesc2"), md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.OnSurfaceVariant,
-							})
-						})
-					})
-					if md3e.Button(c.Key("settings-guide"), s.T("desktop.settings.startGuide"), md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Explore.Draw,
-						Disabled:    s.Guide.Active,
-					}).Clicked() {
-						s.StartGuide(true)
-					}
-				})
-			}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-
-			// AI 助手独立入口，与教务连接配置分开。
-			guideArea := theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
-							Shape:          theme.OrganicSoftBurst,
-							Size:           42,
-							ContainerColor: cs.PrimaryContainer,
-							IconColor:      cs.OnPrimaryContainer,
-						})
-						ui.Column(c).Gap(3).Children(func() {
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-								md3e.TextWith(c, s.T("desktop.settings.aiTitle"), md3e.TextOptions{
-									Role:       tokens.TitleMedium,
-									Emphasized: true,
-								})
-								tone := theme.StatusWarning
-								text := s.T("desktop.settings.aiNotReady")
-								if s.CanUseAI() {
-									tone, text = theme.StatusSuccess, s.T("desktop.settings.aiReady")
-								}
-								theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
-							})
-							modelSummary := nonEmptyText(s.Settings.AIModel, s.T("desktop.settings.aiModelUnset"))
-							md3e.BodyText(c, s.T("desktop.settings.aiModelSummary", "model", modelSummary), md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.OnSurfaceVariant,
-							})
-							md3e.BodyText(c, s.T("desktop.settings.aiDesc"), md3e.TextOptions{
-								Role:  tokens.BodySmall,
-								Color: cs.OnSurfaceVariant,
-							})
-						})
-					})
-					if md3e.Button(c.Key("settings-open-ai-dialog"), s.T("desktop.settings.configAI"), md3e.ButtonOptions{
-						Variant:     md3e.ButtonTonal,
-						Size:        tokens.SizeS,
-						LeadingIcon: symbols.Tune.Draw,
-					}).Clicked() {
-						s.Settings.ShowAPIKey = false
-						s.Settings.AIDialogOpen = true
-					}
-				})
-			}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
-			guideAnchor(c, s, "assistant", guideArea)
-		}, md3e.BentoGridOptions{
-			CompactColumns:  1,
-			MediumColumns:   1,
-			ExpandedColumns: 2,
-			Gap:             16,
-			Label:           "功能导览与 AI 学业助手",
-		})
-
 		// 1. 外观与主题（页面直接显示三主题切换与颜色风格摘要，具体风格设置进超大弹窗）
 		theme.TonalSurfaceCard(c.Key("settings-appearance-card"), func() {
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
@@ -345,6 +254,43 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		theme.TonalSurfaceCard(c.Key("settings-guide-card"), func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					theme.OrganicIconBadge(c, symbols.Explore.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicClover4Leaf,
+						Size:           42,
+						ContainerColor: cs.SecondaryContainer,
+						IconColor:      cs.OnSecondaryContainer,
+					})
+					ui.Column(c).Gap(3).Children(func() {
+						md3e.TextWith(c, s.T("desktop.settings.guideTitle"), md3e.TextOptions{
+							Role:       tokens.TitleMedium,
+							Emphasized: true,
+						})
+						md3e.BodyText(c, s.T("desktop.settings.guideDesc1"), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+						md3e.BodyText(c, s.T("desktop.settings.guideDesc2"), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+				})
+				if md3e.Button(c.Key("settings-guide"), s.T("desktop.settings.startGuide"), md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Explore.Draw,
+					Disabled:    s.Guide.Active,
+				}).Clicked() {
+					s.StartGuide(true)
+				}
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		// AI 助手独立入口，与教务连接配置分开。
 
 		// 2. 教务连接与共享目录
 		theme.TonalSurfaceCard(c.Key("settings-campus-card"), func() {
@@ -421,6 +367,51 @@ func buildSettingsView(c *ui.Context, s *app.State) {
 				})
 			})
 		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+
+		guideArea := theme.TonalSurfaceCard(c.Key("settings-ai-card"), func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					theme.OrganicIconBadge(c, symbols.AutoAwesome.Draw, theme.OrganicIconBadgeOptions{
+						Shape:          theme.OrganicSoftBurst,
+						Size:           42,
+						ContainerColor: cs.PrimaryContainer,
+						IconColor:      cs.OnPrimaryContainer,
+					})
+					ui.Column(c).Gap(3).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+							md3e.TextWith(c, s.T("desktop.settings.aiTitle"), md3e.TextOptions{
+								Role:       tokens.TitleMedium,
+								Emphasized: true,
+							})
+							tone := theme.StatusWarning
+							text := s.T("desktop.settings.aiNotReady")
+							if s.CanUseAI() {
+								tone, text = theme.StatusSuccess, s.T("desktop.settings.aiReady")
+							}
+							theme.StatusPill(c, text, tone, theme.StatusPillOptions{Dot: true})
+						})
+						modelSummary := nonEmptyText(s.Settings.AIModel, s.T("desktop.settings.aiModelUnset"))
+						md3e.BodyText(c, s.T("desktop.settings.aiModelSummary", "model", modelSummary), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+						md3e.BodyText(c, s.T("desktop.settings.aiDesc"), md3e.TextOptions{
+							Role:  tokens.BodySmall,
+							Color: cs.OnSurfaceVariant,
+						})
+					})
+				})
+				if md3e.Button(c.Key("settings-open-ai-dialog"), s.T("desktop.settings.configAI"), md3e.ButtonOptions{
+					Variant:     md3e.ButtonTonal,
+					Size:        tokens.SizeS,
+					LeadingIcon: symbols.Tune.Draw,
+				}).Clicked() {
+					s.Settings.ShowAPIKey = false
+					s.Settings.AIDialogOpen = true
+				}
+			})
+		}, theme.TonalSurfaceCardOptions{Padding: 20, Radius: theme.RadiusCard})
+		guideAnchor(c, s, "assistant", guideArea)
 
 		buildSettingsCLI(c, s)
 		buildSettingsServices(c, s)

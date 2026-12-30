@@ -146,7 +146,7 @@
             </div>
           </template>
 
-          <div v-if="trendPoints.length === 0" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+          <div v-if="trendPoints.length === 0" class="h-52 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
             {{ t('score.noTermGpa') }}
           </div>
           <div v-else class="h-58 w-full flex flex-col justify-end">
@@ -238,7 +238,7 @@
 
         <!-- 必修课成绩分段分布 -->
         <UiCard :title="t('score.distTitle')">
-          <div v-if="!stats.gpaAvailable" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('score.noGradedRequired') }}</div>
+          <div v-if="!stats.gpaAvailable" class="h-58 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">{{ t('score.noGradedRequired') }}</div>
           <div v-else class="h-58 flex flex-col justify-center space-y-4">
             <div v-for="seg in distribution" :key="seg.label">
               <div class="flex justify-between text-[13px] mb-1.5">

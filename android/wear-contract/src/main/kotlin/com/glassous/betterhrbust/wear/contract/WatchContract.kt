@@ -31,7 +31,8 @@ data class WatchSnapshot(
     val summary: WatchSummary? = null,
     val examOverlap: WatchExamOverlap? = null,
     /** Phone app resolved locale: "zh-CN" | "en" (empty on legacy snapshots -> watch falls back to device locale). */
-    val locale: String = ""
+    val locale: String = "",
+    val examHistoryComplete: Boolean = false
 ) {
     companion object {
         const val HOLIDAY_NONE = "none"

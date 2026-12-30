@@ -329,6 +329,17 @@ func (s *Plan) renderGroupRow(th theme.Theme, group model.PlanGroup, width int, 
 		note = row.Label()
 	}
 	line1 := marker + style.Render(components.Truncate(group.Name, width-4))
+	if ok && row.CreditGap != nil && group.RequiredCredits > 0 && width >= 38 {
+		required := group.RequiredCredits
+		earned := max(0, min(required, required-*row.CreditGap))
+		barWidth := minInt(12, maxInt(6, width/4))
+		nameWidth := maxInt(8, width-barWidth-18)
+		name := components.PadRight(components.Truncate(group.Name, nameWidth), nameWidth)
+		credits := academic.FormatCredits(earned) + "/" + academic.FormatCredits(required)
+		line1 = marker + style.Render(name) + " " +
+			components.Meter(th, earned/required, barWidth) + " " +
+			th.Title().Render(components.PadLeft(credits, 11))
+	}
 	line2 := "    " + th.SubtleStyle().Render(components.Truncate(note, width-4))
 
 	return line1 + "\n" + line2

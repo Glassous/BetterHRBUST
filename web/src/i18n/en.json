@@ -1097,6 +1097,7 @@
     "reason3After": " so the portal routes to the current module even after layout changes."
   },
   "courseSearch": {
+    "title": "Course Catalog Search",
     "keywordAria": "Course keyword",
     "placeholderCode": "Course code, e.g. A01",
     "placeholderName": "Course name, e.g. Calculus",

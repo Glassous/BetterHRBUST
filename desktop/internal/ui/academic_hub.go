@@ -681,11 +681,6 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 
 				theme.BentoAccentCard(c.Key(fmt.Sprintf("exam-card-%d", i)), func() {
 					// 窄内容区或放大字号时，让时间和地点占满卡片宽度，避免徽章挤压正文。
-					stacked := md3e.ContentSizeClassOf(c) == md3e.WindowCompact || th.EffectiveTextScale() > 1.2
-					buttonSize := tokens.SizeS
-					if stacked {
-						buttonSize = tokens.SizeM
-					}
 					renderCountdown := func() {
 						// 保留现有 9 瓣曲奇倒计时徽章。
 						poly := theme.OrganicPolygon(theme.OrganicCookie9Sided)
@@ -760,7 +755,7 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							if !isFinished {
 								if md3e.Button(c.Key(fmt.Sprintf("exam-ics-%d", i)), s.T("desktop.acad.addToCalendar"), md3e.ButtonOptions{
 									Variant:     md3e.ButtonTonal,
-									Size:        buttonSize,
+									Size:        tokens.SizeXS,
 									LeadingIcon: symbols.Download.Draw,
 									Disabled:    s.ExportingCalendar,
 									Label:       s.T("desktop.acad.addToCalAlt", "name", itemCopy.Exam.CourseName),
@@ -770,23 +765,13 @@ func buildExamsTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							}
 						})
 					}
-					if stacked {
-						ui.Column(c).FillWidth().Gap(8).Children(func() {
-							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-								renderCountdown()
-								ui.Column(c).Grow(1).MinWidth(0).Children(renderTitle)
-							})
+					ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
+						renderCountdown()
+						ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+							renderTitle()
 							renderDetails()
 						})
-					} else {
-						ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
-							renderCountdown()
-							ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-								renderTitle()
-								renderDetails()
-							})
-						})
-					}
+					})
 				}, theme.BentoAccentCardOptions{
 					ContainerColor: cardBg,
 					ContentColor:   cardFg,

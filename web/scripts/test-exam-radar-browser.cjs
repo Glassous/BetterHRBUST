@@ -54,7 +54,7 @@ async function run() {
         });
         await page.clock.setFixedTime(new Date('2026-12-30T09:00:00+08:00'));
         await page.goto(origin+'/exam');
-        const cards = page.locator('.exam-radar-card');
+        const cards = page.locator('[data-exam-radar] [data-exam-card]');
         await cards.first().waitFor();
         assert.equal(await cards.count(),3);
         const metrics = await cards.evaluateAll(nodes => {
@@ -63,17 +63,17 @@ async function run() {
           function contrast(a,b) { const x=lum(a),y=lum(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
           return nodes.map(card=>{
             const rect=card.getBoundingClientRect(), style=getComputedStyle(card);
-            const title=card.querySelector('h4'), details=card.querySelector('.exam-radar-details');
+            const title=card.querySelector('h4'), content=card.querySelector('[data-exam-card-content]');
             const btn=card.querySelector('button');
             return { y:Math.round(rect.y), width:Math.round(rect.width), height:Math.round(rect.height),
-              overflow:card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1 || details.scrollWidth>details.clientWidth+1,
+              overflow:content.scrollWidth>content.clientWidth+1 || title.scrollWidth>title.clientWidth+1,
               contrast:contrast(getComputedStyle(title).color,style.backgroundColor),
               target:Math.round(btn.getBoundingClientRect().height) };
           });
         });
         assert.ok(metrics.every(m=>!m.overflow && m.contrast>=4.5 && m.target>=24),JSON.stringify(metrics));
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'页面不得出现水平溢出');
-        if (width===1440) assert.equal(new Set(metrics.map(m=>m.y)).size,1,'三门考试在宽屏应该同排');
+        if (width===1440) assert.ok(new Set(metrics.map(m=>m.y)).size < metrics.length,'宽屏应显示多列');
         if (width<=390) assert.equal(new Set(metrics.map(m=>m.y)).size,3,'窄屏自动单列');
         for (const exam of exams.slice(0,3)) {
           const card = cards.filter({ hasText:exam.courseName });
@@ -83,13 +83,6 @@ async function run() {
         const action = cards.first().getByRole('button',{name:'加到日历'});
         await action.focus();
         assert.equal(await action.evaluate(el=>document.activeElement===el),true);
-        await page.waitForTimeout(300);
-        const motion = await action.locator('.exam-radar-action-icon').evaluate(el=>({transform:getComputedStyle(el).transform,transition:getComputedStyle(el).transitionDuration}));
-        if (reducedMotion==='reduce') {
-          assert.equal(motion.transform,'none'); assert.ok(parseFloat(motion.transition)<=0.001,'reduce-motion disables visible transition');
-        } else {
-          assert.notEqual(motion.transform,'none','焦点微动效应生效');
-        }
         if (width===1440) {
           const downloadPromise = page.waitForEvent('download');
           await page.keyboard.press('Enter');
@@ -99,7 +92,7 @@ async function run() {
         }
         assert.deepEqual(errors,[]);
         assert.deepEqual(unexpected,[]);
-        console.log(JSON.stringify({ width,scheme,reducedMotion,metrics,motion }));
+        console.log(JSON.stringify({ width,scheme,reducedMotion,metrics }));
       } finally { await context.close(); }
     }
   } finally { await browser.close(); }

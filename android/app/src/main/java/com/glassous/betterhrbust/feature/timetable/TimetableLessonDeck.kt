@@ -9,8 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,14 +36,12 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -185,7 +180,6 @@ fun TimetableLessonDeck(
     var activeAnimJob by remember { mutableStateOf<Job?>(null) }
     // 记录正在进行的单步提交方向（-1 表示正在切到上一张，+1 表示正在切到下一张，0 表示回弹或静止）
     var pendingCommitDelta by remember { mutableIntStateOf(0) }
-    var compactPresentation by remember { mutableStateOf(false) }
     var animationEpoch by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(currentIndex, entries.size) {
@@ -281,9 +275,7 @@ fun TimetableLessonDeck(
         if (prevPending != 0) {
             commitIndex(localIndex + prevPending)
         }
-        if (clampedTarget == localIndex || TimetableInteractionPolicy.directLessonReturn(localIndex,clampedTarget,compactPresentation)) {
-            // A direct jump across many cards is quicker and avoids a long chain of haptics.
-            if (clampedTarget != localIndex) commitIndex(clampedTarget)
+        if (clampedTarget == localIndex) {
             activeAnimJob = scope.launch { flipProgress.snapTo(0f) }
             return
         }
@@ -292,17 +284,14 @@ fun TimetableLessonDeck(
             try {
                 flipProgress.snapTo(0f)
                 val totalSteps = abs(clampedTarget - localIndex)
-                val stepDurationMs = when {
-                    totalSteps <= 2 -> 240
-                    totalSteps <= 5 -> 165
-                    totalSteps <= 12 -> 115
-                    else -> 80
-                }
+                val stepDurationMs = TimetableInteractionPolicy.lessonReturnStepMillis(totalSteps)
                 while (localIndex != clampedTarget) {
                     val delta = if (clampedTarget > localIndex) 1 else -1
                     val targetProgress = if (delta > 0) -1f else 1f
                     pendingCommitDelta = delta
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (totalSteps <= 5 || localIndex + delta == clampedTarget) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     flipProgress.animateTo(
                         targetValue = targetProgress,
                         animationSpec = tween(
@@ -335,35 +324,6 @@ fun TimetableLessonDeck(
     ) {
         val containerHeight = maxHeight
         val containerWidth = maxWidth
-        // Preserve the familiar deck on phones with enough room. In short/large-type windows,
-        // a scrollable full card and real navigation buttons do not hide detail behind a stack.
-        val compactLayout = TimetableInteractionPolicy.compactDeck(containerWidth.value, containerHeight.value, density.fontScale)
-        SideEffect { compactPresentation = compactLayout }
-        if (compactLayout) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    key(entries[safeIndex].stableKey) {
-                        LessonDeckCard(entries[safeIndex], today, nowTime, currentWeek,
-                            isNextLesson = safeIndex == nextLessonIndex, isDark = isDark,
-                            modifier = Modifier.fillMaxSize(), compact = true)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = { launchSequentialReturn(safeIndex - 1) },
-                        enabled = safeIndex > 0, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("上一课")
-                    }
-                    Text("${safeIndex + 1} / ${entries.size}", style = MaterialTheme.typography.labelMedium)
-                    FilledTonalButton(onClick = { launchSequentialReturn(safeIndex + 1) },
-                        enabled = safeIndex < entries.lastIndex, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("下一课")
-                    }
-                }
-            }
-            return@BoxWithConstraints
-        }
         // 卡片进一步加大，铺满视觉焦点
         val cardWidth = (containerWidth - 20.dp).coerceAtMost(500.dp)
         val stackReserve = ((containerHeight - TimetableInteractionPolicy.deckCardHeight(containerHeight.value).dp) / 2).coerceAtMost(86.dp)
@@ -652,8 +612,7 @@ private fun LessonDeckCard(
     currentWeek: Int,
     isNextLesson: Boolean,
     isDark: Boolean,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     when (entry) {
         is LessonTimelineEntry.Lesson -> LessonCourseCard(
@@ -663,8 +622,7 @@ private fun LessonDeckCard(
             currentWeek = currentWeek,
             isNextLesson = isNextLesson,
             isDark = isDark,
-            modifier = modifier,
-            compact = compact
+            modifier = modifier
         )
         is LessonTimelineEntry.Holiday -> LessonHolidayCard(
             holiday = entry,
@@ -683,8 +641,7 @@ private fun LessonCourseCard(
     currentWeek: Int,
     isNextLesson: Boolean,
     isDark: Boolean,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val cell = lesson.cell
     val colorKey = remember(cell) {
@@ -781,9 +738,8 @@ private fun LessonCourseCard(
 
             Column(
                 modifier = Modifier.fillMaxSize()
-                    .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = if (compact) 18.dp else 24.dp, vertical = if (compact) 18.dp else 24.dp),
-                verticalArrangement = if (compact) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // 顶部：支持自动换行（考试双标签较宽时，周次日期整段换到下一行，标签独占一行）
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -832,19 +788,19 @@ private fun LessonCourseCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.content.copy(alpha = 0.78f),
-                            maxLines = if (compact) Int.MAX_VALUE else 1,
-                            softWrap = compact
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
                     // 超大字号课程名称
                     Text(
                         text = cell.courseName,
-                        fontSize = if (compact) 28.sp else courseTitleSize,
-                        lineHeight = (if (compact) 28.sp else courseTitleSize) * 1.16f,
+                        fontSize = courseTitleSize,
+                        lineHeight = (courseTitleSize) * 1.16f,
                         fontWeight = FontWeight.ExtraBold,
                         color = colors.content,
-                        maxLines = if (compact) Int.MAX_VALUE else 3,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -854,8 +810,8 @@ private fun LessonCourseCard(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = timeRangeText,
-                            fontSize = if (compact) 25.sp else 32.sp,
-                            lineHeight = if (compact) 30.sp else 36.sp,
+                            fontSize = 32.sp,
+                            lineHeight = 36.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = (-0.5).sp,
                             color = colors.content
@@ -887,7 +843,7 @@ private fun LessonCourseCard(
                                 lineHeight = 27.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.content,
-                                maxLines = if (compact) Int.MAX_VALUE else 2,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -907,7 +863,7 @@ private fun LessonCourseCard(
                                 lineHeight = 24.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.content.copy(alpha = 0.88f),
-                                maxLines = if (compact) Int.MAX_VALUE else 1,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

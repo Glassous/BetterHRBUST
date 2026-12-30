@@ -247,8 +247,9 @@ class WidgetLayoutTest {
                     val first=left.getChildAt(0)
                     if(first!=null) {
                         assertEquals("计算机网络",first.findViewById<android.widget.TextView>(R.id.widget_course_name).text.toString())
-                        assertEquals("08:10–09:50 · 上课中",first.findViewById<android.widget.TextView>(R.id.widget_course_detail).text.toString())
-                        assertEquals("西区1号楼·110",first.findViewById<android.widget.TextView>(R.id.widget_course_location).text.toString())
+                        assertEquals("08:10",first.findViewById<android.widget.TextView>(R.id.widget_course_detail).text.toString())
+                        assertEquals("09:50",first.findViewById<android.widget.TextView>(R.id.widget_course_end).text.toString())
+                        assertEquals("西区1号楼·110 · 上课中",first.findViewById<android.widget.TextView>(R.id.widget_course_location).text.toString())
                     }
                 }
 

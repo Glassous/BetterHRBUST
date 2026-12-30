@@ -382,8 +382,6 @@ fun AuthScreen(
                 .navigationBarsPadding()
         ) {
             val wide = maxWidth >= 900.dp && maxHeight >= 480.dp
-            val enlargedHeading = LocalDensity.current.fontScale > 1.3f
-            val compactHeading = maxWidth < 350.dp || enlargedHeading
             val artWidth = (maxWidth.coerceAtMost(1080.dp) - 568.dp).coerceIn(332.dp, 512.dp)
             val topSpace by animateDpAsState(
                 if (wide) 24.dp else (maxHeight * 0.06f).coerceIn(16.dp, 56.dp),
@@ -465,18 +463,14 @@ fun AuthScreen(
                                         contentDescription = null,
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
-                                            .size(if (compactHeading) 42.dp else 56.dp)
-                                            .clip(RoundedCornerShape(if (compactHeading) 12.dp else 16.dp))
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(16.dp))
                                     )
                                     Spacer(Modifier.width(16.dp))
                                 }
                                 Text(
                                     text = "BetterHRBUST",
-                                    style = when {
-                                        enlargedHeading -> MaterialTheme.typography.titleMedium
-                                        compactHeading -> MaterialTheme.typography.titleLarge
-                                        else -> MaterialTheme.typography.headlineLarge
-                                    },
+                                    style = MaterialTheme.typography.headlineLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -484,7 +478,7 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                     val showAcademic = LoginConnectionPanel(
                         mode = activeConnectionMode,
                         routeApplied = accessJourney.route != null,
