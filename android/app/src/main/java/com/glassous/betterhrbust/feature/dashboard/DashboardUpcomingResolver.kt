@@ -87,7 +87,7 @@ object DashboardUpcomingResolver {
                 (filterEndedAt == null || !CourseSchedule.hasEnded(cell, filterEndedAt))
         }.sortedBy { cell ->
             TimetableOverrides.effectiveTimeRangeOf(cell)?.first
-                ?: LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
+                ?: if (cell.isExam) LocalTime.MAX else LocalTime.of(cell.sectionIndex.coerceIn(1, 23), 0)
         }
 
         // 1. 今日尚未结束的课程

@@ -24,9 +24,14 @@ data class WidgetDayProgress(val remaining: List<WidgetCourse>,val completed: In
 object TimetableWidgetModel {
     /** 停课课程不参与「剩余 / 已上 / 总数」统计：本周这节课并不上。 */
     fun progress(courses: List<WidgetCourse>, now: LocalTime): WidgetDayProgress {
-        val effective=courses.filterNot { it.cancelled }
-        val remaining=effective.filter { now.isBefore(LocalTime.parse(it.time.substringAfter("–"))) }
-        return WidgetDayProgress(remaining,effective.size-remaining.size,effective.size)
+        val effective = courses.filterNot { it.cancelled }
+        val remaining = effective.filter { course ->
+            val endStr = course.time.substringAfter("–", "")
+            val end = if (endStr.isBlank()) null else runCatching { LocalTime.parse(endStr) }.getOrNull()
+            // 时间待定的考试视为尚未结束，不触发提前翻页至明日
+            end == null || now.isBefore(end)
+        }
+        return WidgetDayProgress(remaining, effective.size - remaining.size, effective.size)
     }
 
     fun teachingWeek(referenceWeek: Int, referenceDate: String, today: LocalDate): Int? =
@@ -36,13 +41,17 @@ object TimetableWidgetModel {
         cells.asSequence()
             .filter { !it.isMovedOut && it.day == today.dayOfWeek.value && AcademicParsers.isCourseActiveInWeek(it.weeks, week) }
             .mapNotNull { cell ->
-                val range = TimetableOverrides.effectiveTimeRangeOf(cell) ?: return@mapNotNull null
-                Triple(range.first, range.second, cell)
+                val range = TimetableOverrides.effectiveTimeRangeOf(cell)
+                if (range == null && !cell.isExam) return@mapNotNull null
+                Triple(range?.first, range?.second, cell)
             }
-            .sortedWith(compareBy<Triple<LocalTime, LocalTime, TimetableCell>> { it.first }.thenBy { it.third.courseName })
+            .sortedWith(compareBy<Triple<LocalTime?, LocalTime?, TimetableCell>>({ it.first ?: LocalTime.MAX }).thenBy { it.third.courseName })
             .map { (start, end, cell) ->
-                val startStr = "%02d:%02d".format(start.hour, start.minute)
-                val endStr = "%02d:%02d".format(end.hour, end.minute)
+                val timeLabel = if (start != null && end != null) {
+                    "%02d:%02d–%02d:%02d".format(start.hour, start.minute, end.hour, end.minute)
+                } else {
+                    "时间待定"
+                }
                 val tag = when {
                     cell.isCancelled -> "停课"
                     cell.isExam -> "考试"
@@ -54,8 +63,8 @@ object TimetableWidgetModel {
                 WidgetCourse(
                     name = cell.courseName,
                     location = cell.location.ifBlank { "地点待公布" },
-                    time = "$startStr–$endStr",
-                    ongoing = !cell.isCancelled && now != null && !now.isBefore(start) && now.isBefore(end),
+                    time = timeLabel,
+                    ongoing = !cell.isCancelled && now != null && start != null && end != null && !now.isBefore(start) && now.isBefore(end),
                     colorKey = com.glassous.betterhrbust.core.ui.theme.CourseColorPalette.keyOf(
                         cell.courseName,
                         cell.courseSeq,

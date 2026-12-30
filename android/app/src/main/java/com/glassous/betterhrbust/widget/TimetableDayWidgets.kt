@@ -437,17 +437,7 @@ private fun NarrowDayList(
 
     // 只保留今天尚未结束的课程（按课程真实起止时间，自定义时段 / 调入小节 / 考试同样准确）；
     // 本周已停课与非本周课程不计入。紧凑布局最多展示 3 条，总数由页脚 x/y 体现
-    val remaining = if (data.isDayShiftedToTomorrow) {
-        data.todayRows.filter { slot -> slot.cells.any { it.activeInWeek } }
-    } else {
-        data.todayRows.filter { slot ->
-            slot.cells.any { cell ->
-                cell.activeInWeek &&
-                    TimetableOverrides.effectiveTimeRangeOf(cell.course)?.second?.isAfter(data.updatedAt) == true
-            }
-        }
-    }
-    val shown = remaining.take(3)
+    val shown = data.remainingNarrowCells().take(3)
     val rowHeight = if (shown.isEmpty()) 0.dp else (listHeight / shown.size).coerceAtMost(DayNarrowRowMaxHeight)
 
     // 标题：日期 + 星期；右侧教学周胶囊
@@ -489,12 +479,11 @@ private fun NarrowDayList(
         }
     } else {
         Column(modifier = GlanceModifier.fillMaxWidth()) {
-            shown.forEachIndexed { index, slot ->
+            shown.forEachIndexed { index, (section, cell) ->
                 if (index > 0) WidgetGap(DayNarrowRowGap)
-                val cell = slot.cells.firstOrNull { it.activeInWeek } ?: slot.cells.first()
                 NarrowCourseRow(
                     cell = cell,
-                    section = slot.section,
+                    section = section,
                     rowHeight = rowHeight,
                     strings = strings,
                     palette = palette
@@ -542,7 +531,7 @@ private fun NarrowCourseRow(
 ) {
     val start = TimetableOverrides.effectiveTimeRangeOf(cell.course)?.first
         ?.let { "%02d:%02d".format(it.hour, it.minute) }
-        ?: CombineSlots.getOrNull(section - 1)?.start
+        ?: if (cell.course.isExam) "时间待定" else CombineSlots.getOrNull(section - 1)?.start
     val badge = widgetTagOf(cell, strings)
     val sub = listOfNotNull(start, cell.course.location.ifBlank { "地点待定" }).joinToString(" · ")
 

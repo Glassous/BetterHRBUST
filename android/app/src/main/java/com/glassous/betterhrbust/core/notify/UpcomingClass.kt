@@ -73,8 +73,10 @@ object UpcomingClassResolver {
         return exams.mapNotNull { exam ->
             val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: return@mapNotNull null
             if (parsed.date != date) return@mapNotNull null
-            val start = parsed.start ?: return@mapNotNull null
-            val end = parsed.end ?: start.plusHours(2)
+            // 与课表一致：只有完整且有效的考试时段才能产生具体开考提醒。
+            val (startTime, endTime) = TimetableOverrides.knownExamTimeRange(parsed) ?: return@mapNotNull null
+            val start = date.atTime(startTime)
+            val end = date.atTime(endTime)
             UpcomingClass(
                 courseName = exam.courseName,
                 location = exam.location.ifBlank { "考场待定" },

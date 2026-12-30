@@ -62,7 +62,6 @@ private val LessonOffsetKey = intPreferencesKey("lesson_offset")
 private val LessonAnchorDateKey = stringPreferencesKey("lesson_anchor_date")
 private val ParamStepDelta = ActionParameters.Key<Int>("lesson_step_delta")
 private val LessonWidgetDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
-private val LessonWidgetTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * 课视图桌面小部件（单一组件自适应 2×2 与 4×2 两种尺寸）：
@@ -330,7 +329,7 @@ private fun LessonWideCourseCard(
     val dayStr = DayNames.getOrElse((cell.day - 1).coerceIn(0, DayNames.lastIndex)) { "周一" }
     val dateStr = lesson.date?.format(LessonWidgetDateFormat)
     val metaDate = listOfNotNull("第${lesson.week}周", dayStr, dateStr).joinToString(" · ")
-    val timeStr = "${lesson.startTime.format(LessonWidgetTimeFormat)}-${lesson.endTime.format(LessonWidgetTimeFormat)}"
+    val timeStr = lesson.displayTimeRange("-")
     val locationTeacher = listOf(
         cell.location.ifBlank { if (cell.isExam) "考场待定" else "" },
         cell.teacher
@@ -518,7 +517,7 @@ private fun LessonCompactBody(
             val containerBg = colors?.containerColor(translucent = palette.isCoverActive) ?: palette.Panel
             val primaryText = colors?.contentColor() ?: palette.OnSurface
             val subText = colors?.subContentColor() ?: palette.OnSurfaceVariant
-            val timeStr = "${entry.startTime.format(LessonWidgetTimeFormat)}-${entry.endTime.format(LessonWidgetTimeFormat)}"
+            val timeStr = entry.displayTimeRange("-")
             val dayStr = DayNames.getOrElse((cell.day - 1).coerceIn(0, DayNames.lastIndex)) { "周一" }
 
             Column(

@@ -9,7 +9,10 @@ import com.glassous.betterhrbust.feature.timetable.CombineSlots
 import com.glassous.betterhrbust.feature.timetable.SectionMode
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+
+private val LessonTimeRangeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** 单节课相对于当前时刻的时间状态。 */
 enum class LessonTemporalState {
@@ -27,9 +30,14 @@ sealed interface LessonTimelineEntry {
         val cell: TimetableCell,
         val week: Int,
         val date: LocalDate?,
-        val startTime: LocalTime,
-        val endTime: LocalTime
-    ) : LessonTimelineEntry
+        val startTime: LocalTime?,
+        val endTime: LocalTime?
+    ) : LessonTimelineEntry {
+        fun displayTimeRange(separator: String = " - "): String {
+            if (startTime == null || endTime == null) return "时间待定"
+            return startTime.format(LessonTimeRangeFormatter) + separator + endTime.format(LessonTimeRangeFormatter)
+        }
+    }
 
     data class Holiday(
         override val stableKey: String = "semester_holiday_card",
@@ -96,8 +104,8 @@ object LessonTimelineBuilder {
                         cell = cell,
                         week = week,
                         date = date,
-                        startTime = range.first,
-                        endTime = range.second
+                        startTime = range?.first,
+                        endTime = range?.second
                     )
                 )
             }
@@ -109,10 +117,11 @@ object LessonTimelineBuilder {
             if (dedupKey in includedExamKeys) return@forEachIndexed
             val parsed = AcademicParsers.parseExamDateTime(exam.time) ?: return@forEachIndexed
 
-            val startLocal = parsed.start?.toLocalTime() ?: LocalTime.of(8, 0)
-            val endLocal = parsed.end?.toLocalTime() ?: LocalTime.of(10, 0)
-            val startStr = "%02d:%02d".format(startLocal.hour, startLocal.minute)
-            val endStr = "%02d:%02d".format(endLocal.hour, endLocal.minute)
+            val range = TimetableOverrides.knownExamTimeRange(parsed)
+            val startLocal = range?.first
+            val endLocal = range?.second
+            val startStr = startLocal?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty()
+            val endStr = endLocal?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty()
             val anchor = TimetableOverrides.resolveCustomTimeAnchor(startStr, endStr)
             val estimatedWeek = weekForDate?.invoke(parsed.date)
                 ?: firstWeekMonday?.let { monday ->
@@ -126,14 +135,14 @@ object LessonTimelineBuilder {
                 courseId = exam.courseId,
                 day = parsed.date.dayOfWeek.value,
                 sectionIndex = anchor.combineSection,
-                sectionLabel = "第 ${anchor.combineSection} 大节",
+                sectionLabel = if (range != null) "第 ${anchor.combineSection} 大节" else "时间待定",
                 courseName = exam.courseName,
                 courseSeq = "",
                 location = exam.location.ifBlank { "考场待定" },
                 teacher = exam.property.ifBlank { "考试" },
                 weeks = if (estimatedWeek in 1..maxWeeks) "第${estimatedWeek}周" else "考试周",
                 hoursType = "考试",
-                customTimeText = if (parsed.start != null && parsed.end != null) "$startStr - $endStr" else "时间待定",
+                customTimeText = if (range != null) "$startStr - $endStr" else "时间待定",
                 customStartTime = startStr,
                 customEndTime = endStr,
                 note = exam.property.ifBlank { "正常考试" },
@@ -157,7 +166,7 @@ object LessonTimelineBuilder {
         lessons.sortWith(
             compareBy<LessonTimelineEntry.Lesson>(
                 { it.date?.toEpochDay() ?: (it.week.toLong() * 10L + it.cell.day.toLong()) },
-                { it.startTime },
+                { it.startTime ?: LocalTime.MAX },
                 { it.cell.sectionIndex },
                 { if (it.cell.isExam) 0 else 1 },
                 { it.cell.courseName }
@@ -224,6 +233,7 @@ object LessonTimelineBuilder {
             return when {
                 date.isBefore(today) -> LessonTemporalState.PAST
                 date.isAfter(today) -> LessonTemporalState.UPCOMING
+                lesson.startTime == null || lesson.endTime == null -> LessonTemporalState.UPCOMING
                 !now.isBefore(lesson.endTime) -> LessonTemporalState.PAST
                 !now.isBefore(lesson.startTime) -> LessonTemporalState.ONGOING
                 else -> LessonTemporalState.UPCOMING
@@ -234,14 +244,16 @@ object LessonTimelineBuilder {
             lesson.week > currentWeekFallback -> LessonTemporalState.UPCOMING
             lesson.cell.day < todayDayFallback -> LessonTemporalState.PAST
             lesson.cell.day > todayDayFallback -> LessonTemporalState.UPCOMING
+            lesson.startTime == null || lesson.endTime == null -> LessonTemporalState.UPCOMING
             !now.isBefore(lesson.endTime) -> LessonTemporalState.PAST
             !now.isBefore(lesson.startTime) -> LessonTemporalState.ONGOING
             else -> LessonTemporalState.UPCOMING
         }
     }
 
-    private fun resolveTimeRange(cell: TimetableCell): Pair<LocalTime, LocalTime> {
+    private fun resolveTimeRange(cell: TimetableCell): Pair<LocalTime, LocalTime>? {
         TimetableOverrides.effectiveTimeRangeOf(cell)?.let { return it }
+        if (cell.isExam) return null
         val fallbackSlot = CombineSlots.getOrNull(cell.sectionIndex - 1) ?: CombineSlots.first()
         return LocalTime.parse(fallbackSlot.start) to LocalTime.parse(fallbackSlot.end)
     }

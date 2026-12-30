@@ -349,10 +349,12 @@ object TimetableOverrides {
             val examWeek = weekForDate(parsed.date) ?: continue
             if (examWeek != week) continue
 
-            val startTime = parsed.start?.toLocalTime()?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "08:00"
-            val endTime = parsed.end?.toLocalTime()?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "10:00"
+            val range = knownExamTimeRange(parsed)
+            val startTime = range?.first?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty()
+            val endTime = range?.second?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty()
+            // 无具体时段仍保留所在日期的卡片，网格锚点仅用于占位，不推断实际考试节次。
             val anchor = resolveCustomTimeAnchor(startTime, endTime)
-            val timeRangeText = if (parsed.start != null && parsed.end != null) "$startTime - $endTime" else "时间待定"
+            val timeRangeText = if (range != null) "$startTime - $endTime" else "时间待定"
 
             result.add(
                 TimetableCell(
@@ -360,7 +362,7 @@ object TimetableOverrides {
                     courseId = exam.courseId,
                     day = parsed.date.dayOfWeek.value,
                     sectionIndex = anchor.combineSection,
-                    sectionLabel = "第 ${anchor.combineSection} 大节",
+                    sectionLabel = if (range != null) "第 ${anchor.combineSection} 大节" else "时间待定",
                     courseName = exam.courseName,
                     courseSeq = "",
                     location = exam.location.ifBlank { "考场待定" },
@@ -533,10 +535,19 @@ object TimetableOverrides {
         return result
     }
 
+    /** 只有有效、完整的考试起止时间才能作为真实时段。日期已知不代表上下午节次已知。 */
+    internal fun knownExamTimeRange(parsed: AcademicParsers.ParsedExamDateTime?): Pair<LocalTime, LocalTime>? {
+        val start = parsed?.start?.toLocalTime() ?: return null
+        val end = parsed.end?.toLocalTime() ?: return null
+        return if (end.isAfter(start)) start to end else null
+    }
+
     /**
-     * 解析单元格的有效起止时间（优先使用自定义时间 / 单小节精确时间，回落到大节时间）。
+     * 解析单元格的有效起止时间（优先自定义 / 单小节精确时间，普通课程回落到大节时间）。
+     * 考试时间待定不回落到网格占位节次。
      */
     fun effectiveTimeRangeOf(cell: TimetableCell): Pair<LocalTime, LocalTime>? {
+        if (cell.isExam) return knownExamTimeRange(AcademicParsers.parseExamDateTime(cell.examTimeText))
         if (cell.customStartTime.isNotBlank() && cell.customEndTime.isNotBlank()) {
             val s = runCatching { LocalTime.parse(cell.customStartTime.padStart(5, '0')) }.getOrNull()
             val e = runCatching { LocalTime.parse(cell.customEndTime.padStart(5, '0')) }.getOrNull()

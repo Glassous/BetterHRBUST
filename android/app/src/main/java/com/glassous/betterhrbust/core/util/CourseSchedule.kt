@@ -9,7 +9,8 @@ object CourseSchedule {
         ends.getOrNull(section - 1)?.let { !now.isBefore(it) } ?: false
 
     fun hasEnded(cell: TimetableCell, now: LocalTime): Boolean {
-        val range = TimetableOverrides.effectiveTimeRangeOf(cell) ?: return hasEnded(cell.sectionIndex, now)
+        val range = TimetableOverrides.effectiveTimeRangeOf(cell)
+            ?: return if (cell.isExam) false else hasEnded(cell.sectionIndex, now)
         return !now.isBefore(range.second)
     }
 }

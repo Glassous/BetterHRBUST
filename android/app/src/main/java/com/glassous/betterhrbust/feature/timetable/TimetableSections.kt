@@ -1,6 +1,8 @@
 package com.glassous.betterhrbust.feature.timetable
 
 import androidx.compose.runtime.Immutable
+import com.glassous.betterhrbust.core.model.TimetableCell
+import com.glassous.betterhrbust.core.util.TimetableOverrides
 
 /**
  * 课表节次模式：大节（6 节）/ 小节（12 节），与 Web 端 COMBINE / BASE 模式对齐。
@@ -157,6 +159,30 @@ fun resolveCourseTimeStatus(
         nowMinutes in start..end -> CourseTimeStatus.ONGOING
         nowMinutes > end -> CourseTimeStatus.FINISHED
         nextUpcomingSection != null && sectionIndex == nextUpcomingSection -> CourseTimeStatus.UPCOMING
+        else -> CourseTimeStatus.NONE
+    }
+}
+
+/** 日程条目真实开始时间；时间待定的考试不进入具体时间排序或高亮。 */
+fun agendaStartMinutes(cell: TimetableCell): Int? =
+    TimetableOverrides.effectiveTimeRangeOf(cell)?.first?.let {
+        it.hour * 60 + it.minute
+    }
+
+/** 课表日视图按真实时段判断状态，避免用网格占位节次表示考试中、即将开考或考试结束。 */
+fun resolveAgendaCourseTimeStatus(
+    cell: TimetableCell,
+    nowMinutes: Int,
+    nextUpcomingStart: Int?
+): CourseTimeStatus {
+    val range = TimetableOverrides.effectiveTimeRangeOf(cell)
+        ?: return CourseTimeStatus.NONE
+    val start = range.first.hour * 60 + range.first.minute
+    val end = range.second.hour * 60 + range.second.minute
+    return when {
+        nowMinutes >= end -> CourseTimeStatus.FINISHED
+        nowMinutes >= start -> CourseTimeStatus.ONGOING
+        start == nextUpcomingStart -> CourseTimeStatus.UPCOMING
         else -> CourseTimeStatus.NONE
     }
 }
