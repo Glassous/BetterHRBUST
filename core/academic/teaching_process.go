@@ -267,18 +267,54 @@ func SummarizeProcessSegments(segments []ProcessSegment, max int, includeIdle bo
 	return strings.Join(parts, " · ")
 }
 
-// ProcessWeekIndexOn 根据起止日期定位指定日期在教学进程表中的周次序号（1 起）。
-func ProcessWeekIndexOn(weeks []ProcessWeek, today Date) (int, bool) {
-	if len(weeks) == 0 {
-		return 0, false
+// ProcessTermProgress refers to the selected teaching-process sheet, not the account timetable.
+type ProcessTermProgress struct {
+	Phase string
+	Week  int
+}
+
+func (p ProcessTermProgress) Label() string {
+	switch p.Phase {
+	case "active":
+		return fmt.Sprintf("第 %d 周", p.Week)
+	case "upcoming":
+		return "该学期尚未开始"
+	case "ended":
+		return "该学期已结束"
+	default:
+		return "原表未覆盖今天"
 	}
+}
+func ProcessTermOn(weeks []ProcessWeek, today Date) ProcessTermProgress {
 	iso := today.String()
+	first, last := "", ""
 	for _, w := range weeks {
+		if w.W < 1 || w.Mon == "" || w.Sun < w.Mon {
+			continue
+		}
 		if iso >= w.Mon && iso <= w.Sun {
-			return w.W, true
+			return ProcessTermProgress{"active", w.W}
+		}
+		if first == "" || w.Mon < first {
+			first = w.Mon
+		}
+		if w.Sun > last {
+			last = w.Sun
 		}
 	}
-	return 0, false
+	if first != "" && iso < first {
+		return ProcessTermProgress{Phase: "upcoming"}
+	}
+	if last != "" && iso > last {
+		return ProcessTermProgress{Phase: "ended"}
+	}
+	return ProcessTermProgress{Phase: "unknown"}
+}
+
+// ProcessWeekIndexOn returns the original one-based W column, not a slice offset.
+func ProcessWeekIndexOn(weeks []ProcessWeek, today Date) (int, bool) {
+	p := ProcessTermOn(weeks, today)
+	return p.Week, p.Phase == "active"
 }
 
 // ProcessSnapshotEntry 是某一周各阶段在全校班级中的分布计数。
@@ -300,10 +336,10 @@ func ProcessSnapshotAt(classes []ProcessClass, patterns []string, week int) []Pr
 			continue
 		}
 		cells := DecodeProcessPattern(patterns[item.PatternIndex])
-		rawCell := ""
-		if week-1 < len(cells) {
-			rawCell = cells[week-1]
+		if week-1 >= len(cells) {
+			continue
 		}
+		rawCell := cells[week-1]
 		parts := ProcessCellParts(rawCell)
 		seen := make(map[string]bool, len(parts))
 		for _, part := range parts {

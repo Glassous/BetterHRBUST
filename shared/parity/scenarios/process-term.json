@@ -1,0 +1,61 @@
+{
+  "weeks": [
+    {
+      "w": 3,
+      "mon": "2031-09-15",
+      "sun": "2031-09-21"
+    },
+    {
+      "w": 1,
+      "mon": "2031-09-01",
+      "sun": "2031-09-07"
+    }
+  ],
+  "cases": [
+    {
+      "day": "2031-08-31",
+      "phase": "upcoming",
+      "week": null
+    },
+    {
+      "day": "2031-09-01",
+      "phase": "active",
+      "week": 1
+    },
+    {
+      "day": "2031-09-07",
+      "phase": "active",
+      "week": 1
+    },
+    {
+      "day": "2031-09-08",
+      "phase": "unknown",
+      "week": null
+    },
+    {
+      "day": "2031-09-14",
+      "phase": "unknown",
+      "week": null
+    },
+    {
+      "day": "2031-09-15",
+      "phase": "active",
+      "week": 3
+    },
+    {
+      "day": "2031-09-21",
+      "phase": "active",
+      "week": 3
+    },
+    {
+      "day": "2031-09-22",
+      "phase": "ended",
+      "week": null
+    },
+    {
+      "day": "2032-01-01",
+      "phase": "ended",
+      "week": null
+    }
+  ]
+}

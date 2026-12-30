@@ -1181,8 +1181,11 @@ struct TeachingProcessView: View {
     @State private var showLegend = false
     @State private var classSearch = ""
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var today = TeachingProcessDecoder.localDay()
+    @State private var selectedSemesterId: String?
     private var semester: ProcessSemester? {
-        app.teachingProcess?.semesters.first
+        TeachingProcessDecoder.selectedSemester(app.teachingProcess?.semesters ?? [], id: selectedSemesterId, day: today)
     }
 
     private var allClasses: [ProcessClass] {
@@ -1257,6 +1260,9 @@ struct TeachingProcessView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
+        .onAppear { today = TeachingProcessDecoder.localDay() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { today = TeachingProcessDecoder.localDay() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = TeachingProcessDecoder.localDay() }
         .navigationTitle("教学进程")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPicker) {
@@ -1289,7 +1295,18 @@ struct TeachingProcessView: View {
     private func semesterHeaderCard(file: TeachingProcessFile, semester: ProcessSemester) -> some View {
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("本科教学进程").font(.headline)
+                HStack {
+                    Text("本科教学进程").font(.headline)
+                    Spacer()
+                    if file.semesters.count > 1 {
+                        Picker("选择学期", selection: Binding(
+                            get: { semester.id }, set: { selectedSemesterId = $0 }
+                        )) {
+                            ForEach(file.semesters) { item in Text(item.label).tag(item.id) }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
                 Text("\(semester.label) · \(semester.weeks.count) 周 · \(semester.campuses.count) 校区 / \(allClasses.count) 个班")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1302,8 +1319,9 @@ struct TeachingProcessView: View {
 
     private func classScheduleCard(file: TeachingProcessFile, semester: ProcessSemester, klass: ProcessClass) -> some View {
         let cells = TeachingProcessDecoder.decodePattern(file.patterns[safe: klass.patternIndex] ?? "")
-        let currentLabel = cells.indices.contains(app.currentWeek - 1) ? TeachingProcessDecoder.label(for: cells[app.currentWeek - 1]) : "常规教学"
-        let currentWeekInfo = semester.weeks.first { $0.w == app.currentWeek }
+        let progress = TeachingProcessDecoder.termOn(semester.weeks, day: today)
+        let currentWeekInfo = semester.weeks.first { $0.w == progress.week }
+        let currentLabel = progress.week.flatMap { TeachingProcessDecoder.classStage(cells, week: $0) }
 
         return TintedCard(tint: AppTheme.brand, padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
@@ -1320,28 +1338,30 @@ struct TeachingProcessView: View {
                         .controlSize(.small)
                 }
                 HStack(spacing: 8) {
-                    StatusPill(text: "第 \(app.currentWeek) / \(semester.weeks.count) 周", color: AppTheme.brand)
+                    StatusPill(text: progress.label, color: progress.week == nil ? .secondary : AppTheme.brand)
                     if let currentWeekInfo {
                         Text("\(currentWeekInfo.mon) ~ \(currentWeekInfo.sun)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text(currentLabel)
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.brand)
+                if progress.week != nil {
+                    Text(currentLabel ?? "原表未列本周安排")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.brand)
+                }
 
                 Divider()
                 Text("各周安排").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 ForEach(semester.weeks, id: \.w) { week in
-                    let cell = cells.indices.contains(week.w - 1) ? cells[week.w - 1] : ""
-                    let isCurrent = week.w == app.currentWeek
+                    let stage = TeachingProcessDecoder.classStage(cells, week: week.w)
+                    let isCurrent = week.w == progress.week
                     HStack {
                         Text("第 \(week.w) 周")
                             .font(.caption.weight(isCurrent ? .bold : .medium))
                             .foregroundStyle(isCurrent ? AppTheme.brand : .primary)
                             .frame(width: 56, alignment: .leading)
-                        Text(TeachingProcessDecoder.label(for: cell))
+                        Text(stage ?? "原表未列安排")
                             .font(.caption.weight(isCurrent ? .semibold : .regular))
                         Spacer()
                         Text("\(week.mon)~\(week.sun)")

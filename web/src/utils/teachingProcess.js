@@ -96,13 +96,22 @@ export function summaryOf(segments, { max = 4, includeIdle = false } = {}) {
   return [...head, '…', format(items[items.length - 1])].join(' · ');
 }
 
-/** 日期 → 教学周序号；不在任何一周内返回 null */
-export function weekIndexOn(weeks, date = new Date()) {
-  if (!Array.isArray(weeks) || !weeks.length) return null;
+/** 依据原表周一/周日的本地日历日期，区分开学前、教学周、结束后及表内缺周。 */
+export function termProgressOn(weeks, date = new Date()) {
+  if (!weeks?.length || !Number.isFinite(date.getTime())) return { phase: 'unknown', week: null };
   const pad = value => String(value).padStart(2, '0');
   const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  const hit = weeks.find(week => iso >= week.mon && iso <= week.sun);
-  return hit ? hit.w : null;
+  const valid = weeks.filter(w => w.w > 0 && w.mon && w.sun >= w.mon);
+  const hit = valid.find(week => iso >= week.mon && iso <= week.sun);
+  if (hit) return { phase: 'active', week: hit.w };
+  const first = valid.reduce((d, w) => !d || w.mon < d ? w.mon : d, '');
+  const last = valid.reduce((d, w) => w.sun > d ? w.sun : d, '');
+  const phase = first && iso < first ? 'upcoming' : last && iso > last ? 'ended' : 'unknown';
+  return { phase, week: null };
+}
+
+export function weekIndexOn(weeks, date = new Date()) {
+  return termProgressOn(weeks, date).week;
 }
 
 /** 指定周次的逐班级阶段统计，按班级数降序 */
@@ -110,6 +119,7 @@ export function snapshotAt(classes, patterns, week) {
   const counts = new Map();
   for (const item of classes || []) {
     const cells = decodePattern(patterns[item.patternIndex]);
+    if (week < 1 || week > cells.length) continue;
     const parts = cellParts(cells[week - 1]);
     const seen = new Set();
     for (const part of parts) {

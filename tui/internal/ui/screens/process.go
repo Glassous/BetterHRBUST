@@ -83,7 +83,7 @@ func (s *Process) pickInitialSemesterAndClass() {
 		return
 	}
 	today := s.deps.Clock.Today
-	bestIdx := len(s.data.Semesters) - 1
+	bestIdx := 0 // The public snapshot lists the newest semester first.
 	for i, sem := range s.data.Semesters {
 		if _, ok := academic.ProcessWeekIndexOn(sem.Weeks, today); ok {
 			bestIdx = i
@@ -181,14 +181,14 @@ func (s *Process) handleKey(msg tea.KeyPressMsg) (ui.Screen, tea.Cmd) {
 		s.search.Open("筛选班级/校区")
 		return s, nil
 	case key.Matches(msg, s.keys.PrevSem):
-		if len(s.data.Semesters) > 0 {
-			s.semIdx = (s.semIdx - 1 + len(s.data.Semesters)) % len(s.data.Semesters)
+		if s.semIdx+1 < len(s.data.Semesters) {
+			s.semIdx++
 			s.applyFilter(true)
 		}
 		return s, nil
 	case key.Matches(msg, s.keys.NextSem):
-		if len(s.data.Semesters) > 0 {
-			s.semIdx = (s.semIdx + 1) % len(s.data.Semesters)
+		if s.semIdx > 0 {
+			s.semIdx--
 			s.applyFilter(true)
 		}
 		return s, nil
@@ -302,25 +302,25 @@ func (s *Process) renderStages(th theme.Theme, width, height int) string {
 	}
 	cells := academic.DecodeProcessPattern(encoded)
 	segments := academic.BuildProcessSegments(cells)
-	currentIdx, _ := academic.ProcessWeekIndexOn(sem.Weeks, s.deps.Clock.Today)
-	currentWeek := 0
-	if currentIdx >= 0 {
-		currentWeek = currentIdx + 1
-	}
+	progress := academic.ProcessTermOn(sem.Weeks, s.deps.Clock.Today)
+	currentWeek := progress.Week
 	insights := academic.AnalyzeProcessStageInsights(segments, currentWeek, len(sem.Weeks))
 
 	lines := []string{
 		th.Heading().Render(components.Truncate(fmt.Sprintf("%s (%s · 周学时 %d)", cand.Name, cand.Campus, cand.Hours), inner)),
 	}
-	if insights.Current != nil {
+	if currentWeek == 0 {
+		lines = append(lines, th.SubtleStyle().Render(components.Truncate(progress.Label(), inner)))
+	}
+	if currentWeek > 0 && insights.Current != nil {
 		lines = append(lines, th.Body().Render(components.Truncate(fmt.Sprintf("当前第%d周：%s（剩余 %d 周）",
 			currentWeek, insights.Current.Label, insights.CurrentRemaining), inner)))
 	}
-	if insights.Next != nil {
+	if currentWeek > 0 && insights.Next != nil {
 		lines = append(lines, th.SubtleStyle().Render(components.Truncate(fmt.Sprintf("下一阶段：%s（%d 周后开始）",
 			insights.Next.Label, insights.NextIn), inner)))
 	}
-	if insights.Vacation != nil {
+	if currentWeek > 0 && insights.Vacation != nil {
 		lines = append(lines, th.SubtleStyle().Render(components.Truncate(fmt.Sprintf("距离放假：%d 周（%s）",
 			insights.VacationIn, academic.FormatProcessWeekRange(*insights.Vacation)), inner)))
 	}
