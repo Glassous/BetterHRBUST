@@ -401,13 +401,9 @@ class AuthRepository(
         captcha: String,
         rememberPassword: Boolean = false
     ): Flow<Resource<StudentContext>> = flow {
-<<<<<<< HEAD
         awaitPendingLogout()
         client.invalidateSessionRequests()
-        synchronized(promptLock) { sessionGeneration.incrementAndGet() }
-=======
         val attempt = synchronized(promptLock) { sessionGeneration.incrementAndGet() }
->>>>>>> pr-merge-114
         emit(Resource.Loading)
         try {
             val previous = prefs.preferencesFlow.firstOrNull()
