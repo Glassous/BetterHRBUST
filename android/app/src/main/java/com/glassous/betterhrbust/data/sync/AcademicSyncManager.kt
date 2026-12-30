@@ -455,7 +455,7 @@ class AcademicSyncManager(
                 } else if (sessionExpiredDuringRun || (!sessionVerifiedAlive && authRepo.isSessionExpired.value)) {
                     // 登录后自动触发的同步没有页面消费返回值，后续接口失效
                     // 也需要在此发布经过账号和登录轮次核验的会话状态。
-                    if (!authRepo.isSessionExpired.value) setExpiry(true)
+                    if (manual || !authRepo.isSessionExpired.value) setExpiry(true)
                     SyncOutcome(success = false, expired = true, message = "登录状态已失效，请重新登录后再刷新数据")
                 } else {
                     val message = failures.entries.joinToString("；") { (item, failure) ->
