@@ -43,7 +43,8 @@ import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 import com.glassous.betterhrbust.navigation.PortalAllNewsRoute
 import com.glassous.betterhrbust.navigation.PortalAllNoticesRoute
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -76,6 +77,8 @@ fun PortalNewsScreen(
     var searchInput by rememberSaveable { mutableStateOf("") }
     var searchKeyword by remember { mutableStateOf("") }
     var searchResource by remember { mutableStateOf<Resource<List<PortalListItem>>?>(null) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
+    val requestGate = remember { PortalRequestGate() }
 
     var selectedArticle by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -87,59 +90,80 @@ fun PortalNewsScreen(
         selectedArticle = item.articleId
     }
 
-    fun loadBlock(
-        key: String,
-        loader: () -> Flow<Resource<PortalColumnResult>>
-    ) {
-        scope.launch { loader().collect { blocks[key] = it } }
+    suspend fun collectBlock(key: String, loader: () -> Flow<Resource<PortalColumnResult>>) {
+        val ticket = requestGate.begin(key)
+        blocks[key] = Resource.Loading
+        try {
+            loader().collect { result ->
+                if (requestGate.accepts(ticket)) {
+                    blocks[key] = result
+                    if (result is Resource.Success) updatedAt = System.currentTimeMillis()
+                }
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            if (requestGate.accepts(ticket)) blocks[key] = Resource.Error(failure.message ?: "栏目读取失败")
+        }
+    }
+
+    fun loadBlock(key: String, loader: () -> Flow<Resource<PortalColumnResult>>) {
+        scope.launch { collectBlock(key, loader) }
     }
 
     fun loadAll(force: Boolean = false) {
         if (loadingAll) return
         loadingAll = true
-        if (force) {
-            repository.clearCache()
-            refreshing = true
-        }
+        refreshing = force
+        if (force) repository.clearCache()
         scope.launch {
-            coroutineScope {
-                loadBlock("notices") {
-                    repository.column(PortalCatalog.NOTICES.id, PortalCatalog.NOTICES.per)
+            try {
+                loadPortalBatch(listOf(
+                    "notices" to PortalCatalog.NOTICES, "news" to PortalCatalog.NEWS,
+                    "achievements" to PortalCatalog.ACHIEVEMENTS, "innovation" to PortalCatalog.INNOVATION,
+                    "hot" to PortalCatalog.HOT
+                )) { (key, column) ->
+                    collectBlock(key) { repository.column(column.id, column.per, force = force) }
                 }
-                loadBlock("news") {
-                    repository.column(PortalCatalog.NEWS.id, PortalCatalog.NEWS.per)
-                }
-                loadBlock("achievements") {
-                    repository.column(PortalCatalog.ACHIEVEMENTS.id, PortalCatalog.ACHIEVEMENTS.per)
-                }
-                loadBlock("innovation") {
-                    repository.column(PortalCatalog.INNOVATION.id, PortalCatalog.INNOVATION.per)
-                }
-                loadBlock("hot") {
-                    repository.column(PortalCatalog.HOT.id, PortalCatalog.HOT.per)
-                }
+            } finally {
+                // All children above run in this batch's structured scope.
+                refreshing = false
+                loadingAll = false
             }
-            updatedAt = repository.lastSuccessAt
-            refreshing = false
-            loadingAll = false
         }
     }
 
     LaunchedEffect(Unit) { loadAll() }
 
-    fun runSearch() {
-        val text = searchInput.trim()
-        searchKeyword = text
-        if (text.isEmpty()) {
-            searchResource = null
-            return
-        }
-        scope.launch {
-            repository.search(text, PortalCatalog.NOTICES.id).collect { searchResource = it }
-        }
+    fun clearSearch() {
+        requestGate.invalidate("search")
+        searchJob?.cancel()
+        searchJob = null
+        searchKeyword = ""
+        searchResource = null
     }
 
-
+    fun runSearch(keyword: String = searchInput) {
+        val text = keyword.trim()
+        if (text.isEmpty()) {
+            clearSearch()
+            return
+        }
+        if (text == searchKeyword && searchResource is Resource.Loading) return
+        val ticket = requestGate.begin("search")
+        searchJob?.cancel()
+        searchKeyword = text
+        searchResource = Resource.Loading
+        searchJob = scope.launch {
+            try {
+                repository.search(text, PortalCatalog.NOTICES.id).collect { result ->
+                    if (requestGate.accepts(ticket)) searchResource = result
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (requestGate.accepts(ticket)) searchResource = Resource.Error(failure.message ?: "公告搜索失败")
+            }
+        }
+    }
 
     PortalReaderLayout(modifier, selectedArticle, onDismiss = { selectedArticle = null }) {
         PageBackdropBox(
@@ -168,18 +192,23 @@ fun PortalNewsScreen(
                     item(key = "hero") {
                         PortalHeroCard(
                             title = "教务动态",
-                            subtitle = "公告、新闻与教学成果，免登录可查看",
+                            subtitle = "公告、新闻与教学成果 · 教务处公开信息",
                             updatedText = formatUpdatedAt(updatedAt),
+                            refreshing = loadingAll,
                             onRefresh = { loadAll(force = true) },
                             showSearch = true,
                             searchInput = searchInput,
-                            onSearchChange = { searchInput = it },
+                            onSearchChange = {
+                                searchInput = it
+                                if (it.isBlank()) clearSearch()
+                            },
                             onSearchSubmit = { runSearch() },
-                            searching = searchResource is Resource.Loading,
+                            searching = searchResource is Resource.Loading && searchInput.trim() == searchKeyword,
+                            searchEnabled = searchInput.isNotBlank() &&
+                                (searchResource !is Resource.Loading || searchInput.trim() != searchKeyword),
                             onClearSearch = {
                                 searchInput = ""
-                                searchKeyword = ""
-                                searchResource = null
+                                clearSearch()
                             },
                             pills = {
                                 PortalQuickPill(
@@ -206,7 +235,7 @@ fun PortalNewsScreen(
                             PortalSearchResultCard(
                                 keyword = searchKeyword,
                                 resource = searchResource,
-                                onRetry = { runSearch() },
+                                onRetry = { runSearch(searchKeyword) },
                                 onOpen = { openListItem(it) }
                             )
                         }
@@ -224,7 +253,7 @@ fun PortalNewsScreen(
                             emptyText = "教务处暂未发布公告",
                             onRetry = {
                                 loadBlock("notices") {
-                                    repository.column(PortalCatalog.NOTICES.id, PortalCatalog.NOTICES.per)
+                                    repository.column(PortalCatalog.NOTICES.id, PortalCatalog.NOTICES.per, force = true)
                                 }
                             },
                             onOpen = { openListItem(it) },
@@ -247,7 +276,7 @@ fun PortalNewsScreen(
                             emptyText = "暂无教学新闻",
                             onRetry = {
                                 loadBlock("news") {
-                                    repository.column(PortalCatalog.NEWS.id, PortalCatalog.NEWS.per)
+                                    repository.column(PortalCatalog.NEWS.id, PortalCatalog.NEWS.per, force = true)
                                 }
                             },
                             onOpen = { openListItem(it) },
@@ -270,7 +299,7 @@ fun PortalNewsScreen(
                             emptyText = "暂无成果展示",
                             onRetry = {
                                 loadBlock("achievements") {
-                                    repository.column(PortalCatalog.ACHIEVEMENTS.id, PortalCatalog.ACHIEVEMENTS.per)
+                                    repository.column(PortalCatalog.ACHIEVEMENTS.id, PortalCatalog.ACHIEVEMENTS.per, force = true)
                                 }
                             },
                             onOpen = { openListItem(it) }
@@ -285,7 +314,7 @@ fun PortalNewsScreen(
                             emptyText = "该栏目暂无可展示内容",
                             onRetry = {
                                 loadBlock("innovation") {
-                                    repository.column(PortalCatalog.INNOVATION.id, PortalCatalog.INNOVATION.per)
+                                    repository.column(PortalCatalog.INNOVATION.id, PortalCatalog.INNOVATION.per, force = true)
                                 }
                             },
                             onOpen = { openListItem(it) }
@@ -300,7 +329,7 @@ fun PortalNewsScreen(
                             emptyText = "暂无介绍",
                             onRetry = {
                                 loadBlock("hot") {
-                                    repository.column(PortalCatalog.HOT.id, PortalCatalog.HOT.per)
+                                    repository.column(PortalCatalog.HOT.id, PortalCatalog.HOT.per, force = true)
                                 }
                             },
                             onOpen = { openListItem(it) }

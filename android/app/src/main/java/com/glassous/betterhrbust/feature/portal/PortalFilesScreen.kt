@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.model.PortalDownloadGroup
+import com.glassous.betterhrbust.core.model.PortalDownloadsResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
@@ -47,7 +47,7 @@ fun PortalFilesScreen(
     val repository = remember { BetterHrbustApp.instance.portalRepository }
     val scope = rememberCoroutineScope()
 
-    var downloads by remember { mutableStateOf<Resource<List<PortalDownloadGroup>>?>(null) }
+    var downloads by remember { mutableStateOf<Resource<PortalDownloadsResult>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var loadingAll by remember { mutableStateOf(false) }
     var updatedAt by remember { mutableLongStateOf(0L) }
@@ -83,10 +83,15 @@ fun PortalFilesScreen(
             refreshing = true
         }
         scope.launch {
-            repository.downloads().collect { downloads = it }
-            updatedAt = repository.lastSuccessAt
-            refreshing = false
-            loadingAll = false
+            try {
+                repository.downloads().collect {
+                    downloads = it
+                    if (it is Resource.Success) updatedAt = System.currentTimeMillis()
+                }
+            } finally {
+                refreshing = false
+                loadingAll = false
+            }
         }
     }
 
@@ -125,6 +130,7 @@ fun PortalFilesScreen(
                             title = "教务资料",
                             subtitle = "资料下载、常用资料与办事依据",
                             updatedText = formatUpdatedAt(updatedAt),
+                            refreshing = loadingAll,
                             onRefresh = { loadAll(force = true) },
                             pills = {
                                 PortalQuickPill(

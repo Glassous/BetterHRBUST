@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.model.PortalListItem
-import com.glassous.betterhrbust.core.model.PortalPager
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.topbar.FixedPageTopBar
 import com.glassous.glescompose.topbar.PageBackdropBox
@@ -49,6 +48,8 @@ import com.glassous.betterhrbust.core.util.ExternalLinks
 import com.glassous.betterhrbust.data.repository.PortalCatalog
 import com.glassous.betterhrbust.data.repository.Resource
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 
 /** 三级「查看全部」页面支持的栏目 */
 enum class PortalAllColumn(
@@ -90,46 +91,50 @@ fun PortalAllArticlesScreen(
     val repository = remember { BetterHrbustApp.instance.portalRepository }
     val scope = rememberCoroutineScope()
 
-    var articles by remember { mutableStateOf(emptyList<PortalListItem>()) }
-    var pager by remember { mutableStateOf<PortalPager?>(null) }
-    var page by remember { mutableIntStateOf(1) }
-    var loading by remember { mutableStateOf(true) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var paging by remember(column.columnId) { mutableStateOf(PortalPagingState(column.columnId)) }
+    val requestGate = remember { PortalRequestGate() }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var selectedArticle by rememberSaveable(column.columnId) { mutableStateOf<String?>(null) }
 
-    var selectedArticle by rememberSaveable { mutableStateOf<String?>(null) }
-
-    fun load(targetPage: Int, append: Boolean) {
-        if (append) loadingMore = true else loading = true
-        error = ""
-        scope.launch {
-            repository.column(column.columnId, per = PAGE_SIZE, page = targetPage)
-                .collect { resource ->
-                    when (resource) {
-                        Resource.Loading -> Unit
-                        is Resource.Success -> {
-                            articles = if (append) {
-                                articles + resource.data.items
-                            } else {
-                                resource.data.items
+    fun load(request: PortalPageRequest) {
+        val retry = paging.failed == request || (!request.append && paging.page > 0)
+        val begun = paging.begin(request)
+        if (begun == paging) return
+        paging = begun
+        val ticket = requestGate.begin("page")
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            try {
+                // Retry a failed target page from the server, not an earlier successful cache.
+                repository.column(request.columnId, per = PAGE_SIZE, page = request.targetPage,
+                    force = retry)
+                    .collect { resource ->
+                        if (requestGate.accepts(ticket)) {
+                            paging = when (resource) {
+                                Resource.Loading -> paging
+                                is Resource.Success -> paging.accept(request, resource.data)
+                                is Resource.Error -> paging.fail(request, resource.message)
                             }
-                            pager = resource.data.pager
-                            page = targetPage
-                            loading = false
-                            loadingMore = false
-                        }
-
-                        is Resource.Error -> {
-                            error = resource.message
-                            loading = false
-                            loadingMore = false
                         }
                     }
-                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (requestGate.accepts(ticket)) paging = paging.fail(request, failure.message ?: "栏目读取失败")
+            }
         }
     }
 
-    LaunchedEffect(column) { load(1, append = false) }
+    LaunchedEffect(column.columnId) {
+        requestGate.invalidate("page")
+        loadJob?.cancel()
+        load(paging.initial())
+    }
+    val articles = paging.articles
+    val pager = paging.pager
+    val page = paging.page
+    val loading = paging.loading
+    val loadingMore = paging.loadingMore
+    val error = paging.error
 
     fun openListItem(item: PortalListItem) {
         if (item.external || item.articleId.isBlank()) {
@@ -165,9 +170,13 @@ fun PortalAllArticlesScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val total = pager?.total ?: articles.size
                             Text(
-                                text = if (loading) "正在加载…" else "共 $total 条",
+                                text = when {
+                                    loading -> "正在加载…"
+                                    error.isNotBlank() && page == 0 -> "尚未成功读取"
+                                    pager != null && pager.total >= articles.size && pager.total > 0 -> "已读取 ${articles.size} / ${pager.total} 条"
+                                    else -> "已读取 ${articles.size} 条"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -194,7 +203,15 @@ fun PortalAllArticlesScreen(
 
                 if (error.isNotBlank()) {
                     item(key = "error") {
-                        PortalSectionError(error, onRetry = { load(page, append = articles.isNotEmpty()) })
+                        Column {
+                            PortalSectionError(error, onRetry = { paging.failed?.let(::load) })
+                            if (paging.failed?.append == true) {
+                                TextButton(onClick = { load(paging.initial()) },
+                                    modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                                    Text("重新读取第一页")
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -218,7 +235,7 @@ fun PortalAllArticlesScreen(
                     }
                 }
 
-                items(articles.size) { index ->
+                items(articles.size, key = { index -> portalArticleIdentity(articles[index]) }) { index ->
                     val articleItem = articles[index]
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (index > 0) {
@@ -234,15 +251,15 @@ fun PortalAllArticlesScreen(
                     }
                 }
 
-                if (pager != null && page < (pager?.pageCount ?: 1)) {
+                if (paging.hasMore && paging.failed == null) {
                     item(key = "more") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Button(
-                                onClick = { load(page + 1, append = true) },
-                                enabled = !loadingMore,
+                                onClick = { paging.next()?.let(::load) },
+                                enabled = paging.pending == null,
                                 shape = AppShapes.Pill,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 if (loadingMore) {
                                     CircularWavyProgressIndicator(
@@ -255,7 +272,7 @@ fun PortalAllArticlesScreen(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "第 $page / ${pager?.pageCount ?: 1} 页",
+                                text = pager?.let { "第 $page / ${it.pageCount} 页" } ?: "已读取第 $page 页",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

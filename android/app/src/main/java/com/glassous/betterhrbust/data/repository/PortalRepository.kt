@@ -3,10 +3,13 @@ package com.glassous.betterhrbust.data.repository
 import com.glassous.betterhrbust.core.model.PortalArticle
 import com.glassous.betterhrbust.core.model.PortalColumnResult
 import com.glassous.betterhrbust.core.model.PortalDownloadGroup
+import com.glassous.betterhrbust.core.model.PortalDownloadsResult
 import com.glassous.betterhrbust.core.model.PortalListItem
 import com.glassous.betterhrbust.core.network.AcademicHttpClient
 import com.glassous.betterhrbust.core.network.CharsetDecoderHelper
 import com.glassous.betterhrbust.core.parser.PortalParsers
+import com.glassous.betterhrbust.core.parser.AcademicParsers
+import org.jsoup.Jsoup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,7 +19,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 教务处门户数据（`/homepage` 公开站）。
@@ -36,14 +38,10 @@ class PortalRepository(private val client: AcademicHttpClient) {
         private const val MAX_CONCURRENCY = 4
     }
 
-    private class CacheEntry(val at: Long, val value: Any)
-
-    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val cache = PortalMemoryCache(CACHE_TTL_MILLIS)
     private val semaphore = Semaphore(MAX_CONCURRENCY)
 
-    @Volatile
-    var lastSuccessAt: Long = 0L
-        private set
+    val lastSuccessAt: Long get() = cache.lastSuccessAt
 
     /**
      * 栏目分页列表；`infoArticleList` 无数据时回退到 `info.do` 取单篇栏目。
@@ -82,7 +80,7 @@ class PortalRepository(private val client: AcademicHttpClient) {
      * 资料下载：门户的 344 是聚合栏目，其 `infoArticleList` 返回 0 条，
      * 必须逐个子栏目拉取后再分组。单个子栏目失败不影响其它分组。
      */
-    fun downloads(perGroup: Int = 4): Flow<Resource<List<PortalDownloadGroup>>> = flow {
+    fun downloads(perGroup: Int = 4): Flow<Resource<PortalDownloadsResult>> = flow {
         emit(Resource.Loading)
         try {
             emit(Resource.Success(loadDownloads(perGroup)))
@@ -164,24 +162,30 @@ class PortalRepository(private val client: AcademicHttpClient) {
             }
         }
 
-    private suspend fun loadDownloads(perGroup: Int): List<PortalDownloadGroup> = coroutineScope {
-        PortalCatalog.DOWNLOAD_GROUPS.map { group ->
+    private data class DownloadOutcome(val group: PortalDownloadGroup? = null, val failedName: String? = null)
+
+    private suspend fun loadDownloads(perGroup: Int): PortalDownloadsResult = coroutineScope {
+        val outcomes = PortalCatalog.DOWNLOAD_GROUPS.map { group ->
             async {
                 try {
                     val result = loadColumn(group.id, per = perGroup, page = 1)
-                    if (result.items.isEmpty()) return@async null
-                    PortalDownloadGroup(
+                    DownloadOutcome(group = if (result.items.isEmpty()) null else PortalDownloadGroup(
                         columnId = group.id,
                         name = result.title.ifBlank { group.name },
                         items = result.items.take(perGroup)
-                    )
+                    ))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    null // 单个子栏目失败不拖垮整页，其余分组照常展示
+                    DownloadOutcome(failedName = group.name)
                 }
             }
-        }.awaitAll().filterNotNull()
+        }.awaitAll()
+        val failed = outcomes.mapNotNull { it.failedName }
+        if (failed.isNotEmpty() && failed.size == outcomes.size) {
+            throw IOException("资料下载栏目均未读取成功，请检查网络后重试")
+        }
+        PortalDownloadsResult(outcomes.mapNotNull { it.group }, failed)
     }
 
     private suspend fun loadColumnPage(columnId: Int): PortalColumnResult =
@@ -227,29 +231,40 @@ class PortalRepository(private val client: AcademicHttpClient) {
                         preferredCharset = CharsetDecoderHelper.UTF_8,
                         sessionSensitive = false
                     )
-                    PortalParsers.parseSearch(html)
+                    PortalParsers.parseSearch(requirePublicPage(html))
                 }
             }
         }
 
-    private suspend fun portalGet(path: String): String = client.get(
+    private suspend fun portalGet(path: String): String = requirePublicPage(client.get(
         path,
         preferredCharset = CharsetDecoderHelper.UTF_8,
         sessionSensitive = false
-    )
+    ))
+
+    /** An HTTP 200 login/error page is not a successful empty public announcement list. */
+    private fun requirePublicPage(html: String): String {
+        check(html.isNotBlank()) { "门户返回空页面，请重新读取" }
+        val document = Jsoup.parse(html)
+        check(document.selectFirst("form[action*=j_acegi_security_check], form input[name=j_captcha]") == null) {
+            "未取得门户公开内容：网站返回教务登录页，请检查接入方式后重试"
+        }
+        check(!AcademicParsers.isUrupErrorPage(html)) { "门户返回错误提示页，请重新读取" }
+        return html
+    }
 
     private suspend fun <T : Any> cached(key: String, force: Boolean = false, loader: suspend () -> T): T {
-        val hit = cache[key]
-        val now = System.currentTimeMillis()
-        if (!force && hit != null && now - hit.at < CACHE_TTL_MILLIS) {
-            lastSuccessAt = hit.at
+        val endpoint = client.currentBaseUrl()
+        val lookup = cache.begin(PortalMemoryCache.Key(endpoint, key), force, System.currentTimeMillis())
+        if (lookup is PortalMemoryCache.Lookup.Hit) {
+            if (client.currentBaseUrl() != endpoint) throw IOException("门户接入地址已变化，请重新读取")
             @Suppress("UNCHECKED_CAST")
-            return hit.value as T
+            return lookup.value as T
         }
+        val ticket = (lookup as PortalMemoryCache.Lookup.Miss).ticket
         val value = loader()
-        val stamp = System.currentTimeMillis()
-        cache[key] = CacheEntry(stamp, value)
-        lastSuccessAt = stamp
+        if (client.currentBaseUrl() != endpoint) throw IOException("门户接入地址已变化，请重新读取")
+        cache.publish(ticket, value, System.currentTimeMillis())
         return value
     }
 
