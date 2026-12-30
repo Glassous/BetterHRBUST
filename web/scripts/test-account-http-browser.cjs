@@ -48,7 +48,7 @@ const server=createServer(async(req,res)=>{
  }
  if(url.pathname==='/academic/calendarinfo/viewCalendarInfo.do'){
   calendarQueries.push(url.searchParams.get('week'));
-  return send(200,'<div class="week"><td class="cur"><span>26</span></td></div><div class="curweek">2026 秋 第<strong>6</strong>周</div><div class="semester-calendar">本学期共20教学周</div>');
+  return send(200,'<div class="week"><td class="cur"><span>26</span></td></div><div class="curweek">2026 秋 第<strong>6</strong>周</div><div class="semester-calendar">本学期共20教学周</div><div id="textwrapper"></div>');
  }
  return send(404,'unused endpoint');
 });

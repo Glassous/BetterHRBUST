@@ -541,6 +541,7 @@ export function parseCalendarInfo(html) {
     currentWeek: semesterOn() ? (teachingWeekOn() ?? 0) : currentWeek,
     semesterName: semesterOn()?.label || semesterName,
     teachingWeeks: semesterOn()?.teachingWeeks ?? teachingWeeks,
+    noticesRecognized: !!textWrapper && !!curWeekDiv,
     notices
   };
 }

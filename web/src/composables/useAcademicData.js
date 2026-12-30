@@ -10,6 +10,7 @@
 
 import { semesterOn } from '@/utils/schoolCalendar.js';
 import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride, legacyOverrideOwner, pendingLegacyOverrides, adoptOneLegacyOverride } from '@/utils/termScopedOverrides.js';
+import { resolveNoticeScope, cacheNoticeWeek, findNoticeWeek } from '@/utils/noticeWeekCache.js';
 import { ref, reactive, computed } from 'vue';
 import { academicApi } from '@/services/academic/api.js';
 import { OFFICIAL_ACADEMIC_BASE, isATrustBase, ACADEMIC_BASE_KEY } from '@/services/academic/base.js';
@@ -42,6 +43,7 @@ const CACHE_KEYS = {
   exams: 'better_hrbust_cache_exams',
   notices: 'better_hrbust_cache_notices',
   noticeWeeks: 'better_hrbust_cache_notices_weeks',
+  noticeEpoch: 'better_hrbust_cache_notice_weeks_v2',
   currentCourses: 'better_hrbust_cache_current_courses'
 };
 
@@ -141,7 +143,38 @@ const timetableReschedules = computed(() => visibleOverrides(savedReschedules.va
 const timetableCustomCourses = computed(() => visibleOverrides(savedCustomCourses.value,localOverlayScope.value));
 const timetableCancelledCourses = computed(() => visibleOverrides(savedCancelled.value,localOverlayScope.value));
 const exams = ref([]);
-const notices = ref([]);
+const noticeState = ref(null);
+const noticePending = new Map();
+let noticeSequence = 0;
+function noticeContext() {
+  const { studentNumber,studentId,currentSemester } = useSession();
+  const account=String(studentNumber.value||''),sid=String(studentId.value||'');
+  const date=todayKey(),period=semesterOn()?.label||date;
+  const scope=resolveNoticeScope(noticeState.value,account,sid,currentSemester.yearId,currentSemester.termId,period);
+  return {account,sid,date,period,scope,verified:!!(currentSemester.yearId&&currentSemester.termId),owner:JSON.stringify([account,sid])};
+}
+const noticeContextToken = computed(()=> {
+  const c=noticeContext();
+  return JSON.stringify([c.owner,c.scope,c.period]);
+});
+const notices = computed(()=> {
+  const {currentWeek,isSessionExpired}=useSession();
+  const c=noticeContext();
+  return sanitizeNotices(findNoticeWeek(noticeState.value,c.scope,currentWeek.value,isSessionExpired.value?undefined:c.date)||[]);
+});
+function rememberNotice(context,week,items,sequence) {
+  const now=noticeContext();
+  if (!context.scope || !context.verified || context.scope!==now.scope || context.date!==now.date) return;
+  noticeState.value=cacheNoticeWeek(noticeState.value,context.scope,context.owner,context.period,week,
+    sanitizeNotices(items),context.date,sequence);
+  writeJson(CACHE_KEYS.noticeEpoch,noticeState.value);
+}
+function verifyNoticeResult(result) {
+  if (result?.noticesRecognized === false || !Array.isArray(result?.notices))
+    throw new Error('公告页面返回不完整，请重新加载');
+  return result;
+}
+
 const currentCourses = ref([]);
 const syncMeta = reactive({
   lastSyncAt: 0,
@@ -185,7 +218,8 @@ function loadCache() {
     ? rawCancelled.filter(Boolean).map(raw=>recordForScope(raw,normalizeCancelledCourse))
     : [];
   exams.value = readJson(CACHE_KEYS.exams, []);
-  notices.value = sanitizeNotices(readJson(CACHE_KEYS.notices, []));
+  noticeState.value = readJson(CACHE_KEYS.noticeEpoch,null);
+  noticeSequence=Math.max(0,...Object.values(noticeState.value?.weeks || {}).map(entry=>Number(entry?.sequence)||0));
   currentCourses.value = readJson(CACHE_KEYS.currentCourses, []);
 
   const meta = readJson(CACHE_KEYS.meta, null);
@@ -380,6 +414,9 @@ async function syncAll({ markManual = false } = {}) {
       }
     };
 
+    const noticeRequestContext=noticeContext();
+    const noticeRequestId=++noticeSequence;
+    const requestedNoticeWeek=currentWeek.value;
     const tasks = [
       run(
         '成绩',
@@ -409,8 +446,7 @@ async function syncAll({ markManual = false } = {}) {
       ),
       run(
         '公告',
-        // 全量同步应查询教务当前周；带 week 参数会把此前浏览的周次误作当前周。
-        () => academicApi.getCalendarInfo(),
+        () => academicApi.getCalendarInfo(requestedNoticeWeek).then(verifyNoticeResult),
         res => {
           // 学期总周数来自校历（shared 校历数据）；旧导航的 26 不作为当前教学周上限
           if (res.teachingWeeks) {
@@ -419,8 +455,7 @@ async function syncAll({ markManual = false } = {}) {
           }
           if (res.currentWeek >= 1 && res.currentWeek <= semesterTeachingWeeks.value) currentWeek.value = res.currentWeek;
           if (res.semesterName) currentSemester.name = res.semesterName;
-          notices.value = res.notices || [];
-          writeJson(CACHE_KEYS.notices, notices.value);
+          rememberNotice(noticeRequestContext,requestedNoticeWeek,res.notices,noticeRequestId);
         }
       )
     ];
@@ -544,31 +579,42 @@ async function refreshAll() {
  * @throws 网络失败时抛出原始错误，调用方据此区分「本周无公告」与「加载失败」；
  *         会话失效错误在抛出前已触发 markSessionExpired
  */
-async function loadNoticesForWeek(week) {
+async function loadNoticeWeekResult(week) {
+  const {currentWeek,isLoggedIn}=useSession();
+  const requested=Number(week)||currentWeek.value;
+  if (!Number.isInteger(requested) || requested<1 || requested>26) throw new Error('无效教学周次');
   const generation = cacheGeneration;
-  if (!week) return notices.value;
-  const weekMap = readJson(CACHE_KEYS.noticeWeeks, {}) || {};
-  const weekKey = String(week);
-  // 已查询过的周次直接返回（含"该周确实无公告"的空结果，避免反复联网）
-  if (Object.prototype.hasOwnProperty.call(weekMap, weekKey)) {
-    return sanitizeNotices(weekMap[weekKey]);
-  }
-  try {
-    const res = await academicApi.getCalendarInfo(week);
-    if (generation !== cacheGeneration) return [];
-    const list = res.notices || [];
-    // 等待期间其他周次可能已写缓存；合并最新快照而非请求发起时的旧副本。
-    const latestWeekMap = readJson(CACHE_KEYS.noticeWeeks, {}) || {};
-    latestWeekMap[weekKey] = list;
-    writeJson(CACHE_KEYS.noticeWeeks, latestWeekMap);
-    return list;
-  } catch (err) {
-    if (generation === cacheGeneration && isSessionExpiredError(err)) {
-      useSession().markSessionExpired({ manual: false });
+  const context=noticeContext();
+  const cached=findNoticeWeek(noticeState.value,context.scope,requested,context.date);
+  if (cached!==null) return {items:sanitizeNotices(cached),cachedDate:null};
+  const earlier=findNoticeWeek(noticeState.value,context.scope,requested);
+  const earlierDate=earlier!==null?noticeState.value?.weeks?.[requested]?.date:null;
+  const fallback=()=>({items:sanitizeNotices(earlier),cachedDate:earlierDate});
+  if (!isLoggedIn.value && earlier!==null) return fallback();
+  const key=JSON.stringify([generation,context.owner,context.scope,context.date,requested]);
+  if(noticePending.has(key))return noticePending.get(key);
+  const sequence=++noticeSequence;
+  const isCurrent=()=>generation===cacheGeneration && context.owner===noticeContext().owner &&
+    context.scope===noticeContext().scope && context.date===noticeContext().date;
+  const task=(async()=>{
+    try {
+      const res=verifyNoticeResult(await academicApi.getCalendarInfo(requested));
+      if(!isCurrent()) throw new Error('学期或账号已变化，请重新加载公告');
+      rememberNotice(context,requested,res.notices,sequence);
+      return {items:sanitizeNotices(findNoticeWeek(noticeState.value,context.scope,requested,context.date) ?? res.notices),cachedDate:null};
+    } catch(err) {
+      if(isCurrent()) {
+        if(isSessionExpiredError(err)) useSession().markSessionExpired({manual:false});
+        if(earlier!==null) return fallback();
+      }
+      throw err;
     }
-    throw err;
-  }
+  })();
+  noticePending.set(key,task);
+  try{return await task;}finally{if(noticePending.get(key)===task)noticePending.delete(key);}
 }
+
+async function loadNoticesForWeek(week) { return (await loadNoticeWeekResult(week)).items; }
 
 const overlayStores = {
   move:[savedReschedules,CACHE_KEYS.timetableReschedules,normalizeTimetableReschedule],
@@ -656,7 +702,8 @@ function clearDataCache({preserveOfficialSchedule = false, preserveTimetableOver
     savedCancelled.value = [];
   }
   exams.value = [];
-  notices.value = [];
+  noticeState.value = null;
+  noticePending.clear();
   currentCourses.value = [];
   syncMeta.lastSyncAt = 0;
   syncMeta.lastSyncDate = '';
@@ -682,6 +729,7 @@ export function useAcademicData() {
     timetableCancelledCourses,
     exams,
     notices,
+    noticeContextToken,
     currentCourses,
     hasCachedData,
     needsDailySync,
@@ -693,7 +741,7 @@ export function useAcademicData() {
     syncAll,
     ensureDailySync,
     refreshAll,
-    loadNoticesForWeek,
+    loadNoticesForWeek, loadNoticeWeekResult,
     upsertTimetableReschedule,
     removeTimetableReschedule,
     upsertCustomCourse,

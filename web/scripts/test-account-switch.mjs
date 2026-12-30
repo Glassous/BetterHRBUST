@@ -2,6 +2,7 @@ import { profileStatusFields } from '../src/utils/profileStatus.js';
 import { semesterOn, teachingWeekOn } from '../src/utils/schoolCalendar.js';
 import { normalizeCancelledCourse, normalizeCustomCourse, normalizeTimetableReschedule } from '../src/utils/timetableOverrides.js';
 import { termScope, getOverlayScope, recordForScope, visibleOverrides, replaceScopedOverride, removeScopedOverride } from '../src/utils/termScopedOverrides.js';
+import { resolveNoticeScope,cacheNoticeWeek,findNoticeWeek } from '../src/utils/noticeWeekCache.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -28,6 +29,7 @@ const env={ref,reactive,computed,academicApi:api,Date,console,profileStatusField
  saveCredential:(username,password)=>store.set('better_hrbust_saved_credential',JSON.stringify({username,password})),
  clearCredential:()=>store.delete('better_hrbust_saved_credential'),
  termScope,getOverlayScope,recordForScope,visibleOverrides,replaceScopedOverride,removeScopedOverride,
+ resolveNoticeScope,cacheNoticeWeek,findNoticeWeek,
  normalizeCancelledCourse,normalizeCustomCourse,normalizeTimetableReschedule,
  registerDataCacheCleaner:fn=>cleaners.push(fn),clearRegisteredDataCaches:options=>cleaners.forEach(fn=>fn(options)),registerCourseColors:()=>{}};
 function load(file, additions={}) {
