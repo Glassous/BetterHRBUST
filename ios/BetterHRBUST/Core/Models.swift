@@ -229,11 +229,24 @@ struct RecommendStats: Equatable {
     var unknownCount: Int = 0
     var retakeWithinLimit: Bool? { retakeLimit.map { retakeCount <= $0 } }
     var statusLabel: String {
-        switch status { case "met": return "当前两项符合"; case "unmet": return "有条件未满足"; case "pending": return "待确认"; default: return "规则待确认" }
+        switch status {
+        case "met": return L10n.t("当前两项符合", "Both criteria met")
+        case "unmet": return L10n.t("有条件未满足", "Criteria not met")
+        case "pending": return L10n.t("待确认", "Pending")
+        default: return L10n.t("规则待确认", "Rule unconfirmed")
+        }
     }
-    var scopeLabel: String { policy?.title ?? "未匹配学院细则 · 显示必修记录" }
-    var retakeText: String { courseCount == 0 && retakeCount == 0 ? "—" : retakeLimit.map { "\(retakeCount)/\($0) 门" } ?? "\(retakeCount) 门" }
-    var passText: String { failedCount > 0 ? "\(failedCount) 门未通过" : confirmedCount > 0 ? "已确认的成绩均合格" : "暂无已确认成绩" }
+    var scopeLabel: String { policy?.title ?? L10n.t("未匹配学院细则 · 显示必修记录", "No college policy matched · Required courses shown") }
+    var retakeText: String {
+        courseCount == 0 && retakeCount == 0 ? "—" : retakeLimit.map {
+            L10n.isEnglish ? "\(retakeCount)/\($0) courses" : "\(retakeCount)/\($0) 门"
+        } ?? (L10n.isEnglish ? "\(retakeCount) courses" : "\(retakeCount) 门")
+    }
+    var passText: String {
+        if failedCount > 0 { return L10n.isEnglish ? "\(failedCount) failed" : "\(failedCount) 门未通过" }
+        if confirmedCount > 0 { return L10n.t("已确认的成绩均合格", "All confirmed grades passed") }
+        return L10n.t("暂无已确认成绩", "No confirmed grades yet")
+    }
 }
 
 struct RiskStats: Equatable {
@@ -378,8 +391,10 @@ struct ClassroomSlotList {
 
     var matches: [FreeClassroomSlot] { all.filter { $0.span >= minimum } }
     var emptyDescription: String {
-        if let longest = all.map(\.span).max(), longest > 0 { return "有空档，最长 \(longest) 节" }
-        return "未查到空档"
+        if let longest = all.map(\.span).max(), longest > 0 {
+            return L10n.isEnglish ? "Open slots, max \(longest)p" : "有空档，最长 \(longest) 节"
+        }
+        return L10n.t("未查到空档", "No open slots")
     }
 
     func visible(expanded: Bool) -> [FreeClassroomSlot] {
@@ -388,7 +403,10 @@ struct ClassroomSlotList {
     }
 
     static func label(_ slot: FreeClassroomSlot) -> String {
-        slot.span == 1 ? "第 \(slot.start) 节" : "第 \(slot.start)–\(slot.start + slot.span - 1) 节"
+        if L10n.isEnglish {
+            return slot.span == 1 ? "Period \(slot.start)" : "Periods \(slot.start)–\(slot.start + slot.span - 1)"
+        }
+        return slot.span == 1 ? "第 \(slot.start) 节" : "第 \(slot.start)–\(slot.start + slot.span - 1) 节"
     }
 }
 
@@ -743,7 +761,7 @@ enum ConnectionMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .direct: return L10n.t("校园网直连", "Campus Direct")
-        case .atrust: return L10n.t("校外 aTrust", "Off-Campus aTrust VPN")
+        case .atrust: return L10n.t("校外 aTrust", "aTrust VPN")
         case .custom: return L10n.t("自定义", "Custom")
         }
     }

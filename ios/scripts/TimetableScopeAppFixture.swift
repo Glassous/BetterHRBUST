@@ -79,6 +79,15 @@ struct FixtureGateway {
     var timetableSyncEpoch: Int?
     var overrides: TimetableOverridesPayload { timetableArchive?.current(verifiedTimetableScope()) ?? TimetableOverridesPayload() }
     var notices:[NoticeItem] = [], courses:[CurrentCourseItem] = [], scores:[ScoreItem] = [], exams:[ExamItem] = []
+    var evaluations:[EvaluationTask] = [], classroomRooms:[ClassroomRoom] = []
+    var examHistoryOwner = "", examHistoryComplete = false, examHistoryGeneration = 0
+    var examScheduleOwner = "", examScheduleCheckedAt: Date?
+    var gradeForecastGeneration = 0
+    var gradeForecastRealm: String { connectionMode == .custom ? "custom:" + resolvedBaseUrl() : "official" }
+    func invalidateGradeForecastIdentity() {}
+    func loadGradeForecastSource(owner: String) {}
+    func confirmGradeForecastIdentity(owner: String, realm: String, studentID: String, generation: Int) -> GradeForecastIdentity? { nil }
+    func updateGradeForecastSource(identity: GradeForecastIdentity, generation: Int, courses: [CurrentCourseItem]? = nil, year: String = "", term: String = "", scores: [ScoreItem]? = nil) {}
     var curriculum = CurriculumPlanResult()
     var isLoggedIn = true, isSyncing = false, sessionExpired = false, showSessionBanner = false, showGuide = false
     var rememberPassword = false, showAIAssistant = false, pendingOpenAI = false

@@ -320,9 +320,11 @@ struct ClassroomsView: View {
                     StatusPill(text: currentBuildingName, color: AppTheme.brand)
                     StatusPill(text: L10n.weekLabel(Int(week) ?? 1), color: .teal)
                     StatusPill(text: L10n.weekdayShort(Int(day) ?? 1), color: .indigo)
-                    Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) free all day · \(studyableCount) with 2+ open periods" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
+                    Text(L10n.isEnglish ? "\(app.classroomRooms.count) rooms · \(allDayFreeCount) all-day free · \(studyableCount) with 2+ free" : "共 \(app.classroomRooms.count) 间 · 整天无课 \(allDayFreeCount) · 连续空闲至少 2 节 \(studyableCount)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 2)
@@ -336,10 +338,13 @@ struct ClassroomsView: View {
                     Picker(L10n.t("教学区", "Campus"), selection: $area) {
                         ForEach(app.classroomOptions.areas) { Text($0.label).tag($0.value) }
                     }
+                    .lineLimit(1)
                     Spacer()
                     Picker(L10n.t("教学楼", "Building"), selection: $building) {
                         ForEach(app.classroomOptions.buildings) { Text($0.label).tag($0.value) }
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     Button {
                         if isDefaultBuilding {
                             app.defaultAreaId = ""

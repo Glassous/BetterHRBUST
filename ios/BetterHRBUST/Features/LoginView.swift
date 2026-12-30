@@ -157,7 +157,7 @@ struct LoginView: View {
                                             .frame(width: 96, height: 36)
                                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     } else {
-                                        Text((app.lastError.contains("验证码") || app.lastError.localizedCaseInsensitiveContains("captcha")) ? L10n.t("重试", "Retry") : L10n.t("获取中…", "Loading…"))
+                                        Text(app.captchaFailed ? L10n.t("重试", "Retry") : L10n.t("获取中…", "Loading…"))
                                             .font(.caption2)
                                             .frame(width: 96, height: 36)
                                             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -709,7 +709,7 @@ struct LoginView: View {
                                 .frame(width: 108, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         } else {
-                            Text((app.lastError.contains("验证码") || app.lastError.localizedCaseInsensitiveContains("captcha")) ? L10n.t("点击重试", "Tap to Retry") : L10n.t("获取中…", "Loading…"))
+                            Text(app.captchaFailed ? L10n.t("点击重试", "Tap to Retry") : L10n.t("获取中…", "Loading…"))
                                 .font(.caption)
                                 .frame(width: 108, height: 42)
                                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))

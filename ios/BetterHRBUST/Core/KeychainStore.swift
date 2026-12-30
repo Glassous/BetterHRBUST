@@ -90,7 +90,7 @@ enum CacheStore {
     }
 
     static func clearAcademic() {
-        let names = ["timetable.json", "scores.json", "exams.json", "exam-history.json", "profile.json", "courses.json", "curriculum.json", "notices.json", "overrides.json"]
+        let names = ["timetable.json", "timetable-base-v1.json", "scores.json", "exams.json", "exam-history.json", "profile.json", "courses.json", "curriculum.json", "notices.json", "overrides.json"]
         for name in names {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }

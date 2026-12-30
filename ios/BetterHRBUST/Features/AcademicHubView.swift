@@ -601,6 +601,7 @@ struct ExamsView: View {
                             examCard(exam)
                         }
                     }
+                    .id(app.effectiveLanguage)
                 }
 
                 if !app.exams.isEmpty {

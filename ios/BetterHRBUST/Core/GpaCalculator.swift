@@ -189,15 +189,23 @@ enum GpaCalculator {
         if failedCredits > riskExpelCredits { riskLevel = "expel" }
         else if failedCredits > riskDowngradeCredits { riskLevel = "downgrade" }
         else { riskLevel = "none" }
-        let riskLabel = riskLevel == "expel" ? "退学风险" : (riskLevel == "downgrade" ? "留降级风险" : "正常")
+        let riskLabel = riskLevel == "expel"
+            ? L10n.t("退学风险", "Dismissal Risk")
+            : (riskLevel == "downgrade" ? L10n.t("留降级风险", "Probation Risk") : L10n.t("正常", "Normal"))
         let riskDescription: String
         switch riskLevel {
         case "expel":
-            riskDescription = "累计挂科 \(failedCredits) 学分，已超过 \(Int(riskExpelCredits)) 学分退学警戒线"
+            riskDescription = L10n.isEnglish
+                ? "Cumulative failed credits (\(failedCredits)) exceed the dismissal threshold (\(Int(riskExpelCredits)))."
+                : "累计挂科 \(failedCredits) 学分，已超过 \(Int(riskExpelCredits)) 学分退学警戒线"
         case "downgrade":
-            riskDescription = "累计挂科 \(failedCredits) 学分，已超过 \(Int(riskDowngradeCredits)) 学分留降级警戒线"
+            riskDescription = L10n.isEnglish
+                ? "Cumulative failed credits (\(failedCredits)) exceed the probation threshold (\(Int(riskDowngradeCredits)))."
+                : "累计挂科 \(failedCredits) 学分，已超过 \(Int(riskDowngradeCredits)) 学分留降级警戒线"
         default:
-            riskDescription = "累计挂科 \(failedCredits) 学分，未触及 \(Int(riskDowngradeCredits)) 学分留降级警戒线"
+            riskDescription = L10n.isEnglish
+                ? "Cumulative failed credits (\(failedCredits)) are below the probation threshold (\(Int(riskDowngradeCredits)))."
+                : "累计挂科 \(failedCredits) 学分，未触及 \(Int(riskDowngradeCredits)) 学分留降级警戒线"
         }
         return ScoreStats(
             gpa: overall.gpa,

@@ -3,7 +3,7 @@ import Foundation
 enum SectionMode: String, CaseIterable, Identifiable {
     case combine, base
     var id: String { rawValue }
-    var label: String { self == .combine ? "大节" : "小节" }
+    var label: String { self == .combine ? L10n.t("大节", "Block") : L10n.t("小节", "Period") }
 }
 
 enum TimetableViewMode: String, CaseIterable, Identifiable {
@@ -11,9 +11,9 @@ enum TimetableViewMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .week: return "周"
-        case .day: return "日"
-        case .lesson: return "课"
+        case .week: return L10n.t("周", "Wk")
+        case .day: return L10n.t("日", "Day")
+        case .lesson: return L10n.t("课", "List")
         }
     }
 }
@@ -369,22 +369,26 @@ enum TimetableLogic {
 
     static func monthTitle(week: Int, currentWeek: Int, now: Date = Date()) -> String {
         let start = dateFor(week: week, day: 1, currentWeek: currentWeek, now: now)
-        return "\(Calendar.current.component(.month, from: start))月"
+        let month = Calendar.current.component(.month, from: start)
+        if L10n.isEnglish {
+            let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            return names[max(0, min(11, month - 1))]
+        }
+        return "\(month)月"
     }
 
     static func monthDayText(_ date: Date) -> String {
-        let cal = Calendar.current
-        return "\(cal.component(.month, from: date))月\(cal.component(.day, from: date))日"
+        L10n.shortDate(date)
     }
 
     static func greeting(for date: Date = Date()) -> String {
         let hour = Calendar.current.component(.hour, from: date)
         switch hour {
-        case 5..<9: return "早上好"
-        case 9..<12: return "上午好"
-        case 12..<14: return "中午好"
-        case 14..<18: return "下午好"
-        default: return "晚上好"
+        case 5..<9: return L10n.t("早上好", "Good morning")
+        case 9..<12: return L10n.t("上午好", "Good morning")
+        case 12..<14: return L10n.t("中午好", "Good afternoon")
+        case 14..<18: return L10n.t("下午好", "Good afternoon")
+        default: return L10n.t("晚上好", "Good evening")
         }
     }
 }

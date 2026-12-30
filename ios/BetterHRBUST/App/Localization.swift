@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(SwiftUI)
-import SwiftUI
-#endif
 
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system = "system"
@@ -93,6 +90,13 @@ enum L10n {
         return isEnglish ? en[idx] : zh[idx]
     }
 
+    static func formatNumber(_ value: Double) -> String {
+        if value.rounded() == value {
+            return String(Int(value))
+        }
+        return String(format: "%.1f", value)
+    }
+
     /// 100-minute HRBUST teaching block label (`Block 1` / `第1大节`).
     static func blockLabel(_ period: Int) -> String {
         isEnglish ? "Block \(period)" : "第\(period)大节"
@@ -103,7 +107,7 @@ enum L10n {
     }
 
     static func creditsLabel(_ value: Double) -> String {
-        let formatted = formatCleanNumber(value)
+        let formatted = Self.formatNumber(value)
         if isEnglish {
             return value == 1 ? "\(formatted) Credit" : "\(formatted) Credits"
         }
@@ -247,62 +251,6 @@ enum L10n {
     }()
 }
 
-#if canImport(SwiftUI)
-// MARK: - Reusable Full Language Picker Menu
-
-/// Full selectable language menu (`跟随系统` / `System Default`, `简体中文`, `English`).
-/// Intentionally NOT a binary toggle so users can always switch back to System Default.
-struct LanguagePickerMenu: View {
-    @EnvironmentObject var app: AppState
-    var compact: Bool = false
-
-    private var selectionBinding: Binding<AppLanguage> {
-        Binding(
-            get: { app.languagePreference },
-            set: { app.setLanguage($0) }
-        )
-    }
-
-    var body: some View {
-        Menu {
-            Picker(L10n.t("语言", "Language"), selection: selectionBinding) {
-                ForEach(AppLanguage.allCases) { option in
-                    Text(option.pickerOptionLabel).tag(option)
-                }
-            }
-        } label: {
-            if compact {
-                HStack(spacing: 4) {
-                    Image(systemName: "globe")
-                        .font(.caption.weight(.semibold))
-                    Text(app.languagePreference.menuLabel)
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(.tertiarySystemFill), in: Capsule())
-            } else {
-                HStack(spacing: 12) {
-                    IconTile(systemImage: "globe", tint: .blue, size: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.t("语言", "Language"))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Text(app.languagePreference.pickerOptionLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.vertical, 2)
-            }
-        }
-        .accessibilityLabel(L10n.t("语言", "Language"))
-        .accessibilityIdentifier("language-picker")
-    }
+func formatCleanNumber(_ value: Double) -> String {
+    L10n.formatNumber(value)
 }
-#endif

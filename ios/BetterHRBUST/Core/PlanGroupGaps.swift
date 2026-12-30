@@ -6,15 +6,20 @@ struct VerifiedGroupGap: Codable, Equatable {
   var countGap: Int? = nil
   var label: String {
     switch state {
-    case "review": return "课组要求或课程归属待核对"
-    case "countPolicy": return "教务门数与软件工程旧版的 4 门口径不同，需核对本届方案"
-    case "countUnknown": return "教务只列了学分，软件工程旧版另有门数要求，需核对本届方案"
-    case "met": return "已达到本组列明的要求"
+    case "review": return L10n.t("课组要求或课程归属待核对", "Group requirements or mapping need review")
+    case "countPolicy": return L10n.t("教务门数与软件工程旧版的 4 门口径不同，需核对本届方案", "Course count differs from the legacy 4-course rule; verify your plan")
+    case "countUnknown": return L10n.t("教务只列了学分，软件工程旧版另有门数要求，需核对本届方案", "Only credits are listed; verify whether a course-count rule applies")
+    case "met": return L10n.t("已达到本组列明的要求", "Requirements met")
     default:
       var parts = [String]()
-      if let c = creditGap, c > 0 { parts.append(NSDecimalNumber(value: c).stringValue + " 学分") }
-      if let n = countGap, n > 0 { parts.append("\(n) 门") }
-      return "按已出成绩还差 " + parts.joined(separator: "、")
+      if let c = creditGap, c > 0 {
+        let value = NSDecimalNumber(value: c).stringValue
+        parts.append(L10n.isEnglish ? "\(value) credits" : "\(value) 学分")
+      }
+      if let n = countGap, n > 0 {
+        parts.append(L10n.isEnglish ? "\(n) courses" : "\(n) 门")
+      }
+      return L10n.isEnglish ? "Short by " + parts.joined(separator: ", ") : "按已出成绩还差 " + parts.joined(separator: "、")
     }
   }
 }
