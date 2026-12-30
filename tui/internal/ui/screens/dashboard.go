@@ -231,7 +231,7 @@ func (s *Dashboard) renderNarrow(th theme.Theme) string {
 		th.MutedStyle().Render(orDefault(s.data.Profile.RealName, "未记录") + "  " +
 			orDefault(s.data.Profile.StudentNumber, "未记录")),
 		"",
-		th.Body().Render("GPA " + academic.FormatGPA(stats.GPA)),
+		th.Body().Render("GPA " + academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2)),
 		th.Body().Render("已获 " + academic.FormatCredits(stats.EarnedCredits) + "/" +
 			academic.FormatCredits(stats.TotalCredits) + " 学分"),
 		th.Body().Render("挂科 " + fmt.Sprintf("%d 门", stats.FailedCount)),
@@ -330,8 +330,8 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 	}
 
 	row1 := components.SplitH(cellHeight,
-		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatGPA(stats.GPA), "必修课口径", "")},
-		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatGPA(stats.WeightedAvg), "学分加权", "")},
+		components.Part{Width: columns[0], Content: cell("平均学分绩点", academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), "必修课口径", "")},
+		components.Part{Width: columns[1], Content: cell("加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), "学分加权", "")},
 		components.Part{Width: columns[2], Content: cell("已获学分",
 			academic.FormatCredits(stats.EarnedCredits)+" / "+academic.FormatCredits(stats.TotalCredits),
 			fmt.Sprintf("%d%%", int(stats.EarnedRatio*100+0.5)), "")},
@@ -341,11 +341,11 @@ func (s *Dashboard) cardStats(th theme.Theme, width, height int) string {
 			fmt.Sprintf("%d 门", stats.FailedCount),
 			academic.FormatCredits(stats.FailedCredits)+" 学分", warnIf(stats.FailedCount > 0))},
 		components.Part{Width: columns[1], Content: cell("学位绩点",
-			academic.FormatGPA(stats.Degree.GPA), qualify(stats.Degree.Qualified), okIf(stats.Degree.Qualified))},
+			academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), measuredQualification(stats.Degree.GPAAvailable, stats.Degree.Qualified), measuredQualificationLevel(stats.Degree.GPAAvailable, stats.Degree.Qualified))},
 		components.Part{Width: columns[2], Content: cell("推免自检",
-			qualify(stats.Recommend.Qualified),
+			measuredQualification(stats.GPAAvailable, stats.Recommend.Qualified),
 			fmt.Sprintf("重修 %d/%d 门", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-			okIf(stats.Recommend.Qualified))},
+			measuredQualificationLevel(stats.GPAAvailable, stats.Recommend.Qualified))},
 	)
 
 	barWidth := maxInt(6, inner-12)

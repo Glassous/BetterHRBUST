@@ -242,3 +242,17 @@ func exportIcsCmd(filename, content string) tea.Cmd {
 		return ui.ToastMsg{Text: fmt.Sprintf("已导出 %s（%s）", filename, target), Level: "ok"}
 	}
 }
+
+// Unknown measurement is neither a failed threshold nor a confirmed pass.
+func measuredQualification(available, qualified bool) string {
+	if !available {
+		return "待出分"
+	}
+	return qualify(qualified)
+}
+func measuredQualificationLevel(available, qualified bool) string {
+	if !available {
+		return ""
+	}
+	return okIf(qualified)
+}

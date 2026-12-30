@@ -34,19 +34,20 @@
         >
           <div class="text-[13px] font-semibold opacity-80">平均学分绩点 (五分制 GPA)</div>
           <div class="flex items-baseline gap-1.5 mt-2">
-            <span class="text-[36px] leading-none font-bold num-tabular">{{ stats.gpa.toFixed(2) }}</span>
+            <span class="text-[36px] leading-none font-bold num-tabular">{{ stats.gpaAvailable ? stats.gpa.toFixed(2) : '—' }}</span>
             <span class="text-[13px] opacity-65 num-tabular">/ 5.0</span>
           </div>
-          <div class="mt-3">
+          <div v-if="stats.gpaAvailable" class="mt-3">
             <UiWavyProgress :progress="Math.min(1, Math.max(0, stats.gpa / 5))" tone="primary" label="GPA 进度" />
           </div>
           <div class="text-[12.5px] opacity-75 mt-2">60 分 = 1 绩点，每分 +0.1</div>
+          <div class="text-[12.5px] opacity-75 mt-1">{{ stats.gpaAvailable ? `已出分 ${stats.gradedCourseCount} 门 · ${stats.gradedCredits} 学分` : '暂无可计算绩点的必修成绩' }}</div>
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
           <div class="text-[13px] font-medium text-[var(--app-color-on-surface-muted)]">加权平均分</div>
-          <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">{{ stats.weightedAvg.toFixed(1) }}</div>
-          <div class="text-[13px] text-[var(--app-color-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.excellentRate }}%</div>
+          <div class="text-[34px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular mt-2">{{ stats.gpaAvailable ? stats.weightedAvg.toFixed(1) : '—' }}</div>
+          <div class="text-[13px] text-[var(--app-color-success)] mt-2 num-tabular font-semibold">优秀率 {{ stats.gpaAvailable ? stats.excellentRate + '%' : '—' }}</div>
         </UiBentoCard>
 
         <UiBentoCard tone="surface" shape="bento">
@@ -90,11 +91,11 @@
           <div class="p-5 space-y-2.5 rounded-[var(--md-sys-shape-corner-large)] bg-[var(--md-sys-color-surface-container-low)]">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">学位证算法</span>
-              <UiBadge size="sm" :variant="stats.degree.qualified ? 'success' : 'warning'">
-                {{ stats.degree.qualified ? '达标' : '未达标' }}
+              <UiBadge size="sm" :variant="!stats.degree.gpaAvailable ? 'outline' : stats.degree.qualified ? 'success' : 'warning'">
+                {{ !stats.degree.gpaAvailable ? '暂无成绩' : stats.degree.qualified ? '达标' : '未达标' }}
               </UiBadge>
             </div>
-            <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">{{ stats.degree.gpa.toFixed(2) }}</div>
+            <div class="text-[28px] leading-tight font-bold text-[var(--md-sys-color-on-surface)] num-tabular">{{ stats.degree.gpaAvailable ? stats.degree.gpa.toFixed(2) : '—' }}</div>
             <div class="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed num-tabular">
               学业课 + E 类最高一门 + 剩余 A–E 类最高一门，门槛 {{ stats.degree.threshold.toFixed(1) }}
             </div>
@@ -159,8 +160,8 @@
             </div>
           </template>
 
-          <div v-if="trendPoints.length === 0" class="h-52 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
-            暂无足够的学期数据生成走势曲线
+          <div v-if="trendPoints.length === 0" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">
+            暂无可计算绩点的学期成绩
           </div>
           <div v-else class="h-58 w-full flex flex-col justify-end">
             <svg class="w-full h-50 overflow-visible" viewBox="0 0 540 180">
@@ -179,7 +180,7 @@
                   x2="516"
                   :y2="tick.y"
                   stroke="var(--app-color-outline-hairline)"
-                  :stroke-dasharray="tick.label === '1.0' ? undefined : '4 4'"
+                  :stroke-dasharray="tick.label === '0.0' ? undefined : '4 4'"
                 />
                 <text x="36" :y="tick.y + 4" text-anchor="end" class="text-xs num-tabular" fill="var(--app-color-on-surface-muted)">{{ tick.label }}</text>
               </g>
@@ -251,7 +252,8 @@
 
         <!-- 必修课成绩分段分布 -->
         <UiCard title="必修课成绩分段分布">
-          <div class="h-58 flex flex-col justify-center space-y-4">
+          <div v-if="!stats.gpaAvailable" class="min-h-16 py-4 flex items-center justify-center text-[13px] text-[var(--app-color-on-surface-muted)]">暂无已出分的必修成绩</div>
+          <div v-else class="h-58 flex flex-col justify-center space-y-4">
             <div v-for="seg in distribution" :key="seg.label">
               <div class="flex justify-between text-[13px] mb-1.5">
                 <span class="text-[var(--md-sys-color-on-surface-variant)] font-medium">{{ seg.label }}</span>
@@ -314,7 +316,8 @@
               :items="[
                 { label: '全部状态', value: 'all' },
                 { label: '仅及格', value: 'passed' },
-                { label: '未通过', value: 'failed' }
+                { label: '未通过', value: 'failed' },
+                { label: '待出分', value: 'pending' }
               ]"
               v-model="selectedPassStatus"
             />
@@ -367,7 +370,7 @@
               </td>
               <td class="p-4 text-[var(--md-sys-color-on-surface-variant)]">{{ row.courseGroup || '—' }}</td>
               <td class="p-4 text-center font-medium num-tabular text-[var(--md-sys-color-on-surface)]">{{ row.credit }}</td>
-              <td class="p-4 text-center font-mono num-tabular text-[var(--md-sys-color-on-surface-variant)]">{{ row.gradePoint.toFixed(1) }}</td>
+              <td class="p-4 text-center font-mono num-tabular text-[var(--md-sys-color-on-surface-variant)]">{{ row.gradePoint === null ? '—' : row.gradePoint.toFixed(1) }}</td>
               <td class="p-4">
                 <UiBadge size="sm" :variant="isRequired(row.property) ? 'default' : 'outline'">{{ row.property }}</UiBadge>
               </td>
@@ -376,10 +379,10 @@
                 <span
                   :class="[
                     'px-3 py-1 rounded-full text-[13px] font-semibold num-tabular inline-block',
-                    getScoreClass(row.score)
+                    row.pending ? 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]' : getScoreClass(row.score)
                   ]"
                 >
-                  {{ row.score }}
+                  {{ row.score || (row.pending ? '待出分' : '—') }}
                 </span>
               </td>
             </tr>
@@ -414,8 +417,8 @@ import {
   buildAcademicStats,
   countedCourses,
   dedupeScores,
-  gpaOf,
-  hasCredits,
+  semesterGpaSeries,
+  hasGradedScore,
   gradePoint,
   isRequired,
   parseScoreValue,
@@ -444,7 +447,7 @@ const scores = computed(() => {
     ...item,
     rowKey: `${item.courseId || item.courseName}-${item.courseSeq || ''}-${item.year}${item.term}`,
     propertyKey: resolveProperty(item.property),
-    gradePoint: gradePoint(item.score)
+    gradePoint: hasGradedScore(item) ? gradePoint(item.score) : null
   }));
 });
 
@@ -452,42 +455,22 @@ const stats = computed(() => buildAcademicStats(rawScores.value));
 
 const countedRecords = computed(() => countedCourses(rawScores.value));
 
-const yTicks = [
-  { label: '5.0', y: 24 },
-  { label: '4.0', y: 54 },
-  { label: '3.0', y: 84 },
-  { label: '2.0', y: 114 },
-  { label: '1.0', y: 144 }
-];
+const yTicks = Array.from({ length: 6 }, (_, i) => ({
+  label: (5 - i).toFixed(1), y: 24 + i * 24
+}));
 
 const trendPoints = computed(() => {
-  const termMap = new Map();
-
-  countedRecords.value.forEach(s => {
-    const key = `${s.year} ${s.term}`;
-    if (!termMap.has(key)) termMap.set(key, { label: key, year: s.year, term: s.term, list: [] });
-    termMap.get(key).list.push(s);
-  });
-
-  const sortedTerms = Array.from(termMap.values())
-    .filter(({ list }) => hasCredits(list))
-    .sort((a, b) => semesterSortKey(a.year, a.term) - semesterSortKey(b.year, b.term))
-    .slice(-6);
-  if (sortedTerms.length === 0) return [];
-
-  const left = 64;
-  const width = 432;
-  const step = sortedTerms.length > 1 ? width / (sortedTerms.length - 1) : 0;
-
-  return sortedTerms.map(({ label, list }, idx) => {
-    const gpaVal = gpaOf(list).toFixed(2);
-    const num = parseFloat(gpaVal);
-    const clamped = Math.max(1.0, Math.min(5.0, num));
-    const y = 144 - ((clamped - 1.0) / 4.0) * 120;
-    const x = sortedTerms.length === 1 ? 280 : left + idx * step;
-    const credits = list.reduce((sum, item) => sum + (Number(item.credit) || 0), 0);
-    return { label, val: gpaVal, x: Math.round(x), y: Math.round(y), count: list.length, credits: Number(credits.toFixed(1)) };
-  });
+  const terms = semesterGpaSeries(rawScores.value);
+  const step = terms.length > 1 ? 432 / (terms.length - 1) : 0;
+  return terms.map(({ label, gpa, count, credits }, idx) => ({
+    label,
+    val: gpa.toFixed(2),
+    x: terms.length === 1 ? 280 : Math.round(64 + idx * step),
+    // 五分制包括真实的 0 绩点，不得把它挤在 1 的格线上。
+    y: Math.round(144 - Math.max(0, Math.min(5, gpa)) * 24),
+    count,
+    credits
+  }));
 });
 
 const activeTrendIndex = computed(() => {
@@ -514,11 +497,11 @@ const trendAreaPolygon = computed(() => {
 });
 
 const distribution = computed(() => {
-  const scored = countedRecords.value.filter(s => parseScoreValue(s.score).estimated !== null);
+  const scored = countedRecords.value.filter(hasGradedScore);
   const total = scored.length || 1;
   const segs = { '90分及以上 (优秀)': 0, '80-89分 (良好)': 0, '70-79分 (中等)': 0, '60-69分 (及格)': 0, '60分以下 (不及格)': 0 };
   scored.forEach(s => {
-    const n = parseFloat(s.score);
+    const n = parseScoreValue(s.score).estimated;
     if (n >= 90 || s.score === '优秀' || s.score === '优') segs['90分及以上 (优秀)'] += 1;
     else if (n >= 80 || s.score === '良好' || s.score === '良') segs['80-89分 (良好)'] += 1;
     else if (n >= 70 || s.score === '中等' || s.score === '中') segs['70-79分 (中等)'] += 1;
@@ -567,8 +550,9 @@ const filteredScores = computed(() => {
     if (selectedProperty.value !== 'all' && item.propertyKey !== selectedProperty.value) {
       return false;
     }
-    if (selectedPassStatus.value === 'passed' && !item.passed) return false;
-    if (selectedPassStatus.value === 'failed' && item.passed) return false;
+    if (selectedPassStatus.value === 'passed' && (!item.passed || item.pending)) return false;
+    if (selectedPassStatus.value === 'failed' && (item.passed || item.pending)) return false;
+    if (selectedPassStatus.value === 'pending' && !item.pending) return false;
 
     return true;
   });

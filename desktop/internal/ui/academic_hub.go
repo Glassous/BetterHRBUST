@@ -64,6 +64,21 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 	data := s.ScoreData()
 	stats := data.Stats
 	allScores := s.Snapshot.Scores()
+	hasPendingRequired := false
+	for _, record := range academic.Dedupe(allScores) {
+		if academic.IsRequired(record.Property) && record.Credit > 0 && record.Pending {
+			hasPendingRequired = true
+			break
+		}
+	}
+	excellentLabel := "优秀率 —"
+	if stats.GPAAvailable {
+		excellentLabel = fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate)
+	}
+	allPassedLabel := boolCN(stats.Recommend.AllPassed)
+	if hasPendingRequired && stats.FailedCount == 0 {
+		allPassedLabel = "待出分"
+	}
 	scores := filterScoreRecords(data.Scores, s.Academic.ScoreSemester, s.Academic.PassFilter)
 	courses := filterScoreCourses(data.Courses, s.Academic.ScoreSemester, s.Academic.PassFilter)
 	semesters := scoreSemesterOptions(allScores)
@@ -80,7 +95,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						Color:      cs.OnPrimaryContainer,
 					})
 					ui.Row(c).Gap(5).AlignItems(ui.End).Children(func() {
-						md3e.HeadlineText(c, fmt.Sprintf("%.2f", stats.GPA), md3e.TextOptions{
+						md3e.HeadlineText(c, academic.FormatMeasured(stats.GPA, stats.GPAAvailable, 2), md3e.TextOptions{
 							Role:        tokens.HeadlineMedium,
 							Emphasized:  true,
 							Color:       cs.OnPrimaryContainer,
@@ -92,11 +107,13 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							TabularNums: true,
 						})
 					})
-					md3e.LinearWavyProgress(c.Key("sc-m-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
-						Label:     "GPA 进度",
-						Thickness: 4,
-					})
-					md3e.LabelText(c, fmt.Sprintf("60 分=1.0 · 共 %d 门必修课", stats.CourseCount), md3e.TextOptions{
+					if stats.GPAAvailable {
+						md3e.LinearWavyProgress(c.Key("sc-m-gpa-progress"), clamp01(stats.GPA/5.0), md3e.ProgressOptions{
+							Label:     "GPA 进度",
+							Thickness: 4,
+						})
+					}
+					md3e.LabelText(c, fmt.Sprintf("已出分 %d / %d 门必修课", stats.GradedCourseCount, stats.CourseCount), md3e.TextOptions{
 						Role:        tokens.LabelSmall,
 						Color:       cs.OnPrimaryContainer,
 						TabularNums: true,
@@ -113,7 +130,7 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 				Radius:         theme.RadiusBentoCard,
 			})
 
-			scoreMetricCard(c, "sc-m-avg", "加权平均分", fmt.Sprintf("%.1f", stats.WeightedAvg), fmt.Sprintf("优秀率 %d%%", stats.ExcellentRate), cs.OnSurface)
+			scoreMetricCard(c, "sc-m-avg", "加权平均分", academic.FormatMeasured(stats.WeightedAvg, stats.GPAAvailable, 1), excellentLabel, cs.OnSurface)
 			scoreMetricCard(c, "sc-m-cred", "已获必修 / 已修必修", fmt.Sprintf("%s / %s", app.FormatCredits(stats.EarnedCredits), app.FormatCredits(stats.TotalCredits)), "未出分/非必修规则以培养方案页为准", cs.OnSurface)
 			failPal := theme.SuccessColorsFor(th)
 			if stats.FailedCount > 0 {
@@ -133,25 +150,29 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 			// 学位资格
 			degPal := theme.WarningColorsFor(th)
 			degTag := "未达门槛"
-			if stats.Degree.Qualified {
+			if !stats.Degree.GPAAvailable {
+				degTag = "待出分"
+			} else if stats.Degree.Qualified {
 				degPal = theme.SuccessColorsFor(th)
 				degTag = "已达标"
 			}
 			algoCard(c, "sc-algo-degree", "学位证资格", degTag,
-				fmt.Sprintf("绩点 %.2f · 门槛 %.1f", stats.Degree.GPA, stats.Degree.Threshold),
+				fmt.Sprintf("绩点 %s · 门槛 %.1f", academic.FormatMeasured(stats.Degree.GPA, stats.Degree.GPAAvailable, 2), stats.Degree.Threshold),
 				fmt.Sprintf("纳入 %d 门学位课 · 已获 %s / %s 学分", stats.Degree.CourseCount, app.FormatCredits(stats.Degree.EarnedCredits), app.FormatCredits(stats.Degree.RequiredCredits)),
 				degPal)
 
 			// 推免资格自检
 			recPal := theme.WarningColorsFor(th)
 			recTag := "需关注"
-			if stats.Recommend.Qualified {
+			if !stats.GPAAvailable {
+				recTag = "待出分"
+			} else if stats.Recommend.Qualified {
 				recPal = theme.SuccessColorsFor(th)
 				recTag = "符合初筛"
 			}
 			algoCard(c, "sc-algo-recommend", "推免资格自检", recTag,
 				fmt.Sprintf("补考/重修 %d 门 · 上限 %d 门", stats.Recommend.RetakeCount, stats.Recommend.RetakeLimit),
-				fmt.Sprintf("必修 GPA %.2f · 全部通过：%v", stats.Recommend.GPA, boolCN(stats.Recommend.AllPassed)),
+				fmt.Sprintf("必修 GPA %s · 全部通过：%v", academic.FormatMeasured(stats.Recommend.GPA, stats.GPAAvailable, 2), allPassedLabel),
 				recPal)
 
 			// 学业风险预警
@@ -191,6 +212,10 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
+						if len(trend) == 0 {
+							md3e.TextWith(c, "暂无可绘制的学期绩点数据", md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
+							return
+						}
 						labels := make([]string, len(trend))
 						vals := make([]float64, len(trend))
 						for i, pt := range trend {
@@ -231,6 +256,11 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 							Role:       tokens.TitleSmall,
 							Emphasized: true,
 						})
+						md3e.TextWith(c, "仅已出分必修课", md3e.TextOptions{Role: tokens.BodySmall, Color: cs.OnSurfaceVariant})
+						if total == 0 {
+							md3e.TextWith(c, "暂无可统计的分数", md3e.TextOptions{Role: tokens.BodyMedium, Color: cs.OnSurfaceVariant})
+							return
+						}
 						// 单序列优先延续品牌辅助色，对比不足时采用图表色板。
 						barColor := cs.Tertiary
 						minRatio := 3.0
@@ -310,9 +340,11 @@ func buildScoresTab(c *ui.Context, s *app.State, th *md3e.Theme) {
 						{Key: "all", Label: "全部状态"},
 						{Key: "passed", Label: "仅及格"},
 						{Key: "failed", Label: "未通过"},
+						{Key: "pending", Label: "待出分"},
 					}, md3e.PillTabsOptions{
-						Selected: &s.Academic.PassFilter,
-						Label:    "及格状态筛选",
+						Selected:   &s.Academic.PassFilter,
+						Label:      "及格状态筛选",
+						Scrollable: true,
 					})
 
 					md3e.FilterChip(c.Key("scores-merged-toggle"), &s.Academic.MergedScores, "合并重修")
@@ -380,9 +412,11 @@ func scoreMatchesFilters(record model.ScoreRecord, semester string, pass int) bo
 	}
 	switch pass {
 	case 1:
-		return record.Passed
+		return record.Passed && !record.Pending
 	case 2:
-		return !record.Passed
+		return !record.Passed && !record.Pending
+	case 3:
+		return record.Pending
 	default:
 		return true
 	}
@@ -543,13 +577,13 @@ func buildScoreRow(c *ui.Context, th *md3e.Theme, key string, rec model.ScoreRec
 			})
 
 			ui.Column(c).AlignItems(ui.End).Gap(2).Shrink(0).Children(func() {
-				theme.MetricPill(c, nonEmptyText(rec.Score, "待定"), theme.MetricPillOptions{
+				theme.MetricPill(c, academic.FormatRecordScore(rec), theme.MetricPillOptions{
 					ContainerColor: scoreBg,
 					ContentColor:   scoreColor,
 					Radius:         theme.RadiusBentoTag,
 					TabularNums:    true,
 				})
-				md3e.TextWith(c, fmt.Sprintf("绩点 %.1f", gp), md3e.TextOptions{
+				md3e.TextWith(c, "绩点 "+academic.FormatRecordGradePoint(rec, 1), md3e.TextOptions{
 					Role:        tokens.LabelSmall,
 					Color:       cs.OnSurfaceVariant,
 					TabularNums: true,

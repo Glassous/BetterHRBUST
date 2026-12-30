@@ -1,0 +1,925 @@
+[
+  {
+    "name": "no records",
+    "records": [],
+    "expected": {
+      "gpaAvailable": false,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 0,
+      "gradedCredits": 0,
+      "excellentRate": 0,
+      "failedCount": 0,
+      "degreeIds": [],
+      "degreeGpa": 0,
+      "trend": [],
+      "distribution": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "all pending including temporary numeric grade",
+    "records": [
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "99",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": false,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 0,
+      "gradedCredits": 0,
+      "excellentRate": 0,
+      "failedCount": 0,
+      "degreeIds": [
+        "P"
+      ],
+      "degreeGpa": 0,
+      "trend": [],
+      "distribution": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "released zero 0",
+    "records": [
+      {
+        "year": "2026",
+        "term": "春",
+        "courseId": "Z",
+        "courseName": "Z",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "0",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 1,
+      "gradedCredits": 2,
+      "excellentRate": 0,
+      "failedCount": 1,
+      "degreeIds": [
+        "Z",
+        "P"
+      ],
+      "degreeGpa": 0,
+      "trend": [
+        {
+          "label": "2026 春",
+          "gpa": 0,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "released zero 不通过",
+    "records": [
+      {
+        "year": "2026",
+        "term": "春",
+        "courseId": "Z",
+        "courseName": "Z",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "不通过",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 1,
+      "gradedCredits": 2,
+      "excellentRate": 0,
+      "failedCount": 1,
+      "degreeIds": [
+        "Z",
+        "P"
+      ],
+      "degreeGpa": 0,
+      "trend": [
+        {
+          "label": "2026 春",
+          "gpa": 0,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "released zero 不合格",
+    "records": [
+      {
+        "year": "2026",
+        "term": "春",
+        "courseId": "Z",
+        "courseName": "Z",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "不合格",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 1,
+      "gradedCredits": 2,
+      "excellentRate": 0,
+      "failedCount": 1,
+      "degreeIds": [
+        "Z",
+        "P"
+      ],
+      "degreeGpa": 0,
+      "trend": [
+        {
+          "label": "2026 春",
+          "gpa": 0,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "mixed confirmed unknown zero pending credits and elective seats",
+    "records": [
+      {
+        "year": "2025",
+        "term": "秋",
+        "courseId": "R",
+        "courseName": "R",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "92",
+        "credit": 4,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2025",
+        "term": "秋",
+        "courseId": "Z",
+        "courseName": "Z",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "0",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "100",
+        "credit": 3,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "X",
+        "courseName": "X",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "免修",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "BAD",
+        "courseName": "BAD",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "101",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "NC",
+        "courseName": "NC",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "90",
+        "credit": 0,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "EP",
+        "courseName": "EP",
+        "courseSeq": "01",
+        "courseGroup": "E类",
+        "score": "100",
+        "credit": 2,
+        "hours": 0,
+        "property": "任选",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "E",
+        "courseName": "E",
+        "courseSeq": "01",
+        "courseGroup": "E类",
+        "score": "85",
+        "credit": 2,
+        "hours": 0,
+        "property": "任选",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "A",
+        "courseName": "A",
+        "courseSeq": "01",
+        "courseGroup": "A类",
+        "score": "95",
+        "credit": 1,
+        "hours": 0,
+        "property": "任选",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 2.8,
+      "weightedAvg": 61.3,
+      "gradedCourseCount": 2,
+      "gradedCredits": 6,
+      "excellentRate": 50,
+      "failedCount": 1,
+      "degreeIds": [
+        "R",
+        "Z",
+        "P",
+        "X",
+        "BAD",
+        "E",
+        "A"
+      ],
+      "degreeGpa": 3.14,
+      "trend": [
+        {
+          "label": "2025 秋",
+          "gpa": 2.8,
+          "count": 2,
+          "credits": 6
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  {
+    "name": "pending retake order 秋",
+    "records": [
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "R",
+        "courseName": "R",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "99",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      },
+      {
+        "year": "2026",
+        "term": "春",
+        "courseId": "R",
+        "courseName": "R",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "0",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 1,
+      "gradedCredits": 2,
+      "excellentRate": 0,
+      "failedCount": 1,
+      "degreeIds": [
+        "R"
+      ],
+      "degreeGpa": 0,
+      "trend": [
+        {
+          "label": "2026 春",
+          "gpa": 0,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "bestScore": {
+        "R": "0"
+      }
+    }
+  },
+  {
+    "name": "pending retake order 春",
+    "records": [
+      {
+        "year": "2026",
+        "term": "春",
+        "courseId": "R",
+        "courseName": "R",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "0",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "R",
+        "courseName": "R",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "99",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 1,
+      "gradedCredits": 2,
+      "excellentRate": 0,
+      "failedCount": 1,
+      "degreeIds": [
+        "R"
+      ],
+      "degreeGpa": 0,
+      "trend": [
+        {
+          "label": "2026 春",
+          "gpa": 0,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "bestScore": {
+        "R": "0"
+      }
+    }
+  },
+  {
+    "name": "latest six measured semesters not latest six raw rows",
+    "records": [
+      {
+        "year": "2019",
+        "term": "秋",
+        "courseId": "2019",
+        "courseName": "2019",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2020",
+        "term": "秋",
+        "courseId": "2020",
+        "courseName": "2020",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2021",
+        "term": "秋",
+        "courseId": "2021",
+        "courseName": "2021",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2022",
+        "term": "秋",
+        "courseId": "2022",
+        "courseName": "2022",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2023",
+        "term": "秋",
+        "courseId": "2023",
+        "courseName": "2023",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2024",
+        "term": "秋",
+        "courseId": "2024",
+        "courseName": "2024",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2025",
+        "term": "秋",
+        "courseId": "2025",
+        "courseName": "2025",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "60",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "P",
+        "courseName": "P",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": true,
+      "gpa": 1,
+      "weightedAvg": 60,
+      "gradedCourseCount": 7,
+      "gradedCredits": 14,
+      "excellentRate": 0,
+      "failedCount": 0,
+      "degreeIds": [
+        "2019",
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024",
+        "2025",
+        "P"
+      ],
+      "degreeGpa": 1,
+      "trend": [
+        {
+          "label": "2020 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        },
+        {
+          "label": "2021 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        },
+        {
+          "label": "2022 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        },
+        {
+          "label": "2023 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        },
+        {
+          "label": "2024 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        },
+        {
+          "label": "2025 秋",
+          "gpa": 1,
+          "count": 1,
+          "credits": 2
+        }
+      ],
+      "distribution": [
+        0,
+        7,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "name": "invalid numeric and non-graded text never enter GPA",
+    "records": [
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "NET",
+        "courseName": "NET",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "1e2",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "HIGH",
+        "courseName": "HIGH",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "101",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "NEG",
+        "courseName": "NEG",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "-1",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "EX",
+        "courseName": "EX",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "免修",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": true,
+        "pending": false
+      },
+      {
+        "year": "2026",
+        "term": "秋",
+        "courseId": "EMPTY",
+        "courseName": "EMPTY",
+        "courseSeq": "01",
+        "courseGroup": "",
+        "score": "",
+        "credit": 2,
+        "hours": 0,
+        "property": "必修",
+        "remark": "",
+        "examType": "正常考试",
+        "passMark": "",
+        "passed": false,
+        "pending": true
+      }
+    ],
+    "expected": {
+      "gpaAvailable": false,
+      "gpa": 0,
+      "weightedAvg": 0,
+      "gradedCourseCount": 0,
+      "gradedCredits": 0,
+      "excellentRate": 0,
+      "failedCount": 0,
+      "degreeIds": [
+        "NET",
+        "HIGH",
+        "NEG",
+        "EX",
+        "EMPTY"
+      ],
+      "degreeGpa": 0,
+      "trend": [],
+      "distribution": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+]

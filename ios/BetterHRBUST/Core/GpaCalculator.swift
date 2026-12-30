@@ -11,11 +11,11 @@ enum GpaCalculator {
 
     private static let levelGpa: [String: Double] = [
         "优秀": 4.5, "优": 4.5, "良好": 3.5, "良": 3.5, "中等": 2.5, "中": 2.5,
-        "及格": 1.5, "合格": 1.5, "及格线": 1.5, "不及格": 0, "不合格": 0
+        "及格": 1.5, "合格": 1.5, "及格线": 1.5, "不及格": 0, "不合格": 0, "不通过": 0
     ]
     private static let levelScore: [String: Double] = [
         "优秀": 95, "优": 95, "良好": 85, "良": 85, "中等": 75, "中": 75,
-        "及格": 65, "合格": 65, "及格线": 65, "不及格": 0, "不合格": 0
+        "及格": 65, "合格": 65, "及格线": 65, "不及格": 0, "不合格": 0, "不通过": 0
     ]
     private static let retakeKeywords = ["补考", "重修", "重考", "清考"]
 
@@ -31,7 +31,7 @@ enum GpaCalculator {
     static func parseScoreValue(_ raw: String?) -> ScoreValue {
         let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if text.isEmpty { return ScoreValue(numeric: nil, gradePoint: 0, estimated: nil) }
-        if let num = Double(text) {
+        if text.range(of: #"^[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil, let num = Double(text), (0...100).contains(num) {
             let gp = num >= 60 ? min(5.0, (num - 50) / 10) : 0
             return ScoreValue(numeric: num, gradePoint: gp, estimated: num)
         }
@@ -43,6 +43,8 @@ enum GpaCalculator {
     }
 
     static func gradePoint(_ raw: String?) -> Double { parseScoreValue(raw).gradePoint }
+    static func hasGradedScore(_ item: ScoreItem) -> Bool { !item.pending && parseScoreValue(item.score).estimated != nil }
+    static func hasGradedCredit(_ item: ScoreItem) -> Bool { item.credit.isFinite && item.credit > 0 && hasGradedScore(item) }
 
     static func resolveProperty(_ property: String?) -> String {
         let p = property?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -86,8 +88,9 @@ enum GpaCalculator {
             let items = Array(Set(groups[key] ?? []).sorted { $0.id < $1.id })
             let unique = groups[key] ?? []
             let best = unique.sorted {
+                if $0.pending != $1.pending { return !$0.pending }
                 if $0.passed != $1.passed { return $0.passed && !$1.passed }
-                return (parseScoreValue($0.score).estimated ?? 0) > (parseScoreValue($1.score).estimated ?? 0)
+                return (parseScoreValue($0.score).estimated ?? -Double.infinity) > (parseScoreValue($1.score).estimated ?? -Double.infinity)
             }.first!
             let terms = Set(unique.map { "\($0.year)-\($0.term)" })
             let retake = unique.contains(where: isRetakeRecord) || terms.count > 1
@@ -122,8 +125,8 @@ enum GpaCalculator {
         let courses = deduped.map(\.item).filter { $0.credit > 0 }
         let electives = courses.filter { electiveCategory($0) != nil }
         func ranking(_ a: ScoreItem, _ b: ScoreItem) -> Bool {
-            let ea = parseScoreValue(a.score).estimated ?? -Double.infinity
-            let eb = parseScoreValue(b.score).estimated ?? -Double.infinity
+            let ea = hasGradedScore(a) ? (parseScoreValue(a.score).estimated ?? -Double.infinity) : -Double.infinity
+            let eb = hasGradedScore(b) ? (parseScoreValue(b.score).estimated ?? -Double.infinity) : -Double.infinity
             if ea != eb { return ea > eb }
             return a.courseId < b.courseId
         }
@@ -138,15 +141,17 @@ enum GpaCalculator {
         var gpa: Double
         var weightedAvg: Double
         var excCount: Int
+        var gradedCount: Int
     }
 
     private static func calcWeighted(_ courses: [ScoreItem]) -> WeightedResult {
-        var creditSum = 0.0, scoreWeight = 0.0, gpaWeight = 0.0, excCount = 0
+        var creditSum = 0.0, scoreWeight = 0.0, gpaWeight = 0.0, excCount = 0, gradedCount = 0
         for item in courses {
             let cr = item.credit
-            if cr <= 0 { continue }
+            if !hasGradedCredit(item) { continue }
             let value = parseScoreValue(item.score)
             guard let estimated = value.estimated else { continue }
+            gradedCount += 1
             creditSum += cr
             scoreWeight += estimated * cr
             gpaWeight += value.gradePoint * cr
@@ -160,7 +165,7 @@ enum GpaCalculator {
             creditSum: creditSum,
             gpa: creditSum > 0 ? round2(gpaWeight / creditSum) : 0,
             weightedAvg: creditSum > 0 ? round1(scoreWeight / creditSum) : 0,
-            excCount: excCount
+            excCount: excCount, gradedCount: gradedCount
         )
     }
 
@@ -176,8 +181,9 @@ enum GpaCalculator {
         let selectedDegree = selectDegreeCourses(deduped)
         let degreeWeight = calcWeighted(selectedDegree)
         let degreeAllPassed = !selectedDegree.isEmpty && selectedDegree.allSatisfy(\.passed)
-        let degreeCredits = selectedDegree.filter { $0.credit > 0 && parseScoreValue($0.score).estimated != nil }.reduce(0) { $0 + $1.credit }
-        let degreeRawGpa = degreeCredits > 0 ? selectedDegree.reduce(0.0) { $0 + max($1.credit, 0) * gradePoint($1.score) } / degreeCredits : 0
+        let degreeGraded = selectedDegree.filter(hasGradedCredit)
+        let degreeCredits = degreeGraded.reduce(0) { $0 + $1.credit }
+        let degreeRawGpa = degreeCredits > 0 ? degreeGraded.reduce(0.0) { $0 + max($1.credit, 0) * gradePoint($1.score) } / degreeCredits : 0
         let degreeQualified = degreeCredits > 0 && degreeRawGpa >= degreeGpaThreshold
         let retakeCount = requiredRecords.filter(\.isRetake).count
         let recommendAllPassed = !requiredCourses.isEmpty && failedCourses.isEmpty
@@ -203,7 +209,7 @@ enum GpaCalculator {
             totalCredits: totalCredits,
             earnedCredits: earnedCredits,
             failedCount: failedCourses.count,
-            excellentRate: requiredCourses.isEmpty ? 0 : round1(Double(overall.excCount) * 100 / Double(requiredCourses.count)),
+            excellentRate: overall.gradedCount > 0 ? (Double(overall.excCount) * 100 / Double(overall.gradedCount)).rounded() : 0,
             failedCredits: failedCredits,
             courseCount: requiredCourses.count,
             rawCourseCount: scores.count,
@@ -216,7 +222,7 @@ enum GpaCalculator {
                 earnedCredits: round1(selectedDegree.filter { $0.passed && !$0.pending }.reduce(0) { $0 + $1.credit }),
                 allPassed: degreeAllPassed,
                 threshold: degreeGpaThreshold,
-                qualified: degreeQualified
+                qualified: degreeQualified, gpaAvailable: degreeWeight.creditSum > 0
             ),
             recommend: RecommendStats(
                 gpa: overall.gpa,
@@ -234,7 +240,10 @@ enum GpaCalculator {
                 label: riskLabel,
                 description: riskDescription
             ),
-            earlyGraduation: EarlyGradStats(gpa: overall.gpa, threshold: earlyGradGpaThreshold, qualified: overall.creditSum > 0 && overall.gpa >= earlyGradGpaThreshold)
+            earlyGraduation: EarlyGradStats(gpa: overall.gpa, threshold: earlyGradGpaThreshold, qualified: overall.creditSum > 0 && overall.gpa >= earlyGradGpaThreshold),
+            gpaAvailable: overall.creditSum > 0,
+            gradedCourseCount: overall.gradedCount,
+            gradedCredits: round1(overall.creditSum)
         )
     }
 

@@ -57,7 +57,7 @@ struct ScoresView: View {
     @State private var selectedScore: DedupedScore?
 
     private let propertyOptions = ["全部", "必修", "限选", "任选"]
-    private let passOptions = ["全部", "仅及格", "未通过"]
+    private let passOptions = ["全部", "仅及格", "未通过", "待出分"]
 
     private var dedupedScores: [DedupedScore] {
         GpaCalculator.dedupeScores(app.scores).sorted { a, b in
@@ -95,8 +95,9 @@ struct ScoresView: View {
             }
             let matchPass: Bool
             switch passFilter {
-            case "仅及格": matchPass = item.passed
-            case "未通过": matchPass = !item.passed
+            case "仅及格": matchPass = item.passed && !item.pending
+            case "未通过": matchPass = !item.passed && !item.pending
+            case "待出分": matchPass = item.pending
             default: matchPass = true
             }
             return matchQuery && matchSem && matchProp && matchPass
@@ -224,12 +225,14 @@ struct ScoresView: View {
                 }
 
                 LazyVGrid(columns: gridCols, spacing: 12) {
-                    statTile(title: "GPA", value: s.courseCount > 0 ? String(format: "%.2f", s.gpa) : "--", tint: AppTheme.brand)
-                    statTile(title: "均分", value: s.courseCount > 0 ? String(format: "%.1f", s.weightedAvg) : "--", tint: .primary)
+                    statTile(title: "GPA", value: s.gpaAvailable ? String(format: "%.2f", s.gpa) : "—", tint: AppTheme.brand)
+                    statTile(title: "均分", value: s.gpaAvailable ? String(format: "%.1f", s.weightedAvg) : "—", tint: .primary)
                     statTile(title: "学分", value: "\(formatCleanNumber(s.earnedCredits))/\(formatCleanNumber(s.totalCredits))", tint: .primary)
                     statTile(title: "挂科", value: "\(s.failedCount)", tint: s.failedCount > 0 ? .red : .primary)
                 }
 
+                Text("已出分 \(s.gradedCourseCount)/\(s.courseCount) 门必修课 · \(formatCleanNumber(s.gradedCredits)) 学分")
+                    .font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(isExpanded: $showAlgo) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(GpaCalculator.statsScopeNote)
@@ -240,8 +243,8 @@ struct ScoresView: View {
                         algorithmRow(
                             title: "① 学位证算法",
                             detail: String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
-                            value: s.degree.courseCount > 0 ? String(format: "%.2f", s.degree.gpa) : "--",
-                            status: s.degree.qualified ? "达标" : "未达标",
+                            value: s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "—",
+                            status: s.degree.gpaAvailable ? (s.degree.qualified ? "达标" : "未达标") : "待出分",
                             ok: s.degree.qualified
                         )
 
@@ -249,7 +252,7 @@ struct ScoresView: View {
                             title: "② 推免资格自检",
                             detail: "补考 + 重修累计，上限 \(s.recommend.retakeLimit) 门 · \(s.recommend.allPassed ? "必修成绩全部合格" : "仍有未合格必修")",
                             value: "\(s.recommend.retakeCount)/\(s.recommend.retakeLimit)",
-                            status: s.recommend.qualified ? "良好" : "需注意",
+                            status: s.gpaAvailable ? (s.recommend.qualified ? "良好" : "需注意") : "待出分",
                             ok: s.recommend.qualified
                         )
 
@@ -285,7 +288,8 @@ struct ScoresView: View {
     }
 
     private func algorithmRow(title: String, detail: String, value: String, status: String, ok: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        let tint: Color = status == "待出分" ? .secondary : (ok ? AppTheme.emerald : .red)
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.caption.weight(.semibold))
@@ -297,8 +301,8 @@ struct ScoresView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value)
                     .font(.subheadline.monospacedDigit().bold())
-                    .foregroundStyle(ok ? AppTheme.emerald : .red)
-                StatusPill(text: status, color: ok ? AppTheme.emerald : .red)
+                    .foregroundStyle(tint)
+                StatusPill(text: status, color: tint)
             }
         }
         .padding(10)
@@ -385,6 +389,8 @@ struct ScoresView: View {
 
     private func scoreRow(_ entry: DedupedScore) -> some View {
         let item = entry.item
+        let scoreTint: Color = item.pending ? .secondary : (item.passed ? AppTheme.brand : .red)
+        let displayScore = item.score.isEmpty ? (item.pending ? "待出分" : "—") : item.score
         return Button {
             selectedScore = entry
         } label: {
@@ -396,7 +402,9 @@ struct ScoresView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                         HStack(spacing: 6) {
-                            if !item.passed {
+                            if item.pending {
+                                StatusPill(text: "待出分", color: .orange)
+                            } else if !item.passed {
                                 StatusPill(text: "未通过", color: .red)
                             }
                             if entry.recordCount > 1 {
@@ -408,12 +416,12 @@ struct ScoresView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(item.score)
+                    Text(displayScore)
                         .font(.title3.monospacedDigit().bold())
-                        .foregroundStyle(item.passed ? AppTheme.brand : .red)
+                        .foregroundStyle(scoreTint)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background((item.passed ? AppTheme.brand : Color.red).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(scoreTint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
         }
@@ -479,7 +487,7 @@ struct ScoreDetailContent: View {
                 .padding(.vertical, 4)
 
                 HStack(spacing: 10) {
-                    detailMetric("总评分数", value: item.score, color: item.passed ? AppTheme.brand : .red)
+                    detailMetric("总评分数", value: item.score.isEmpty ? (item.pending ? "待出分" : "—") : item.score, color: item.pending ? .secondary : (item.passed ? AppTheme.brand : .red))
                     detailMetric("学分", value: formatCleanNumber(item.credit), color: .primary)
                     detailMetric("学时", value: "\(item.hours)", color: .primary)
                 }
@@ -494,8 +502,9 @@ struct ScoreDetailContent: View {
             }
 
             Section("成绩信息") {
-                LabeledContent("及格状态", value: item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")")
-                    .foregroundStyle(item.passed ? Color.primary : Color.red)
+                LabeledContent("及格状态", value: item.pending ? "待出分" : (item.passed ? "及格\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")" : "未通过\(item.passMark.isEmpty ? "" : "（\(item.passMark)）")"))
+                    .foregroundStyle(item.pending ? Color.secondary : (item.passed ? Color.primary : Color.red))
+                LabeledContent("单科绩点", value: GpaCalculator.hasGradedScore(item) ? String(format: "%.2f", GpaCalculator.gradePoint(item.score)) : "—")
                 LabeledContent("备注", value: item.remark.ifEmpty("无"))
             }
         }

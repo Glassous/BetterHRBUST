@@ -199,6 +199,29 @@ func FormatGPA(value float64) string {
 	return fmt.Sprintf("%.2f", value)
 }
 
+// FormatMeasured returns a dash for unavailable measurements, not a false 0.
+func FormatMeasured(value float64, available bool, digits int) string {
+	if !available {
+		return "—"
+	}
+	return fmt.Sprintf("%.*f", digits, value)
+}
+func FormatRecordGradePoint(record model.ScoreRecord, digits int) string {
+	return FormatMeasured(GradePoint(record.Score), HasGradedScore(record), digits)
+}
+func FormatRecordScore(record model.ScoreRecord) string {
+	if record.Pending {
+		if strings.TrimSpace(record.Score) == "" {
+			return "待出分"
+		}
+		return FormatScore(record.Score) + "·待出分"
+	}
+	if strings.TrimSpace(record.Score) == "" {
+		return "—"
+	}
+	return FormatScore(record.Score)
+}
+
 // WeekLabel 返回「第 6 周」这类标签。
 func WeekLabel(week int) string {
 	if week <= 0 {
