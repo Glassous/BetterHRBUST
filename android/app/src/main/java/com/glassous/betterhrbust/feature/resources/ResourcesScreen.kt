@@ -23,9 +23,6 @@ import com.glassous.betterhrbust.core.ui.registerInputField
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import org.json.JSONObject
 
-private data class ResourceFile(val title: String, val url: String)
-private data class ResourceItem(val id: String, val title: String, val category: String, val date: String, val url: String, val files: List<ResourceFile>)
-
 @Composable
 fun ResourcesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -41,7 +38,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val filtered = items.filter { (category.isBlank() || it.category == category) && it.title.contains(query.trim(), ignoreCase = true) }
+    val filtered = remember(items, query, category) { searchPublicCatalog(items, query, category) }
     fun open(url: String) {
         val uri = Uri.parse(url)
         if (uri.scheme !in listOf("http", "https") || uri.host?.endsWith(".hrbust.edu.cn") != true) { error = "资料地址不属于学校网站"; return }
@@ -82,7 +79,7 @@ fun ResourcesScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            label = { Text("搜索标题：学生证、缓考、四六级…") },
+                            label = { Text("搜索标题或附件名：学生证、缓考…") },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .registerInputField(),

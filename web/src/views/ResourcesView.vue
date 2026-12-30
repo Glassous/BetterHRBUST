@@ -7,7 +7,7 @@
           <UiInput
             v-model="query"
             aria-label="搜索资料"
-            placeholder="搜索标题，例如：学生证、缓考、四六级"
+            placeholder="搜索标题或附件名，例如：学生证、缓考"
             clearable
           >
             <template #prefix>
@@ -42,7 +42,7 @@
     <!-- 结构化行式目录（单卡片容器替代 20 个高卡片堆叠） -->
     <UiCard bodyClass="p-0">
       <p v-if="!filtered.length" role="status" class="px-6 py-12 text-center text-sm text-[var(--app-color-on-surface-muted)]">
-        未找到匹配资料，请尝试其他标题关键词或分类。
+        未找到匹配资料，请换个名称或分类。
       </p>
 
       <div v-else class="divide-y divide-[var(--app-color-outline-hairline)]">
@@ -113,6 +113,7 @@ import UiSelect from '@/components/ui/UiSelect.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import Icon from '@/components/icons/Icon.vue';
 import catalog from '../../../shared/resources.json';
+import { searchPublicCatalog } from '@/utils/searchPublicCatalog.js';
 
 const query = ref('');
 const category = ref('');
@@ -123,13 +124,7 @@ const categoryItems = computed(() => [
   ...catalog.categories.map(item => ({ label: item.name, value: item.name }))
 ]);
 
-const filtered = computed(() =>
-  catalog.items.filter(
-    item =>
-      (!category.value || item.category === category.value) &&
-      (!query.value.trim() || item.title.toLowerCase().includes(query.value.trim().toLowerCase()))
-  )
-);
+const filtered = computed(() => searchPublicCatalog(catalog.items, query.value, category.value));
 
 const visible = computed(() => filtered.value.slice((page.value - 1) * 20, page.value * 20));
 
