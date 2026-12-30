@@ -279,19 +279,29 @@
       <div class="flex flex-wrap gap-2 mb-4">
         <select
           v-model="catalogDep"
+          aria-label="开课院系"
           class="h-9 px-3 rounded-full border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface)] text-[13px]"
         >
           <option v-for="d in catalog.departments" :key="d.value" :value="d.value">{{ d.label }}</option>
         </select>
         <input
           v-model="catalogQuery"
+          aria-label="课程号或课程名"
           type="search"
           placeholder="课程号或课程名"
           class="h-9 flex-1 min-w-[160px] px-3 rounded-full border border-[var(--app-color-outline-hairline)] bg-[var(--md-sys-color-surface)] text-[13px]"
           @keyup.enter="searchCatalog(1)"
         />
-        <UiButton size="sm" variant="primary" :loading="catalogLoading" @click="searchCatalog(1)">查询</UiButton>
+        <UiButton size="sm" variant="primary" :loading="sameCatalogSearchPending" @click="searchCatalog(1)">查询</UiButton>
       </div>
+      <div aria-live="polite" class="mb-2 text-[13px] text-[var(--md-sys-color-on-surface-variant)]">
+        <span v-if="pendingCatalog">正在查询…</span>
+        <span v-else-if="catalogCriteria && catalog.items.length">{{ catalogResultLabel }}</span>
+      </div>
+      <p v-if="catalogError" role="alert" class="mb-3 text-[13px] text-[var(--md-sys-color-error)]">
+        {{ catalogError }}<span v-if="catalog.items.length">。下方保留上一次查询的结果。</span>
+      </p>
+      <p v-else-if="catalogCriteria && !pendingCatalog && !catalog.items.length" class="py-6 text-center text-[13px] text-[var(--md-sys-color-on-surface-variant)]">没有符合条件的开课记录</p>
       <div v-if="catalog.items.length" class="divide-y divide-[var(--app-color-outline-hairline)]">
         <div v-for="(it, idx) in catalog.items" :key="idx" class="py-2.5 flex items-center justify-between gap-3 text-[13px]">
           <div class="min-w-0">
@@ -302,9 +312,9 @@
         </div>
       </div>
       <div v-if="catalog.totalPages > 1" class="mt-4 flex items-center justify-end gap-2 text-[12.5px]">
-        <UiButton size="sm" variant="outline" :disabled="catalog.page <= 1" @click="searchCatalog(catalog.page - 1)">上一页</UiButton>
+        <UiButton size="sm" variant="outline" :disabled="!!pendingCatalog || catalog.page <= 1" @click="searchCatalog(catalog.page - 1, catalogCriteria)">上一页</UiButton>
         <span class="num-tabular">{{ catalog.page }} / {{ catalog.totalPages }}（共 {{ catalog.total }} 条）</span>
-        <UiButton size="sm" variant="outline" :disabled="catalog.page >= catalog.totalPages" @click="searchCatalog(catalog.page + 1)">下一页</UiButton>
+        <UiButton size="sm" variant="outline" :disabled="!!pendingCatalog || catalog.page >= catalog.totalPages" @click="searchCatalog(catalog.page + 1, catalogCriteria)">下一页</UiButton>
       </div>
     </UiCard>
 
@@ -409,7 +419,18 @@ const submitting = ref(false);
 const catalog = ref({ title: '', departments: [], items: [], total: 0, page: 1, totalPages: 1 });
 const catalogDep = ref('1');
 const catalogQuery = ref('');
-const catalogLoading = ref(false);
+// The draft inputs can change before the next search; pagination belongs to the visible result.
+const catalogCriteria = ref(null);
+const pendingCatalog = ref(null);
+const catalogError = ref('');
+let catalogRequestId = 0;
+const sameCatalogSearchPending = computed(() => pendingCatalog.value?.page === 1
+  && pendingCatalog.value.depId === catalogDep.value && pendingCatalog.value.keyword === catalogQuery.value.trim());
+const catalogResultLabel = computed(() => {
+  const { depId, keyword } = catalogCriteria.value;
+  const department = catalog.value.departments.find(d => d.value === depId)?.label;
+  return [department, keyword && '「' + keyword + '」', '共 ' + catalog.value.total + ' 条'].filter(Boolean).join(' · ');
+});
 
 const remainingSec = ref(0);
 let timer = null;
@@ -543,15 +564,23 @@ async function refreshCapacity(skipCooldown = false) {
   }
 }
 
-async function searchCatalog(page = 1) {
-  catalogLoading.value = true;
+async function searchCatalog(page = 1, criteria = null) {
+  const { depId, keyword } = criteria ?? { depId: catalogDep.value, keyword: catalogQuery.value.trim() };
+  const current = pendingCatalog.value;
+  if (current && current.page === page && current.depId === depId && current.keyword === keyword) return;
+  const requestId = ++catalogRequestId;
+  pendingCatalog.value = { depId, keyword, page };
+  catalogError.value = '';
   try {
-    catalog.value = await fetchElectiveCatalog({ depId: catalogDep.value, keyword: catalogQuery.value, page });
-    if (!catalogDep.value && catalog.value.departments.length) catalogDep.value = catalog.value.departments[0].value;
+    const result = await fetchElectiveCatalog({ depId, keyword, page });
+    if (requestId !== catalogRequestId) return;
+    catalog.value = result;
+    catalogCriteria.value = { depId, keyword };
+    if (!catalogDep.value && result.departments.length) catalogDep.value = result.departments[0].value;
   } catch (err) {
-    error.value = err?.message || '查询全校开课失败';
+    if (requestId === catalogRequestId) catalogError.value = err?.message || '查询全校开课失败';
   } finally {
-    catalogLoading.value = false;
+    if (requestId === catalogRequestId) pendingCatalog.value = null;
   }
 }
 
@@ -619,6 +648,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  ++catalogRequestId;
   if (timer) window.clearInterval(timer);
 });
 </script>
