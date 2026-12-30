@@ -41,6 +41,7 @@ object WatchSnapshotMapper {
             tomorrow = snapshot.tomorrow.map { it.toWatchCourse(tomorrowDate, zoneId) },
             tomorrowUnknown = snapshot.tomorrowUnknown,
             upcomingExams = snapshot.upcomingExams.toWatchExams(),
+            examOverlap = snapshot.examOverlap?.takeIf { it.visibleAt(nowEpochMs) },
             holidayState = holidayState,
             message = snapshot.message
         )

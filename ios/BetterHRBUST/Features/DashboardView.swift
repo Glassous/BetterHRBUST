@@ -595,10 +595,14 @@ struct DashboardView: View {
                         Text(next.courseName)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(2)
-                        if app.isLoggedIn && !app.isDemoMode && !app.sessionExpired && !app.isSyncing && !app.studentId.isEmpty && app.examScheduleOwner == app.studentId &&
-                           ExamRoomReminder.needed(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
-                            Label("有场考试还没写考场，出发前再核对。", systemImage:"location.magnifyingglass")
-                                .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
+                        if app.isLoggedIn && !app.isDemoMode && !app.sessionExpired && !app.isSyncing && !app.studentId.isEmpty && app.examScheduleOwner == app.studentId {
+                            if let overlap = ExamRoomReminder.overlap(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
+                                Label(overlap.label, systemImage:"calendar.badge.exclamationmark")
+                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
+                            } else if ExamRoomReminder.needed(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
+                                Label("有场考试还没写考场，出发前再核对。", systemImage:"location.magnifyingglass")
+                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
+                            }
                         }
                         Text(next.location.isEmpty ? next.time : next.location)
                             .font(.caption)

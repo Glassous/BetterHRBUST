@@ -782,9 +782,12 @@ fun DashboardScreen(
             )
             DashboardCardId.EXAM -> ExamCountdownBentoCard(
                 upcomingExam = upcomingExam,
-                needsRoom = !isSyncing && owner.isNotBlank() && remember(exams,examCacheAt,clock,syncReport) {
-                    ExamRoomReminder.needed(exams,examCacheAt,syncReport?.failures?.containsKey(AcademicSyncManager.Item.EXAMS)==true,System.currentTimeMillis())
-                },
+                reminder = if (!isSyncing && owner.isNotBlank() && prefs?.sessionExpired == false) remember(exams, examCacheAt, clock, syncReport) {
+                    val failed = syncReport?.failures?.containsKey(AcademicSyncManager.Item.EXAMS) == true
+                    val now = System.currentTimeMillis()
+                    ExamRoomReminder.overlap(exams, examCacheAt, failed, now)?.label
+                        ?: if (ExamRoomReminder.needed(exams, examCacheAt, failed, now)) "有场考试还没写考场，出发前再核对。" else null
+                } else null,
                 onClick = guardClick { onNavigate(ExamsRoute, null) }
             )
             DashboardCardId.PORTAL -> QuickFeatureBentoCard(
@@ -1385,7 +1388,7 @@ private fun SemesterWeekBentoCard(
 @Composable
 private fun ExamCountdownBentoCard(
     upcomingExam: ExamItem?,
-    needsRoom: Boolean,
+    reminder: String?,
     onClick: () -> Unit
 ) {
     if (upcomingExam == null) {
@@ -1503,7 +1506,7 @@ private fun ExamCountdownBentoCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (needsRoom) Text("有场考试还没写考场，出发前再核对。",style=MaterialTheme.typography.labelMedium,color=content)
+            if (reminder != null) Text(reminder,style=MaterialTheme.typography.labelMedium,color=content)
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = upcomingExam.location.ifBlank { upcomingExam.time },

@@ -28,6 +28,9 @@ func buildMascotSpeech(c *ui.Context, s *app.State, anchor ui.Element, above boo
 	if tip == app.MascotTipExamRoom {
 		text, action, label = "今明两天有场考试，日程里还没写考场。出发前记得再看一眼。", "看考试日程", "从理工娘提示打开考试日程"
 	}
+	if tip == app.MascotTipExamOverlap {
+		text, action, label = s.MascotExamOverlapLabel(), "核对考试日程", "从理工娘提示核对考试时间"
+	}
 	if tip == app.MascotTipAI {
 		if s.CanUseAI() {
 			text, action, label = "有调课通知？交给我，确认后再改课表。", "打开 AI", "从理工娘提示打开 AI 助手"

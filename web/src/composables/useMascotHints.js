@@ -2,7 +2,7 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { storageGetItem, storageSetItem } from '@/services/storage.js';
 import { useAiChat } from '@/composables/useAiChat.js';
 import { useSession } from '@/composables/useSession.js';
-import { hasExamWithoutRoom } from '@/utils/examRoomReminder.js';
+import { hasExamWithoutRoom, upcomingExamOverlap } from '@/utils/examRoomReminder.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { HINT_STORAGE_KEY, HINTS, chooseMascotHint, parseHintPreference, recordMascotHint } from '@/utils/mascotHintPolicy.js';
 
@@ -37,6 +37,7 @@ export function useMascotHints(readContext) {
   const current = ref(null);
   const { isLoggedIn, authChecked, isCheckingAuth, isLoggingIn, isPreparingAccount, isSessionExpired } = useSession();
   const { syncing, timetableCombine, exams, syncMeta } = useAcademicData();
+  const overlap = () => upcomingExamOverlap(exams.value,syncMeta.lastSyncAt,syncMeta.lastError,Date.now());
   const roomMissing = () => hasExamWithoutRoom(exams.value,syncMeta.lastSyncAt,syncMeta.lastError,Date.now());
   const { open: aiOpen } = useAiChat();
   let tickTimer, observer;
@@ -57,6 +58,7 @@ export function useMascotHints(readContext) {
   function irrelevant() {
     return occupied() || !preference.value.enabled || current.value?.tab !== readContext().tab
       || (current.value?.needsMissingRoom && !roomMissing())
+      || (current.value?.needsOverlap && current.value.text !== overlap()?.text)
       || (current.value?.requiresTimetable && !timetableCombine.value?.cells?.length);
   }
 
@@ -69,14 +71,14 @@ export function useMascotHints(readContext) {
     if (document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
     const hint = chooseMascotHint(preference.value, {
       ...readContext(),
-      missingRoom: roomMissing(), hasTimetable: Boolean(timetableCombine.value?.cells?.length)
+      overlap: overlap(), missingRoom: roomMissing(), hasTimetable: Boolean(timetableCombine.value?.cells?.length)
     }, Date.now());
     if (!hint) return;
     // Re-read prior to claiming the hint, so a later-opened tab respects other tabs' choices.
     const latest = readPreference();
     const candidate = chooseMascotHint(latest, {
       ...readContext(),
-      missingRoom: roomMissing(), hasTimetable: Boolean(timetableCombine.value?.cells?.length)
+      overlap: overlap(), missingRoom: roomMissing(), hasTimetable: Boolean(timetableCombine.value?.cells?.length)
     }, Date.now());
     if (!candidate) { preference.value = latest; return; }
     if (persist(recordMascotHint(latest, candidate.id, Date.now()))) current.value = candidate;

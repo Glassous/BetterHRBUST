@@ -36,3 +36,16 @@ test('triage real room gaps using the same cases as native clients',async()=>{
   assert.equal(chooseMascotHint(parseHintPreference(null),{...dashboard,missingRoom:missing},at)?.id,missing?'exam-room-missing-v1':'appearance-v1');
  }
 });
+test('only confirmed overlaps win over room hints; shared cross-platform fixtures',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {upcomingExamOverlap}=await import('../src/utils/examRoomReminder.js');
+ const f=JSON.parse(await readFile(new URL('../../shared/parity/fixtures/exam-overlap.json',import.meta.url)));
+ const at=Date.parse(f.now);
+ for(const c of f.cases){
+  const overlap=upcomingExamOverlap(c.rows,at-c.ageHours*3600_000,c.failed?'partial':'',at);
+  assert.equal(overlap?.text||'',c.expected,c.title);
+  const hint=chooseMascotHint(parseHintPreference(null),{...dashboard,missingRoom:true,overlap},at);
+  assert.equal(hint?.id,c.expected?'exam-overlap-v1':'exam-room-missing-v1');
+  if(overlap) assert.equal(hint.text,overlap.text);
+ }
+});

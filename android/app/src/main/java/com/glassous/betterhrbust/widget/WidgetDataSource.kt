@@ -1,6 +1,9 @@
 package com.glassous.betterhrbust.widget
 
 import android.content.Context
+import com.glassous.betterhrbust.core.util.ExamRoomReminder
+import com.glassous.betterhrbust.data.sync.AcademicSyncManager
+import com.glassous.betterhrbust.wear.contract.WatchExamOverlap
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.AppPreferences
 import com.glassous.betterhrbust.core.model.PersonalInfo
@@ -30,7 +33,8 @@ data class WidgetSnapshot(
     val hasUpcomingExams: Boolean,
     val isWinterHoliday: Boolean,
     val message: String,
-    val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList()
+    val upcomingExams: List<com.glassous.betterhrbust.core.model.ExamItem> = emptyList(),
+    val examOverlap:WatchExamOverlap? = null
 ) {
     val isHolidayEgg: Boolean get() = semesterCoursesFinished && !hasUpcomingExams
 }
@@ -149,7 +153,13 @@ object WidgetDataSource {
             hasUpcomingExams = hasExams,
             isWinterHoliday = winter,
             message = message,
-            upcomingExams = exams.filter { it.isUpcoming }
+            upcomingExams = exams.filter { it.isUpcoming },
+            examOverlap = if (examEntity != null && !prefs.sessionExpired && !app.syncManager.isSyncing.value) {
+                val failed = app.syncManager.report.value?.failures?.containsKey(AcademicSyncManager.Item.EXAMS) == true
+                ExamRoomReminder.overlap(exams, examEntity.updatedAt, failed, System.currentTimeMillis())?.let {
+                    WatchExamOverlap(it.label, examEntity.updatedAt, it.until)
+                }
+            } else null
         )
     }
 }

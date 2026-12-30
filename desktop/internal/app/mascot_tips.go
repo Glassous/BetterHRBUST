@@ -16,6 +16,7 @@ const (
 	MascotTipTheme
 	MascotTipAI
 	MascotTipExamRoom
+	MascotTipExamOverlap
 )
 const mascotPrefsKey = "desktop.mascot-tips.v1"
 
@@ -28,7 +29,8 @@ type mascotTipPrefs struct {
 
 type mascotTipsState struct {
 	prefs            mascotTipPrefs
-	visits           [4]uint8
+	visits           [5]uint8
+	overlapLabel     string
 	pending, visible MascotTip
 	sessionUsed      bool
 }
@@ -73,7 +75,7 @@ func (m *mascotTipsState) next(now time.Time, blocked bool) (MascotTip, bool) {
 	own := m.prefs.ThemeAt
 	if id == MascotTipAI {
 		own = m.prefs.AIAt
-	} else if id == MascotTipExamRoom {
+	} else if id == MascotTipExamRoom || id == MascotTipExamOverlap {
 		own = m.prefs.ExamRoomAt
 	}
 	elapsed := func(stamp int64, days int64) bool { return stamp == 0 || (ts >= stamp && ts-stamp >= days*24*60*60) }
@@ -82,7 +84,7 @@ func (m *mascotTipsState) next(now time.Time, blocked bool) (MascotTip, bool) {
 	}
 	if id == MascotTipAI {
 		m.prefs.AIAt = ts
-	} else if id == MascotTipExamRoom {
+	} else if id == MascotTipExamRoom || id == MascotTipExamOverlap {
 		m.prefs.ExamRoomAt = ts
 	} else {
 		m.prefs.ThemeAt = ts
@@ -138,8 +140,17 @@ func (s *State) CurrentMascotTip(now time.Time) MascotTip {
 	if s.mascotTips.visible == NoMascotTip && ((s.NavID == "timetable" && s.TimetableScroll.Y > 0) || (s.NavID == "exams" && s.ExamsScroll.Y > 0)) {
 		blocked = true
 	}
-	if !blocked && s.NavID == "dashboard" && (s.mascotTips.pending == MascotTipExamRoom || s.mascotTips.visible == MascotTipExamRoom) {
-		blocked = !academic.HasExamWithoutRoom(s.Snapshot.Exams(), s.Snapshot.SyncMeta(), now)
+	if !blocked && s.NavID == "dashboard" && (s.mascotTips.pending == MascotTipExamRoom || s.mascotTips.visible == MascotTipExamRoom || s.mascotTips.visible == MascotTipExamOverlap) {
+		rows, meta := s.Snapshot.Exams(), s.Snapshot.SyncMeta()
+		match := academic.UpcomingExamOverlap(rows, meta, now)
+		if s.mascotTips.visible == MascotTipExamOverlap {
+			blocked = match == nil || match.Label() != s.mascotTips.overlapLabel
+		} else if s.mascotTips.pending == MascotTipExamRoom && match != nil {
+			s.mascotTips.overlapLabel = match.Label()
+			s.mascotTips.pending = MascotTipExamOverlap
+		} else {
+			blocked = !academic.HasExamWithoutRoom(rows, meta, now)
+		}
 	}
 	id, shown := s.mascotTips.next(now, blocked)
 	if shown {
@@ -167,7 +178,9 @@ func (s *State) OpenMascotTip(id MascotTip) {
 		}
 	case MascotTipTheme:
 		s.Navigate("settings")
-	case MascotTipExamRoom:
+	case MascotTipExamRoom, MascotTipExamOverlap:
 		s.Navigate("exams")
 	}
 }
+
+func (s *State) MascotExamOverlapLabel() string { return s.mascotTips.overlapLabel }

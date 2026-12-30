@@ -18,6 +18,11 @@
         <span class="text-[var(--app-color-on-surface-muted)]">上次同步：{{ lastSyncText }}</span>
       </div>
 
+      <p v-if="overlap" class="flex items-start gap-2 rounded-xl px-4 py-3 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm">
+        <Icon name="exam" customClass="w-4 h-4 shrink-0 mt-0.5" />
+        <span>{{ overlap.text }}。请核对两门课的考试安排。</span>
+      </p>
+
       <!-- 临近考试倒计时 -->
       <UiCard title="临近考试倒计时雷达" :bodyClass="upcomingExams.length === 0 ? 'px-6 py-5' : 'p-5 sm:p-6'">
         <div v-if="loading" class="py-8 text-center text-[13px] text-[var(--app-color-on-surface-muted)]">
@@ -185,7 +190,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { upcomingExamOverlap } from '@/utils/examRoomReminder.js';
 import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiBentoCard from '@/components/ui/UiBentoCard.vue';
@@ -201,11 +207,17 @@ import { parseExamDateTime } from '@/utils/examTime.js';
 import { buildIcsCalendar, downloadIcs } from '@/utils/ics.js';
 
 const { isLoggedIn, isSessionExpired, openLoginModal } = useSession();
-const { exams: cachedExams, syncing, lastSyncText } = useAcademicData();
+const { exams: cachedExams, syncing, syncMeta, lastSyncText } = useAcademicData();
 const { showToast } = useToast();
 
 const showLoginPrompt = computed(() => !isLoggedIn.value && !isSessionExpired.value);
 const examFilter = ref('all');
+const examClock = ref(Date.now());
+let minuteTick;
+onMounted(() => { minuteTick = setInterval(() => { examClock.value = Date.now(); }, 60_000); });
+onUnmounted(() => clearInterval(minuteTick));
+const overlap = computed(() => isLoggedIn.value && !isSessionExpired.value && !syncing.value
+  ? upcomingExamOverlap(cachedExams.value,syncMeta.lastSyncAt,syncMeta.lastError,examClock.value) : null);
 
 const loading = computed(() => syncing.value && cachedExams.value.length === 0);
 

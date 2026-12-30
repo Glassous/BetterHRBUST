@@ -54,6 +54,19 @@ const shots=process.env.MASCOT_SCREENSHOT_DIR;if(shots)fs.mkdirSync(shots,{recur
    await page.getByRole('region',{name:'考试日程表'}).getByText('演示课程',{exact:true}).waitFor();
    await hint.waitFor({state:"detached"});await context.close();
   }
+  for(const [width,mode] of [[390,'dark'],[1280,'light']]){
+    const nowRows=[{courseId:'A',courseName:'操作系统',time:'2026-12-30 17:00--18:30',location:'待定'},
+                    {courseId:'B',courseName:'数据库',time:'2026-12-30 17:30--19:00',location:'A301'}];
+    const {context,page,hint}=await fixture({width,mode,examRows:nowRows});
+    await idle(page);await hint.waitFor();await assertTail(page);
+    assert.match(await hint.innerText(),/操作系统、数据库：12月30日 17:30–18:30 重叠/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await hint.getByRole('button',{name:'核对考试日程'}).click();
+    const table=page.getByRole('region',{name:'考试日程表'});
+    await table.getByText('操作系统',{exact:true}).waitFor();await table.getByText('数据库',{exact:true}).waitFor();
+    await page.getByText(/请核对两门课的考试安排/).waitFor();
+    await hint.waitFor({state:'detached'});await context.close();
+  }
   // Existing real UI on desktop, no obstruction, keyboard close and persisted dedup.
   {
    const {context,page,hint}=await fixture();

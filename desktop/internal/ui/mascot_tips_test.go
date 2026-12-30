@@ -4,6 +4,7 @@ import (
 	"github.com/Glassous/BetterHRBUST/core/model"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -316,6 +317,37 @@ func TestMascotOpensRealExamPageForMissingRoom(t *testing.T) {
 	}
 	v.Frame()
 	if s.NavID != "exams" || hasMascotSpeech(v) {
+		t.Fatalf("destination=%s or stale bubble", s.NavID)
+	}
+}
+
+func TestMascotExamOverlapTakesPriorityAndLinksToBothRows(t *testing.T) {
+	now := time.Now().In(time.FixedZone("Harbin", 8*3600))
+	s := newFixtureState(t, true)
+	s.Snapshot = model.NewFromPairs(t.TempDir(), map[string]string{
+		model.KeySessionFlag: "true",
+		model.KeySyncMeta:    mustJSON(t, model.SyncMeta{LastSyncAt: uint64(now.UnixMilli())}),
+		model.KeyExams:       mustJSON(t, []model.ExamRecord{{CourseID: "Q", CourseName: "示例", Time: now.AddDate(0, 0, 1).Format("2006-01-02") + " 10:10--11:50", Location: "待通知"}, {CourseID: "B", CourseName: "数据库", Time: now.AddDate(0, 0, 1).Format("2006-01-02") + " 11:00--12:00", Location: "A310"}}),
+	})
+	s.Navigate("settings")
+	s.Navigate("dashboard")
+	v := ui.NewTester(BuildView(s), 1150, 850)
+	v.Frame()
+	if hasMascotSpeech(v) {
+		t.Fatal("first dashboard visit must stay quiet")
+	}
+	s.Navigate("settings")
+	s.Navigate("dashboard")
+	v.SetDark(true)
+	v.Frame()
+	if !hasMascotSpeech(v) || !strings.Contains(s.MascotExamOverlapLabel(), "11:00–11:50 重叠") {
+		t.Fatal("expected the overlap and its exact intersection, not missing room")
+	}
+	if err := v.Click("从理工娘提示核对考试时间"); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	if s.NavID != "exams" || hasMascotSpeech(v) || !v.HasText("两场考试时间重叠") {
 		t.Fatalf("destination=%s or stale bubble", s.NavID)
 	}
 }

@@ -28,7 +28,8 @@ data class WatchSnapshot(
     /** none | finished | winter | summer */
     val holidayState: String = HOLIDAY_NONE,
     val message: String = "",
-    val summary: WatchSummary? = null
+    val summary: WatchSummary? = null,
+    val examOverlap: WatchExamOverlap? = null
 ) {
     companion object {
         const val HOLIDAY_NONE = "none"
@@ -65,3 +66,10 @@ data class WatchSummary(
     val gpa: Double? = null,
     val earnedCredits: Double? = null
 )
+
+/** A small, already matched pair. The watch must not re-date or extend its freshness. */
+@Serializable
+data class WatchExamOverlap(val label:String, val checkedAtEpochMs:Long, val startsAtEpochMs:Long) {
+    fun visibleAt(now:Long):Boolean = label.isNotBlank() && checkedAtEpochMs > 0L &&
+        now >= checkedAtEpochMs && now-checkedAtEpochMs <= 72L*3_600_000 && now < startsAtEpochMs
+}

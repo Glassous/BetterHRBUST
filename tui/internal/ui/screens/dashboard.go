@@ -538,7 +538,10 @@ func (s *Dashboard) cardExams(th theme.Theme, width, height int) string {
 			loc = time.Local
 		}
 		at := time.Date(clk.Today.Year, time.Month(clk.Today.Month), clk.Today.Day, clk.MinuteOfDay/60, clk.MinuteOfDay%60, 0, 0, loc)
-		if academic.HasExamWithoutRoom(svc.Snapshot.Exams(), svc.Snapshot.SyncMeta(), at) {
+		rows, meta := svc.Snapshot.Exams(), svc.Snapshot.SyncMeta()
+		if match := academic.UpcomingExamOverlap(rows, meta, at); match != nil {
+			footer = fmt.Sprintf("考试重叠 %s–%s · 回车核对", match.Start.Format("15:04"), match.End.Format("15:04"))
+		} else if academic.HasExamWithoutRoom(rows, meta, at) {
 			footer = "有场考试未给考场 · 回车核对"
 		}
 	}

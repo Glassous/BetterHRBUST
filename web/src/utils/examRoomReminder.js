@@ -11,7 +11,8 @@ function startInHarbin(text) {
   const t=/(\d{1,2})[:：](\d{2})\s*(?:[-–—~～]+|至|to)\s*(\d{1,2})[:：](\d{2})/.exec(text);
   const offset=t ? (Number(t[1])*60 + Number(t[2]))*60_000 : 0;
   if(t && (+t[1]>23 || +t[3]>23 || +t[2]>59 || +t[4]>59 || offset >= (+t[3]*60 + +t[4])*60_000)) return null;
-  return { day, start:t ? day - 8*3_600_000 + offset : null };
+  return { day, start:t ? day - 8*3_600_000 + offset : null,
+    end:t ? day - 8*3_600_000 + (+t[3]*60 + +t[4])*60_000 : null };
 }
 export function hasExamWithoutRoom(exams,lastSyncAt,lastError,now) {
   if(!Array.isArray(exams)||!Number.isFinite(lastSyncAt)||lastSyncAt<=0||lastSyncAt>now||now-lastSyncAt>3*dayMs||String(lastError||'').trim())return false;
@@ -25,4 +26,30 @@ export function hasExamWithoutRoom(exams,lastSyncAt,lastError,now) {
     outstanding.set(key,(outstanding.get(key)??true)&&missingRoom(row.location));
   }
   return [...outstanding.values()].some(Boolean);
+}
+
+export function upcomingExamOverlap(exams, checkedAt, error, now) {
+  if (!Array.isArray(exams) || !Number.isFinite(checkedAt) || checkedAt<=0 ||
+      checkedAt>now || now-checkedAt>3*dayMs || String(error||'').trim()) return null;
+  const today=Math.floor((now+8*3_600_000)/dayMs)*dayMs;
+  const spans=[];
+  for (const row of exams) {
+    const name=String(row.courseName||'').trim(), id=String(row.courseId||'').trim();
+    const span=startInHarbin(String(row.time||''));
+    if (name && span?.start!=null && span.day>=today && span.day<today+7*dayMs && span.end>now)
+      spans.push({...span, name, id});
+  }
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  spans.sort((a,b)=>a.start-b.start || cmp(a.id,b.id) || cmp(a.name,b.name));
+  for (let j=1;j<spans.length;j++) {
+    const b=spans[j]; if (b.start<=now) continue;
+    for (let i=0;i<j;i++) {
+      const a=spans[i];
+      if (a.end<=b.start || a.name===b.name || (a.id && a.id===b.id)) continue;
+      const start=new Date(b.start+8*3_600_000), end=new Date(Math.min(a.end,b.end)+8*3_600_000);
+      return {first:a.name, second:b.name,
+        text:a.name+'、'+b.name+'：'+(start.getUTCMonth()+1)+'月'+start.getUTCDate()+'日 '+start.toISOString().slice(11,16)+'–'+end.toISOString().slice(11,16)+' 重叠'};
+    }
+  }
+  return null;
 }
