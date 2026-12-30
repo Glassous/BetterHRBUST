@@ -15,7 +15,7 @@ func TestExamRoomReminderSharedSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(d, "fixtures", "exam-room-reminder.json"))
+	b, err := os.ReadFile(filepath.Join(d, "scenarios", "exam-room-reminder.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

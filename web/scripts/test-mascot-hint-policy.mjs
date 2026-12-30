@@ -28,7 +28,7 @@ test('global interval, disabled status, seen hints, and clock rollback persist',
 test('triage real room gaps using the same cases as native clients',async()=>{
  const {readFile}=await import('node:fs/promises');
  const {hasExamWithoutRoom}=await import('../src/utils/examRoomReminder.js');
- const f=JSON.parse(await readFile(new URL('../../shared/parity/fixtures/exam-room-reminder.json',import.meta.url)));
+ const f=JSON.parse(await readFile(new URL('../../shared/parity/scenarios/exam-room-reminder.json',import.meta.url)));
  const at=Date.parse(f.now);
  for(const c of f.cases){
   const missing=hasExamWithoutRoom(c.rows,at-c.ageHours*3600_000,c.failed?'partial':'',at);
@@ -39,7 +39,7 @@ test('triage real room gaps using the same cases as native clients',async()=>{
 test('only confirmed overlaps win over room hints; shared cross-platform fixtures',async()=>{
  const {readFile}=await import('node:fs/promises');
  const {upcomingExamOverlap}=await import('../src/utils/examRoomReminder.js');
- const f=JSON.parse(await readFile(new URL('../../shared/parity/fixtures/exam-overlap.json',import.meta.url)));
+ const f=JSON.parse(await readFile(new URL('../../shared/parity/scenarios/exam-overlap.json',import.meta.url)));
  const at=Date.parse(f.now);
  for(const c of f.cases){
   const overlap=upcomingExamOverlap(c.rows,at-c.ageHours*3600_000,c.failed?'partial':'',at);

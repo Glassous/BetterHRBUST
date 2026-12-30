@@ -15,7 +15,7 @@ func TestUpcomingExamOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(d, "fixtures", "exam-overlap.json"))
+	b, err := os.ReadFile(filepath.Join(d, "scenarios", "exam-overlap.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

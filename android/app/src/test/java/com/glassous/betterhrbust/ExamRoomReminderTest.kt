@@ -11,7 +11,7 @@ import org.junit.Test
 class ExamRoomReminderTest {
     @Test fun sharedExamReminders() {
         val fixture=generateSequence(File(System.getProperty("user.dir")).absoluteFile){it.parentFile}
-            .map {File(it,"shared/parity/fixtures/exam-room-reminder.json")}.first{it.isFile}
+            .map {File(it,"shared/parity/scenarios/exam-room-reminder.json")}.first{it.isFile}
         val f=Json.parseToJsonElement(fixture.readText()).jsonObject
         val now=OffsetDateTime.parse(f.getValue("now").jsonPrimitive.content).toInstant().toEpochMilli()
         for(scenario in f.getValue("cases").jsonArray){
