@@ -114,7 +114,7 @@ object AiAssistantToolset {
         ))
         add(fnTool(
             name = "query_scores_and_gpa",
-            description = "查询已缓存成绩、按现有五分制算法计算的必修GPA、加权均分、学位绩点、推免本地自检、挂科风险和学期趋势。null表示没有有效成绩或明确结论，待确定不能当作0分、挂科或已通过；明细过滤不改变整体统计。",
+            description = "查询已缓存成绩、按现有五分制算法计算的必修GPA、加权均分、学位绩点、推免成绩条件、挂科风险和学期趋势。未匹配学院细则时，推免资格和适用门数上限为 null，只报告历史补考重修与必修成绩。null表示没有有效成绩或明确结论，待确定不能当作0分、挂科或已通过；明细过滤不改变整体统计。",
             properties = buildJsonObject {
                 put("course_keyword", strProp("按课程名关键字筛选，可选"))
                 put("semester", strProp("按学期筛选，如 2025 秋 / 2026 春，可选"))

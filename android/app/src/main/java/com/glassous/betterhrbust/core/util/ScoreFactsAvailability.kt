@@ -25,27 +25,20 @@ internal fun hasConfirmedScore(item: ScoreItem): Boolean =
     !item.pending && GpaCalculator.parseScoreValue(item.score).estimated != null
 
 /** The caller passes course-level deduplicated records, with statistics from the same source. */
-internal fun scoreFactsAvailability(items: List<ScoreItem>, stats: ScoreStats?): ScoreFactsAvailability {
+internal fun scoreFactsAvailability(items: List<ScoreItem>, stats: ScoreStats?, verifiedRecommend: Boolean? = null): ScoreFactsAvailability {
     val required = items.filter { GpaCalculator.isRequired(it.property) && it.credit > 0 }
     val marksKnown = required.any(::hasConfirmedScore)
     val concluded = required.any { !it.pending }
     val degree = GpaCalculator.degreeCourses(items)
     val degreeMarks = degree.any { it.credit > 0 && hasConfirmedScore(it) }
     val degreeReady = degreeMarks && degree.none { it.pending }
-    val recommend = when {
-        stats == null || required.isEmpty() -> null
-        required.any { !it.pending && !it.passed } ||
-            stats.recommend.retakeCount > stats.recommend.retakeLimit -> false
-        required.any { it.pending } -> null
-        else -> stats.recommend.qualified
-    }
     return ScoreFactsAvailability(
         requiredRecordsKnown = stats != null && required.isNotEmpty(),
         requiredMarksKnown = stats != null && marksKnown,
         requiredConclusionsKnown = stats != null && concluded,
         degreeMarksKnown = stats != null && degreeMarks,
         degreeQualified = stats?.degree?.qualified?.takeIf { degreeReady },
-        recommendQualified = recommend,
+        recommendQualified = verifiedRecommend,
         riskClear = stats?.risk?.let { if (concluded) it.level == "none" else null },
         pendingCount = items.count { it.pending },
         requiredPendingCount = required.count { it.pending },

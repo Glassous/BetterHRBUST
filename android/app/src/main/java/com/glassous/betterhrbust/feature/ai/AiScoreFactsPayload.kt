@@ -15,8 +15,14 @@ import kotlinx.serialization.json.put
 
 internal data class AiScoreFactsPayload(val json: JsonObject, val availability: ScoreFactsAvailability)
 
-internal fun aiScoreFactsPayload(stats: ScoreStats, items: List<ScoreItem>): AiScoreFactsPayload {
-    val known = scoreFactsAvailability(items, stats)
+/** Transport of a decision from a separately verified cohort-specific published rule. */
+internal data class AiRecommendRuleFacts(
+    val policyId: String, val reference: String, val status: String,
+    val qualified: Boolean?, val retakeCount: Int, val retakeLimit: Int,
+    val confirmedCount: Int, val pendingCount: Int, val unknownCount: Int, val failedCount: Int
+)
+internal fun aiScoreFactsPayload(stats: ScoreStats, items: List<ScoreItem>, rule: AiRecommendRuleFacts? = null): AiScoreFactsPayload {
+    val known = scoreFactsAvailability(items, stats, rule?.qualified)
     val json = buildJsonObject {
         put("requiredGpa", stats.gpa.takeIf { known.requiredMarksKnown }?.let(::JsonPrimitive) ?: JsonNull)
         put("weightedAvg", stats.weightedAvg.takeIf { known.requiredMarksKnown }?.let(::JsonPrimitive) ?: JsonNull)
@@ -28,7 +34,16 @@ internal fun aiScoreFactsPayload(stats: ScoreStats, items: List<ScoreItem>): AiS
         put("degreeGpa", stats.degree.gpa.takeIf { known.degreeMarksKnown }?.let(::JsonPrimitive) ?: JsonNull)
         put("degreeQualified", known.degreeQualified?.let(::JsonPrimitive) ?: JsonNull)
         put("recommendQualified", known.recommendQualified?.let(::JsonPrimitive) ?: JsonNull)
-        put("recommendRetakeCount", stats.recommend.retakeCount.takeIf { known.requiredRecordsKnown }?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendStatus", rule?.status ?: "rule-unknown")
+        put("recommendPolicy", rule?.policyId)
+        put("recommendRuleReference", rule?.reference)
+        put("recommendRetakeCount", (rule?.retakeCount ?: stats.recommend.retakeCount.takeIf { known.requiredRecordsKnown })?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendRetakeLimit", rule?.retakeLimit?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendConfirmedCount", rule?.confirmedCount?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendPendingCount", rule?.pendingCount?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendUnknownCount", rule?.unknownCount?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendFailedCount", rule?.failedCount?.let(::JsonPrimitive) ?: JsonNull)
+        put("recommendScope", if (rule == null) "未匹配对应学院细则；只报告本地必修记录" else "核对适用细则第4条两项成绩条件；不含排名和其他资格")
         put("riskLevel", stats.risk.level.takeIf { known.requiredConclusionsKnown }?.let(::JsonPrimitive) ?: JsonNull)
         put("riskLabel", stats.risk.label.takeIf { known.requiredConclusionsKnown }?.let(::JsonPrimitive) ?: JsonNull)
         put("riskDescription", stats.risk.description.takeIf { known.requiredConclusionsKnown }?.let(::JsonPrimitive) ?: JsonNull)
@@ -41,7 +56,7 @@ internal fun aiScoreFactsPayload(stats: ScoreStats, items: List<ScoreItem>): AiS
         put("degreePendingCount", known.degreePendingCount)
         put("scoreRecordCount", stats.rawCourseCount)
         put("scopeNote", GpaCalculator.STATS_SCOPE_NOTE)
-        put("availabilityNote", "null 表示缺少有效成绩或结论。待确定课程不视为已通过或挂科，当前绩点只反映已有有效成绩；推免字段仅为本地自检，不代表学校最终认定。")
+        put("availabilityNote", "null 表示缺少有效成绩或结论。待确定课程不视为已通过或挂科，当前绩点只反映已有有效成绩；未匹配学院细则时推免资格及适用上限均为 null，只报告已知必修成绩和补考重修事实。")
     }
     return AiScoreFactsPayload(json, known)
 }

@@ -12,7 +12,7 @@ class AiScoreFactsRegressionTest {
     private val passed=pending.copy(courseId="P",courseName="已出分课程",score="90",passed=true,pending=false)
     private val elective=passed.copy(courseId="E",courseName="任选课",property="任选")
     private fun snap(scores:List<ScoreItem>?)= AcademicAssistantSnapshot(
-        studentId="fixture",username="fixture",today=LocalDate.of(2026,12,30),
+        studentId="SYNTHETIC-INTERNAL",username="SYNTHETIC-ID",today=LocalDate.of(2026,12,30),
         currentWeek=18,maxTeachingWeeks=19,semesterName="2026 秋",firstMonday=LocalDate.of(2026,8,31),
         lastSyncText="本地",sendMaskedProfile=false,timetable=null,overrides=TimetableOverridesPayload(),
         scores=scores,exams=null,curriculum=null,currentCourses=null,profile=null,notices=emptyList()
@@ -38,7 +38,9 @@ class AiScoreFactsRegressionTest {
         assertEquals(JsonPrimitive(0.0),actual["requiredGpa"])
         assertEquals(JsonPrimitive(55.0),actual["weightedAvg"])
         assertEquals(JsonPrimitive(1),actual["failedCount"])
-        assertEquals(JsonPrimitive(false),actual["recommendQualified"])
+        assertEquals(JsonNull,actual["recommendQualified"])
+        assertEquals(JsonPrimitive("rule-unknown"),actual["recommendStatus"])
+        assertEquals(JsonNull,actual["recommendRetakeLimit"])
     }
 
     @Test fun mixedKnownGradeAndPendingRetainsNumericGpaButEligibilityPending() {
@@ -48,7 +50,7 @@ class AiScoreFactsRegressionTest {
         assertEquals(JsonNull,actual["degreeQualified"])
         assertEquals(JsonPrimitive(1),actual["requiredPendingCount"])
         val mixedFailure=stats(listOf(failed,pending))
-        assertEquals(JsonPrimitive(false),mixedFailure["recommendQualified"])
+        assertEquals(JsonNull,mixedFailure["recommendQualified"])
     }
 
     @Test fun emptyOrOnlyElectiveDoesNotCreateRequiredGpaOrEligibility() {
@@ -96,22 +98,24 @@ class AiScoreFactsRegressionTest {
         assertEquals(JsonPrimitive("待确定"),row["status"])
     }
 
-    @Test fun completeKnownMarksKeepExistingDegreeAndRecommendSelfCheckValues() {
+    @Test fun completeKnownMarksKeepDegreeButUnknownPolicyStaysUnknown() {
         val actual=stats(listOf(passed))
         assertEquals(JsonPrimitive(4.0),actual["requiredGpa"])
         assertEquals(JsonPrimitive(4.0),actual["degreeGpa"])
         assertEquals(JsonPrimitive(true),actual["degreeQualified"])
-        assertEquals(JsonPrimitive(true),actual["recommendQualified"])
+        assertEquals(JsonNull,actual["recommendQualified"])
         assertEquals(JsonPrimitive(0),actual["failedCount"])
     }
 
-    @Test fun knownRetakeLimitExceededIsFalseEvenWithAnAdditionalPendingCourse() {
+    @Test fun knownRetakeCountDoesNotInventAnUnmatchedPolicyLimit() {
         val records=listOf(1,2,3).map {
             passed.copy(courseId="R"+it,courseName="补考"+it,examType="补考")
         }+pending
         val actual=stats(records)
         assertEquals(JsonPrimitive(3),actual["recommendRetakeCount"])
-        assertEquals(JsonPrimitive(false),actual["recommendQualified"])
+        assertEquals(JsonNull,actual["recommendQualified"])
+        assertEquals(JsonPrimitive("rule-unknown"),actual["recommendStatus"])
+        assertEquals(JsonNull,actual["recommendRetakeLimit"])
     }
 
     @Test fun pendingRetakeDoesNotOverrideAlreadyPassedSameCourse() {
@@ -119,7 +123,7 @@ class AiScoreFactsRegressionTest {
         val actual=stats(listOf(passed,record))
         assertEquals(JsonPrimitive(4.0),actual["requiredGpa"])
         assertEquals(JsonPrimitive(0),actual["requiredPendingCount"])
-        assertEquals(JsonPrimitive(true),actual["recommendQualified"])
+        assertEquals(JsonNull,actual["recommendQualified"])
     }
 
     @Test fun scoreQueryDistinguishesMissingAndKnownEmptyAndKeepsOverallScopeWhenFiltering() {
@@ -142,4 +146,15 @@ class AiScoreFactsRegressionTest {
         assertEquals(JsonPrimitive(true),past(emptyList())["pastScoresAvailable"])
         assertTrue(past(emptyList())["pastCourses"]!!.jsonArray.isEmpty())
     }
+    @Test fun explicitVerifiedRuleIsTransportedButNotInvented() {
+        val data=com.glassous.betterhrbust.core.util.GpaCalculator.buildStats(listOf(passed))
+        val rule=AiRecommendRuleFacts("published-rule", "https://example.invalid/rule", "met", true,1,2,1,0,0,0)
+        val actual=aiScoreFactsPayload(data,listOf(passed),rule).json
+        assertEquals(JsonPrimitive(true),actual["recommendQualified"])
+        assertEquals(JsonPrimitive("met"),actual["recommendStatus"])
+        assertEquals(JsonPrimitive(2),actual["recommendRetakeLimit"])
+        assertEquals(JsonPrimitive("published-rule"),actual["recommendPolicy"])
+        assertEquals(JsonNull,aiScoreFactsPayload(data,listOf(passed)).json["recommendQualified"])
+    }
+
 }
