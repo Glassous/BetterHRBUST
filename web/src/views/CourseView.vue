@@ -71,6 +71,8 @@
               </div>
             </div>
 
+            <CourseStudyBrief v-if="c.isCurrent" :assessment="c.assessment" :upcoming="courseExams.get(c.id)" />
+
             <div class="pt-3.5 border-t border-[var(--app-color-outline-hairline)] flex items-center justify-between text-[13px]">
               <span class="text-[var(--app-color-on-surface-muted)]">
                 任课教师：<span class="font-medium text-[var(--md-sys-color-on-surface)]">{{ c.teacher || '未提供教师信息' }}</span>
@@ -89,6 +91,8 @@ import UiLoadingIndicator from '@/components/ui/UiLoadingIndicator.vue';
 import UiCard from '@/components/ui/UiCard.vue';
 import UiInput from '@/components/ui/UiInput.vue';
 import UiButton from '@/components/ui/UiButton.vue';
+import CourseStudyBrief from '@/components/academic/CourseStudyBrief.vue';
+import { useCourseStudyBrief } from '@/composables/useCourseStudyBrief.js';
 import UiBadge from '@/components/ui/UiBadge.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
@@ -118,6 +122,7 @@ const courses = computed(() => {
       credits: c.credit || 0,
       hours: 0,
       teacher: c.teacher || '',
+      assessment: c.examWay || '',
       isCurrent: true
     });
   });
@@ -156,4 +161,6 @@ const filteredCourses = computed(() => {
     return true;
   });
 });
+
+const courseExams = useCourseStudyBrief(courses);
 </script>

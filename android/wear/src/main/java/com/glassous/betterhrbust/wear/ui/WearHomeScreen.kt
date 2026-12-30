@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -135,9 +139,9 @@ fun WearHomeScreen(
                         }
                     }
                     items(
-                        items = snapshot.upcomingExams.take(5),
-                        key = { "exam_${it.courseName}_${it.timeText}" }
-                    ) { exam ->
+                        items = snapshot.upcomingExams.take(5).withIndex().toList(),
+                        key = { (i, exam) -> "exam_${i}_${exam.courseName}_${exam.timeText}_${exam.location}" }
+                    ) { (_, exam) ->
                         ExamRowCard(exam = exam)
                     }
                 }
@@ -415,8 +419,9 @@ private fun CourseRowCard(
 
 @Composable
 private fun ExamRowCard(exam: WatchExam) {
+    var expanded by rememberSaveable(exam.courseName, exam.timeText, exam.location) { mutableStateOf(false) }
     Card(
-        onClick = {},
+        onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
@@ -431,7 +436,7 @@ private fun ExamRowCard(exam: WatchExam) {
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -451,17 +456,17 @@ private fun ExamRowCard(exam: WatchExam) {
                 }
             }
             Text(
-                text = exam.timeText,
+                text = exam.timeText.ifBlank { "考试时间待定" },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = exam.location,
+                text = exam.location.ifBlank { "考场待定" },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis
             )
         }

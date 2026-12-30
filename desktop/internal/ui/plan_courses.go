@@ -354,6 +354,14 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 											})
 										}
 									})
+									if item.Current {
+										way := item.ExamWay
+										if way == "" {
+											way = "教务未提供"
+										}
+										md3e.LabelText(c, "考核方式："+way, md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurface})
+										md3e.LabelText(c, item.Exam.Label(), md3e.TextOptions{Role: tokens.LabelMedium, Color: cs.OnSurfaceVariant})
+									}
 									metaParts := []string{}
 									if item.Teacher != "" {
 										metaParts = append(metaParts, item.Teacher)
@@ -400,6 +408,8 @@ func buildCoursesView(c *ui.Context, s *app.State) {
 }
 
 type courseDirectoryItem struct {
+	ExamWay  string
+	Exam     academic.CourseExamBrief
 	ID       string
 	Name     string
 	Property string
@@ -413,6 +423,8 @@ type courseDirectoryItem struct {
 // buildCourseDirectory 对齐 Web「我的课程名录」：本学期在修课程 + 历史成绩去重课程。
 func buildCourseDirectory(s *app.State) []courseDirectoryItem {
 	deduped := academic.Dedupe(s.Snapshot.Scores())
+	now := s.HarbinNow()
+	examBriefs := academic.CourseExams(s.Snapshot.CurrentCourses(), s.Snapshot.Scores(), s.Snapshot.Exams(), academic.Date{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}, now.Hour()*60+now.Minute())
 	items := make([]courseDirectoryItem, 0, len(s.Snapshot.CurrentCourses())+len(deduped))
 	seen := map[string]bool{}
 	scoreByID, scoreByName := map[string]string{}, map[string]string{}
@@ -439,6 +451,7 @@ func buildCourseDirectory(s *app.State) []courseDirectoryItem {
 		}
 		items = append(items, courseDirectoryItem{
 			ID: course.CourseID, Name: course.CourseName, Property: property,
+			ExamWay: course.ExamWay, Exam: examBriefs[course.CourseID],
 			Teacher: course.Teacher, Credit: course.Credit, Hours: course.Hours, Current: true,
 		})
 	}

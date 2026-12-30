@@ -36,6 +36,13 @@ import com.glassous.betterhrbust.core.util.MyCourseFilter
 import com.glassous.betterhrbust.core.util.MyCourseItem
 import com.glassous.betterhrbust.data.repository.AccountSwitchedException
 import com.glassous.betterhrbust.data.repository.Resource
+import com.glassous.betterhrbust.core.model.ExamItem
+import com.glassous.betterhrbust.core.util.CourseExamBrief
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,11 +62,36 @@ fun CoursesScreen(
     val isSyncing by syncManager.isSyncing.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
 
-    var currentCourses by remember { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
-    var currentCoursesLoaded by remember { mutableStateOf(false) }
-    var scoreResult by remember { mutableStateOf<ScoreResult?>(null) }
+    var currentCourses by remember(prefs?.studentId) { mutableStateOf<List<CurrentCourseItem>>(emptyList()) }
+    var currentCoursesLoaded by remember(prefs?.studentId) { mutableStateOf(false) }
+    var scoreResult by remember(prefs?.studentId) { mutableStateOf<ScoreResult?>(null) }
     var cacheError by remember { mutableStateOf("") }
     var syncError by remember { mutableStateOf("") }
+
+    val owner = prefs?.studentId.orEmpty()
+    var examRows by remember(owner) { mutableStateOf<List<ExamItem>>(emptyList()) }
+    LaunchedEffect(owner, isSyncing) {
+        if (owner.isNotBlank() && !isSyncing) {
+            academicRepo.getExams(owner, cacheOnly = true).catch { error ->
+                if (error is CancellationException) throw error
+                examRows = emptyList()
+            }.collect { result ->
+                when (result) {
+                    is Resource.Success -> examRows = result.data
+                    is Resource.Error -> examRows = emptyList()
+                    else -> Unit
+                }
+            }
+        }
+    }
+    val campusZone = remember { ZoneId.of("Asia/Shanghai") }
+    var now by remember { mutableStateOf(LocalDateTime.now(campusZone)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now(campusZone)
+            delay(30_000)
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(MyCourseFilter.ALL) }
@@ -143,6 +175,10 @@ fun CoursesScreen(
             currentCourses = currentCourses,
             scores = scoreResult?.scores.orEmpty()
         )
+    }
+
+    val examBriefs = remember(allCourses, examRows, now) {
+        CourseExamBrief.index(allCourses.map { it.id to it.name }, examRows, now)
     }
 
     val filteredCourses = remember(allCourses, searchQuery, selectedFilter) {
@@ -305,7 +341,7 @@ fun CoursesScreen(
                             items = filteredCourses,
                             key = { "${it.isCurrent}_${it.id}_${it.name}" }
                         ) { course ->
-                            MyCourseCard(course = course)
+                            MyCourseCard(course = course, exam = examBriefs[course.id])
                         }
                     }
                 }
@@ -315,7 +351,7 @@ fun CoursesScreen(
 }
 
 @Composable
-private fun MyCourseCard(course: MyCourseItem) {
+private fun MyCourseCard(course: MyCourseItem, exam: CourseExamBrief?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = AppShapes.Card,
@@ -436,6 +472,11 @@ private fun MyCourseCard(course: MyCourseItem) {
                             )
                         }
                     }
+                    Text(
+                        text = exam?.label() ?: "当前记录里没有后续场次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     if (course.timeAndPlace.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(

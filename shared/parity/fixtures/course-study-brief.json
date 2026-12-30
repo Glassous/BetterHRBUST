@@ -1,0 +1,17 @@
+{
+  "now":"2026-12-30T16:00:00+08:00",
+  "courses":[["A","离散数学"],["OLD","离散数学"],["B","操作系统"],["C","编译原理"],["D","计算机网络"],["E","软件工程"],["F","数据结构"],["G","算法"]],
+  "exams":[
+    {"courseId":"A","courseName":"离散数学","time":"2026-12-30 15:30--17:10","location":"H407"},
+    {"courseId":"","courseName":"离散数学","time":"2027-01-03","location":"同名考场"},
+    {"courseId":"X","courseName":"操作系统","time":"2026-12-30 16:05--16:55","location":"不同课程"},
+    {"courseId":"","courseName":"操作系统","time":"2026-12-31","location":"A310"},
+    {"courseId":"C","courseName":"编译原理","time":"待定","location":""},
+    {"courseId":"D","courseName":"计算机网络","time":"2026-12-30 14:30--16:00","location":"已结束"},
+    {"courseId":"E","courseName":"软件工程","time":"2027-01-02 10:10--11:50","location":"H401"},
+    {"courseId":"E","courseName":"软件工程","time":"2027-01-02 10:10--11:50","location":"H402"},
+    {"courseId":"F","courseName":"数据结构","time":"2027-02-30","location":""},
+    {"courseId":"G","courseName":"算法","time":"2026-12-30 16:00--17:10","location":"A302"}
+  ],
+  "expected":{"A":["ongoing",false,false],"OLD":["ambiguous",false,false],"B":["next",true,false],"C":["undated",false,false],"D":["none",false,false],"E":["next",false,true],"F":["undated",false,false],"G":["ongoing",false,false]}
+}

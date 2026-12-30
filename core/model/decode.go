@@ -128,6 +128,7 @@ func DecodeCurrentCourse(object map[string]any) CurrentCourse {
 		Teacher:    text(object, "teacher"),
 		Credit:     number(object, "credit"),
 		Hours:      number(object, "hours"),
+		ExamWay:    text(object, "examWay"),
 	}
 }
 

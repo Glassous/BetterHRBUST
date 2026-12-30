@@ -187,6 +187,7 @@ type CurrentCourse struct {
 	Teacher    string  `json:"teacher"`
 	Credit     float64 `json:"credit"`
 	Hours      float64 `json:"hours"`
+	ExamWay    string  `json:"examWay,omitempty"`
 }
 
 // ProfileChange 是一条学籍异动记录。
