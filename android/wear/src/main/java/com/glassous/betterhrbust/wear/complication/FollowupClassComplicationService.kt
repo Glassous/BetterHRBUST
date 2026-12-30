@@ -33,8 +33,8 @@ class FollowupClassComplicationService : SuspendingComplicationDataSourceService
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        val snapshot = WatchSnapshotStore.load(applicationContext)
         val nowMs = System.currentTimeMillis()
+        val snapshot = WatchScheduleEvaluator.snapshotForDisplay(WatchSnapshotStore.load(applicationContext), nowMs)
         val status = WatchScheduleEvaluator.evaluateNextClass(snapshot, nowMs)
         val upcomingToday = snapshot?.today.orEmpty().filter { !it.cancelled && (it.startEpochMs ?: 0L) > nowMs }
         val followup = when (status) {
@@ -58,7 +58,7 @@ class FollowupClassComplicationService : SuspendingComplicationDataSourceService
                 val (title, text) = if (followup != null) {
                     WatchScheduleEvaluator.shortCourseName(followup.name, 4) to WatchScheduleEvaluator.startTimeText(followup)
                 } else {
-                    "下节" to "无"
+                    "下节" to (if (status is NextClassStatus.Empty || snapshot?.tomorrowUnknown == true) "待同步" else "无")
                 }
                 ShortTextComplicationData.Builder(
                     text = PlainComplicationText.Builder(text).build(),
@@ -69,6 +69,10 @@ class FollowupClassComplicationService : SuspendingComplicationDataSourceService
             ComplicationType.LONG_TEXT -> {
                 val line = if (followup != null) {
                     "下节 ${WatchScheduleEvaluator.startTimeText(followup)} ${followup.name} · ${followup.location}"
+                } else if (status is NextClassStatus.Empty) {
+                    status.message
+                } else if (snapshot?.tomorrowUnknown == true) {
+                    "后续课表待同步"
                 } else {
                     "后续暂无排课"
                 }

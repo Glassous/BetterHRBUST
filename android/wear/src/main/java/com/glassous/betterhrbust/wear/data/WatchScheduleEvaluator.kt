@@ -2,6 +2,10 @@ package com.glassous.betterhrbust.wear.data
 
 import com.glassous.betterhrbust.wear.contract.WatchCourse
 import com.glassous.betterhrbust.wear.contract.WatchSnapshot
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 sealed class NextClassStatus {
     data class Ongoing(
@@ -15,13 +19,60 @@ sealed class NextClassStatus {
         val minutesUntilStart: Int
     ) : NextClassStatus()
 
-    data class FinishedToday(val tomorrowFirst: WatchCourse?) : NextClassStatus()
+    data class FinishedToday(val tomorrowFirst: WatchCourse?, val tomorrowUnknown: Boolean = false) : NextClassStatus()
     data class Holiday(val label: String) : NextClassStatus()
     data class Empty(val message: String) : NextClassStatus()
 }
 
 object WatchScheduleEvaluator {
-    fun evaluateNextClass(snapshot: WatchSnapshot?, nowEpochMs: Long): NextClassStatus {
+    private const val STALE_SCHEDULE_MESSAGE = "课表快照已过期，请从手机刷新"
+
+    /**
+     * Resolve relative day buckets and exam countdowns at display time without
+     * changing the persisted phone snapshot or its last-synced timestamp.
+     */
+    fun snapshotForDisplay(
+        snapshot: WatchSnapshot?,
+        nowEpochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): WatchSnapshot? {
+        if (snapshot == null) return null
+        // Undated snapshots are also used for the signed-out / not-yet-synced message.
+        if (snapshot.dateIso.isBlank()) return snapshot
+        val currentDate = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
+        val snapshotDate = runCatching { LocalDate.parse(snapshot.dateIso) }.getOrNull()
+        val daysElapsed = snapshotDate?.let { ChronoUnit.DAYS.between(it, currentDate) }
+        if (daysElapsed == 0L) {
+            return if (snapshot.tomorrowUnknown) snapshot.copy(tomorrow = emptyList()) else snapshot
+        }
+        val usableTomorrow = daysElapsed == 1L && !snapshot.tomorrowUnknown
+        val exams = if (daysElapsed != null && daysElapsed >= 0L) {
+            snapshot.upcomingExams.mapNotNull { exam ->
+                val oldDays = exam.countdownDays ?: return@mapNotNull exam
+                val remaining = oldDays.toLong() - daysElapsed
+                if (remaining < 0L) null else exam.copy(countdownDays = remaining.toInt())
+            }
+        } else {
+            emptyList()
+        }
+        return snapshot.copy(
+            dateIso = currentDate.toString(),
+            teachingWeek = null, // The previous day's week does not establish today's week.
+            today = if (usableTomorrow) snapshot.tomorrow else emptyList(),
+            tomorrow = emptyList(),
+            tomorrowUnknown = true,
+            upcomingExams = exams,
+            holidayState = WatchSnapshot.HOLIDAY_NONE,
+            message = if (usableTomorrow) "" else STALE_SCHEDULE_MESSAGE
+        )
+    }
+
+    fun evaluateNextClass(
+        rawSnapshot: WatchSnapshot?,
+        nowEpochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): NextClassStatus {
+        val snapshot = snapshotForDisplay(rawSnapshot, nowEpochMs, zoneId)
         if (snapshot == null) {
             return NextClassStatus.Empty("请打开手机端同步课表")
         }
@@ -40,7 +91,7 @@ object WatchScheduleEvaluator {
             return if (snapshot.message.isNotBlank()) {
                 NextClassStatus.Empty(snapshot.message)
             } else {
-                NextClassStatus.FinishedToday(snapshot.tomorrow.firstOrNull { !it.cancelled })
+                NextClassStatus.FinishedToday(snapshot.tomorrow.firstOrNull { !it.cancelled }, snapshot.tomorrowUnknown)
             }
         }
 
@@ -69,7 +120,7 @@ object WatchScheduleEvaluator {
             return NextClassStatus.Upcoming(course = next, minutesUntilStart = minutes)
         }
 
-        return NextClassStatus.FinishedToday(snapshot.tomorrow.firstOrNull { !it.cancelled })
+        return NextClassStatus.FinishedToday(snapshot.tomorrow.firstOrNull { !it.cancelled }, snapshot.tomorrowUnknown)
     }
 
     fun isCourseEnded(course: WatchCourse, nowEpochMs: Long): Boolean {
