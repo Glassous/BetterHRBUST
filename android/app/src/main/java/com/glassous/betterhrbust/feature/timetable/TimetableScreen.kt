@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -1119,6 +1120,14 @@ fun TimetableScreen(
                 UnarrangedDetailContent(
                     inPane = inPane,
                     course = currentUnarrangedDetail,
+                    examWay = remember(currentUnarrangedDetail, currentCourses) {
+                        AcademicParsers.resolveExamWay(
+                            courseName = currentUnarrangedDetail.courseName,
+                            courseSeq = currentUnarrangedDetail.courseSeq,
+                            courseId = currentUnarrangedDetail.courseId,
+                            courses = currentCourses
+                        )
+                    },
                     isDark = isDark,
                     onSchedule = {
                         selectedUnarrangedDetail = null
@@ -3258,6 +3267,13 @@ private fun CourseDetailContent(
                             label = L("学分", "Credits"),
                             value = formatCredit(cell.credit)
                         )
+                        if (cell.examWay.isNotBlank()) {
+                            CardDetailRow(
+                                icon = Icons.AutoMirrored.Filled.FactCheck,
+                                label = L("考核方式", "Assessment"),
+                                value = cell.examWay
+                            )
+                        }
                     }
                     if (cell.isRescheduled && cell.originSummary.isNotEmpty()) {
                         CardDetailRow(
@@ -3374,6 +3390,7 @@ private fun CourseDetailContent(
 private fun UnarrangedDetailContent(
     inPane: Boolean,
     course: UnarrangedCourse,
+    examWay: String = "",
     isDark: Boolean,
     onSchedule: () -> Unit,
     onDismiss: () -> Unit
@@ -3505,6 +3522,13 @@ private fun UnarrangedDetailContent(
                         label = L("教学周次", "Weeks"),
                         value = course.weeks
                     )
+                    if (examWay.isNotBlank()) {
+                        CardDetailRow(
+                            icon = Icons.AutoMirrored.Filled.FactCheck,
+                            label = L("考核方式", "Assessment"),
+                            value = examWay
+                        )
+                    }
                     if (course.mergeClass.isNotEmpty()) {
                         CardDetailRow(
                             icon = Icons.Default.Group,

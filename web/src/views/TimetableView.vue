@@ -373,6 +373,7 @@
                     :key="courseKey(course)"
                     :course="course"
                     :credit="creditOf(course)"
+                    :exam-way="examWayOf(course)"
                     :active="isCourseActiveThisWeek(course)"
                     :expanded="expandedLayout === 'mobile-day' && expandedCourseKey === courseKey(course)"
                     :view-mode="viewMode"
@@ -540,6 +541,7 @@
                   :key="courseKey(course)"
                   :course="course"
                   :credit="creditOf(course)"
+                  :exam-way="examWayOf(course)"
                   :active="isCourseActiveThisWeek(course)"
                   :expanded="expandedLayout === 'desktop-grid' && expandedCourseKey === courseKey(course)"
                   :view-mode="viewMode"
@@ -891,6 +893,45 @@ function creditOf(course) {
   }
   const nameCredits = seq ? null : courseCreditIndex.value.byName.get(name);
   return nameCredits && nameCredits.size === 1 ? [...nameCredits][0] : null;
+}
+
+/** 课表单元格不含考核方式：按与学分相同的键关联本学期课程列表（currcourse.jsdo）。 */
+const courseExamWayIndex = computed(() => {
+  const byKey = new Map();
+  const byId = new Map();
+  const byName = new Map();
+  for (const c of currentCourses.value || []) {
+    const name = String(c.courseName || '').trim();
+    const id = String(c.courseId || '').trim();
+    const way = String(c.examWay || '').trim();
+    if (!name || !way) continue;
+    const key = `${name}#${String(c.courseSeq || '').trim()}`;
+    if (!byKey.has(key)) byKey.set(key, new Set());
+    byKey.get(key).add(way);
+    if (id) {
+      if (!byId.has(id)) byId.set(id, new Set());
+      byId.get(id).add(way);
+    }
+    if (!byName.has(name)) byName.set(name, new Set());
+    byName.get(name).add(way);
+  }
+  return { byKey, byId, byName };
+});
+
+function examWayOf(course) {
+  if (!course) return '';
+  if (typeof course.examWay === 'string' && course.examWay.trim()) return course.examWay.trim();
+  const name = String(course.courseName || '').trim();
+  const seq = String(course.courseSeq || '').trim();
+  const id = String(course.courseId || '').trim();
+  const keyWays = courseExamWayIndex.value.byKey.get(`${name}#${seq}`);
+  if (keyWays && keyWays.size === 1) return [...keyWays][0];
+  if (id) {
+    const idWays = courseExamWayIndex.value.byId.get(id);
+    if (idWays && idWays.size === 1) return [...idWays][0];
+  }
+  const nameWays = seq ? null : courseExamWayIndex.value.byName.get(name);
+  return nameWays && nameWays.size === 1 ? [...nameWays][0] : '';
 }
 
 /** 当前展开为详情大卡的课程（过渡与关闭动作由卡片自身完成） */

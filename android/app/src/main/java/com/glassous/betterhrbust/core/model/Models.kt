@@ -132,6 +132,8 @@ data class TimetableCell(
     val hoursType: String,
     /** 学分：课表页不提供，联网同步时用本学期课程列表（currcourse.jsdo）补齐；旧缓存为 null */
     val credit: Double? = null,
+    /** 考核方式（如「分散（46）」「集中（平20末60过20）」）：课表页不提供，由 currcourse.jsdo 补齐 */
+    val examWay: String = "",
     val rawLines: List<String> = emptyList(),
     // 运行时合并扩展字段（不修改原始教务缓存）
     val isCustomCourse: Boolean = false,

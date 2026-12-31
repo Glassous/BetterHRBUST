@@ -65,6 +65,17 @@ struct CourseDetailContent: View {
                 if let credit = cell.credit, !cell.isCustomCourse {
                     LabeledContent(L10n.t("学分", "Credits"), value: formatCleanNumber(credit))
                 }
+                if !cell.isCustomCourse {
+                    let examWay = lookupCourseExamWay(
+                        courseName: cell.courseName,
+                        courseSeq: cell.courseSeq,
+                        courseId: cell.courseId,
+                        courses: app.courses
+                    )
+                    if !examWay.isEmpty {
+                        LabeledContent(L10n.t("考核方式", "Assessment"), value: examWay)
+                    }
+                }
                 if cell.isMovedOut && !cell.movedToLabel.isEmpty {
                     LabeledContent(L10n.t("已调至", "Moved To"), value: cell.movedToLabel)
                 }
@@ -192,7 +203,38 @@ struct CourseDetailSheet: View {
     }
 }
 
+private func lookupCourseExamWay(
+    courseName: String,
+    courseSeq: String,
+    courseId: String,
+    courses: [CurrentCourseItem]
+) -> String {
+    guard !courses.isEmpty else { return "" }
+    let name = courseName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let seq = courseSeq.trimmingCharacters(in: .whitespacesAndNewlines)
+    let id = courseId.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    var byKey = Set<String>()
+    var byID = Set<String>()
+    var byName = Set<String>()
+    for c in courses {
+        let way = c.examWay.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !way.isEmpty else { continue }
+        let cn = c.courseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cs = c.courseSeq.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cid = c.courseId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cn == name && cs == seq { byKey.insert(way) }
+        if !id.isEmpty && cid == id { byID.insert(way) }
+        if cn == name { byName.insert(way) }
+    }
+    if byKey.count == 1, let only = byKey.first { return only }
+    if byID.count == 1, let only = byID.first { return only }
+    if seq.isEmpty && byName.count == 1, let only = byName.first { return only }
+    return ""
+}
+
 struct UnarrangedDetailSheet: View {
+    @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     let item: UnarrangedCourse
     var onSchedule: () -> Void
@@ -221,6 +263,15 @@ struct UnarrangedDetailSheet: View {
 
                 Section(L10n.t("排课信息", "Course Info")) {
                     LabeledContent(L10n.t("教学周次", "Weeks"), value: item.weeks.ifEmpty(L10n.t("待定", "TBD")))
+                    let examWay = lookupCourseExamWay(
+                        courseName: item.courseName,
+                        courseSeq: item.courseSeq,
+                        courseId: item.courseId,
+                        courses: app.courses
+                    )
+                    if !examWay.isEmpty {
+                        LabeledContent(L10n.t("考核方式", "Assessment"), value: examWay)
+                    }
                     LabeledContent(L10n.t("教学班级", "Class Group"), value: item.mergeClass.ifEmpty("—"))
                     LabeledContent(L10n.t("排课提示", "Note"), value: item.day.ifEmpty(L10n.t("需手动排入课表", "Add manually")))
                     LabeledContent(L10n.t("课程编号", "Course Code"), value: item.courseId.ifEmpty("—"))

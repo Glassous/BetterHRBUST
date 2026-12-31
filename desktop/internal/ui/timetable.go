@@ -831,8 +831,9 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 		}
 	}
 
-	// 对齐上游 62f14ea：按 课程名+课序号 -> 课程号 -> 唯一课程名 回填课程学分
+	// 对齐上游 62f14ea：按 课程名+课序号 -> 课程号 -> 唯一课程名 回填课程学分与考核方式
 	credit, hasCredit := lookupCourseCredit(s.Snapshot.CurrentCourses(), cell)
+	examWay := lookupCourseExamWay(s.Snapshot.CurrentCourses(), cell)
 
 	theme.AlertDialog(c.Key("tt-course-detail-dialog"), &s.Timetable.DetailOpen, md3e.AlertDialogOptions{
 		Label:          nonEmptyText(cell.CourseName, s.T("desktop.tt.courseDetail")),
@@ -901,6 +902,9 @@ func buildTimetableDetailDialog(c *ui.Context, s *app.State) {
 						detailIconRow(c, cs, symbols.Schedule.Draw, s.T("desktop.tt.rowTime"), s.T("desktop.tt.timeFmt", "day", app.WeekdayShort(s.Locale(), cell.Day), "sec", fmt.Sprintf("%d", cell.SectionIndex), "slot", slot))
 						if !cell.IsCustom && hasCredit {
 							detailIconRow(c, cs, symbols.Badge.Draw, s.T("desktop.tt.rowCredits"), s.T("desktop.plan.creditFmt", "credit", app.FormatCredits(credit)))
+						}
+						if !cell.IsCustom && examWay != "" {
+							detailIconRow(c, cs, symbols.Checklist.Draw, s.T("desktop.tt.rowExamWay"), examWay)
 						}
 						if origin := timetableOriginSummary(s, cell); origin != "" {
 							detailIconRow(c, cs, symbols.SwapHoriz.Draw, s.T("desktop.tt.rowOrigin"), origin)
@@ -1015,6 +1019,53 @@ func lookupCourseCredit(courses []model.CurrentCourse, cell model.TimetableCell)
 		}
 	}
 	return 0, false
+}
+
+func lookupCourseExamWay(courses []model.CurrentCourse, cell model.TimetableCell) string {
+	if len(courses) == 0 {
+		return ""
+	}
+	name := strings.TrimSpace(cell.CourseName)
+	seq := strings.TrimSpace(cell.CourseSeq)
+	id := strings.TrimSpace(cell.CourseID)
+
+	byKey := map[string]bool{}
+	byID := map[string]bool{}
+	byName := map[string]bool{}
+	for _, c := range courses {
+		way := strings.TrimSpace(c.ExamWay)
+		if way == "" {
+			continue
+		}
+		cn := strings.TrimSpace(c.CourseName)
+		cs := strings.TrimSpace(c.CourseSeq)
+		cid := strings.TrimSpace(c.CourseID)
+		if cn == name && cs == seq {
+			byKey[way] = true
+		}
+		if id != "" && cid == id {
+			byID[way] = true
+		}
+		if cn == name {
+			byName[way] = true
+		}
+	}
+	if len(byKey) == 1 {
+		for k := range byKey {
+			return k
+		}
+	}
+	if len(byID) == 1 {
+		for k := range byID {
+			return k
+		}
+	}
+	if seq == "" && len(byName) == 1 {
+		for k := range byName {
+			return k
+		}
+	}
+	return ""
 }
 
 func detailRow(c *ui.Context, cs tokens.ColorScheme, label, value string) {

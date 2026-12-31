@@ -351,9 +351,9 @@ object AcademicParsers {
     }
 
     /**
-     * 用本学期课程列表补齐课表单元格的学分。
+     * 用本学期课程列表补齐课表单元格的学分与考核方式。
      *
-     * 课表页（showTimetable.do）的单元格只有课程名与课序号，学分来自 currcourse.jsdo。
+     * 课表页（showTimetable.do）的单元格只有课程名与课序号，学分和考核方式来自 currcourse.jsdo。
      * 关联键与教务口径一致为「课程名 + 课序号」；课序号缺失时，仅在同名课程唯一时按课程名回退。
      */
     fun enrichTimetableCredits(
@@ -365,24 +365,54 @@ object AcademicParsers {
         val byId = courses.filter { it.courseId.isNotBlank() }.groupBy { it.courseId.trim() }
         val byName = courses.groupBy { it.courseName.trim() }
         return cells.map { cell ->
-            if (cell.credit != null) return@map cell
-            val keyCredits = byKey[courseKey(cell.courseName, cell.courseSeq)]
-                ?.map { it.credit }
-                ?.distinct()
-            val idCredit = if (cell.courseId.isNotBlank()) {
-                byId[cell.courseId.trim()]?.map { it.credit }?.distinct()?.singleOrNull()
-            } else null
-            val credit = when {
-                keyCredits?.size == 1 -> keyCredits.single()
-                idCredit != null -> idCredit
-                cell.courseSeq.isBlank() -> byName[cell.courseName.trim()]
-                    ?.map { it.credit }
-                    ?.distinct()
-                    ?.singleOrNull()
-                else -> null
+            if (cell.credit != null && cell.examWay.isNotBlank()) return@map cell
+            val keyMatches = byKey[courseKey(cell.courseName, cell.courseSeq)]
+            val idMatches = if (cell.courseId.isNotBlank()) byId[cell.courseId.trim()] else null
+            val nameMatches = if (cell.courseSeq.isBlank()) byName[cell.courseName.trim()] else null
+
+            val credit = cell.credit ?: pickUnique(
+                keyMatches,
+                idMatches,
+                nameMatches
+            ) { it.credit }
+            val examWay = cell.examWay.ifBlank {
+                pickUnique(
+                    keyMatches,
+                    idMatches,
+                    nameMatches
+                ) { it.examWay.trim().takeIf(String::isNotEmpty) }.orEmpty()
             }
-            if (credit != null) cell.copy(credit = credit) else cell
+            if (credit != cell.credit || examWay != cell.examWay) {
+                cell.copy(credit = credit, examWay = examWay)
+            } else {
+                cell
+            }
         }
+    }
+
+    /** 按「课程名 + 课序号」→「课程号」→「同名唯一（无课序号时）」查找考核方式。 */
+    fun resolveExamWay(
+        courseName: String,
+        courseSeq: String,
+        courseId: String,
+        courses: List<CurrentCourseItem>
+    ): String {
+        if (courses.isEmpty()) return ""
+        val byKey = courses.filter { courseKey(it.courseName, it.courseSeq) == courseKey(courseName, courseSeq) }
+        val byId = if (courseId.isNotBlank()) courses.filter { it.courseId.trim() == courseId.trim() } else null
+        val byName = if (courseSeq.isBlank()) courses.filter { it.courseName.trim() == courseName.trim() } else null
+        return pickUnique(byKey, byId, byName) { it.examWay.trim().takeIf(String::isNotEmpty) }.orEmpty()
+    }
+
+    private fun <T> pickUnique(
+        keyMatches: List<CurrentCourseItem>?,
+        idMatches: List<CurrentCourseItem>?,
+        nameMatches: List<CurrentCourseItem>?,
+        selector: (CurrentCourseItem) -> T?
+    ): T? {
+        keyMatches?.mapNotNull(selector)?.distinct()?.singleOrNull()?.let { return it }
+        idMatches?.mapNotNull(selector)?.distinct()?.singleOrNull()?.let { return it }
+        return nameMatches?.mapNotNull(selector)?.distinct()?.singleOrNull()
     }
 
     private fun courseKey(courseName: String, courseSeq: String): String =

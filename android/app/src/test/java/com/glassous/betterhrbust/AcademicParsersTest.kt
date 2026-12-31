@@ -323,6 +323,75 @@ class AcademicParsersTest {
         assertEquals(1.0, enriched[1].credit!!, 0.001)
     }
 
+    /** 旧缓存可能已有学分但没有考核方式，补齐逻辑仍应填充考核方式 */
+    @Test
+    fun timetableExamWayIsEnrichedFromCurrentCourses() {
+        val cells = listOf(
+            TimetableCell(
+                id = "1-1",
+                courseId = "C-1",
+                day = 1,
+                sectionIndex = 1,
+                sectionLabel = "第一大节",
+                courseName = "大学英语",
+                courseSeq = "1",
+                location = "",
+                teacher = "",
+                weeks = "1-16周",
+                hoursType = "",
+                credit = 3.0
+            ),
+            TimetableCell(
+                id = "2-1",
+                courseId = "C-2",
+                day = 2,
+                sectionIndex = 1,
+                sectionLabel = "第一大节",
+                courseName = "形势与政策",
+                courseSeq = "2",
+                location = "",
+                teacher = "",
+                weeks = "1-8周",
+                hoursType = ""
+            )
+        )
+        val courses = listOf(
+            CurrentCourseItem(
+                courseId = "C-1",
+                courseSeq = "1",
+                courseName = "大学英语",
+                teacher = "",
+                credit = 3.0,
+                property = "必修",
+                examWay = "集中（平20末60过20）",
+                examType = "正常考试",
+                timeAndPlace = ""
+            ),
+            CurrentCourseItem(
+                courseId = "C-2",
+                courseSeq = "2",
+                courseName = "形势与政策",
+                teacher = "",
+                credit = 1.0,
+                property = "必修",
+                examWay = "分散（46）",
+                examType = "正常考试",
+                timeAndPlace = ""
+            )
+        )
+
+        val enriched = AcademicParsers.enrichTimetableCredits(cells, courses)
+
+        assertEquals("集中（平20末60过20）", enriched[0].examWay)
+        assertEquals(3.0, enriched[0].credit!!, 0.001)
+        assertEquals("分散（46）", enriched[1].examWay)
+        assertEquals(1.0, enriched[1].credit!!, 0.001)
+        assertEquals(
+            "分散（46）",
+            AcademicParsers.resolveExamWay("形势与政策", "2", "C-2", courses)
+        )
+    }
+
     /**
      * 单元格行数并不固定：缺教师行 / 周次后多一行说明时，
      * 按固定下标读取会把学时类型当成周次，已结束的课程因此仍显示为正常颜色。

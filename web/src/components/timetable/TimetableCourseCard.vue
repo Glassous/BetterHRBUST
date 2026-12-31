@@ -195,6 +195,8 @@ const props = defineProps({
   viewMode: { type: String, default: 'combine' },
   /** 学分：课表页不提供，由父组件从本学期课程列表关联；null 表示未关联到 */
   credit: { type: Number, default: null },
+  /** 考核方式（如「分散（46）」「集中（平20末60过20）」）：由父组件从本学期课程列表关联 */
+  examWay: { type: String, default: '' },
   /** 是否处于调课模式 */
   rescheduleMode: { type: Boolean, default: false },
   /** 调课模式下是否已被选为待调整课程 */
@@ -319,6 +321,9 @@ const rows = computed(() => {
   ];
   if (!course.isCustomCourse) {
     list.push({ label: t('course.credit'), value: Number.isFinite(props.credit) ? String(props.credit) : '—' });
+    if (props.examWay) {
+      list.push({ label: t('courseInfo.assessmentMethod'), value: props.examWay });
+    }
   }
   if (course.isRescheduled && course.originSummary) {
     list.push({ label: t('ttCard.rowOrigin'), value: course.originSummary });

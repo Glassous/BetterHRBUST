@@ -38,15 +38,17 @@ type timetablePayload struct {
 	Scope   string
 	Data    query.TimetableData
 	Advance query.ScheduleAdvanceStatus
+	Courses []model.CurrentCourse
 }
 
 type Timetable struct {
 	ui.Base
-	deps  ui.Deps
-	state components.State
-	data  query.TimetableData
-	adv   query.ScheduleAdvanceStatus
-	focus components.Focus
+	deps    ui.Deps
+	state   components.State
+	data    query.TimetableData
+	adv     query.ScheduleAdvanceStatus
+	courses []model.CurrentCourse
+	focus   components.Focus
 
 	week                   int
 	autoInitialized        bool
@@ -161,6 +163,7 @@ func (s *Timetable) load() tea.Cmd {
 			Legacy: legacy, Scope: scope,
 			Data:    service.Timetable(options),
 			Advance: adv,
+			Courses: snap.CurrentCourses(),
 		}
 	})
 }
@@ -193,6 +196,7 @@ func (s *Timetable) Update(msg tea.Msg) (ui.Screen, tea.Cmd) {
 			}
 			s.data = payload.Data
 			s.adv = payload.Advance
+			s.courses = payload.Courses
 		case query.TimetableData:
 			s.data = payload
 		}
@@ -757,6 +761,9 @@ func (s *Timetable) renderDetailCard(th theme.Theme, width, height int) string {
 			line(t("周次", "Weeks"), orDefault(cell.Weeks, t("全学期", "Full term"))),
 			line(t("学时", "Type"), orDefault(cell.HoursType, notRec)),
 		}
+		if examWay := lookupCourseExamWay(s.courses, cell); examWay != "" {
+			lines = append(lines, line(t("考核", "Exam"), examWay))
+		}
 		if cell.CourseSeq != "" {
 			lines = append(lines, line(t("课序", "Seq"), cell.CourseSeq))
 		}
@@ -771,6 +778,53 @@ func (s *Timetable) renderDetailCard(th theme.Theme, width, height int) string {
 		Width:    width,
 		Height:   height,
 	}.Render(th)
+}
+
+func lookupCourseExamWay(courses []model.CurrentCourse, cell *model.TimetableCell) string {
+	if len(courses) == 0 || cell == nil {
+		return ""
+	}
+	name := strings.TrimSpace(cell.CourseName)
+	seq := strings.TrimSpace(cell.CourseSeq)
+	id := strings.TrimSpace(cell.CourseID)
+
+	byKey := map[string]bool{}
+	byID := map[string]bool{}
+	byName := map[string]bool{}
+	for _, c := range courses {
+		way := strings.TrimSpace(c.ExamWay)
+		if way == "" {
+			continue
+		}
+		cn := strings.TrimSpace(c.CourseName)
+		cs := strings.TrimSpace(c.CourseSeq)
+		cid := strings.TrimSpace(c.CourseID)
+		if cn == name && cs == seq {
+			byKey[way] = true
+		}
+		if id != "" && cid == id {
+			byID[way] = true
+		}
+		if cn == name {
+			byName[way] = true
+		}
+	}
+	if len(byKey) == 1 {
+		for k := range byKey {
+			return k
+		}
+	}
+	if len(byID) == 1 {
+		for k := range byID {
+			return k
+		}
+	}
+	if seq == "" && len(byName) == 1 {
+		for k := range byName {
+			return k
+		}
+	}
+	return ""
 }
 
 // renderUnarrangedBody 渲染未安排课程清单。
