@@ -165,34 +165,53 @@ struct AppStatusBannerBar: View {
 struct SessionBanner: View {
     @EnvironmentObject var app: AppState
     var body: some View {
-        if app.showSessionBanner {
+        if app.showSessionBanner && !app.showGuide {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(AppTheme.amber)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.t("登录状态已失效", "Session Expired")).font(.subheadline.weight(.semibold))
-                    Text(L10n.t("重新登录后恢复在线同步，离线缓存仍可查看", "Sign in again to resume syncing. Offline Cache remains available.")).font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.t("登录状态已失效", "Session Expired"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(L10n.t("重新登录后恢复在线同步，离线缓存仍可查看", "Sign in again to resume syncing. Offline Cache remains available."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 Button(L10n.t("重新登录", "Sign In Again")) {
                     app.isLoggedIn = false
                     app.sessionExpired = true
-                    app.showSessionBanner = false
+                    app.dismissSessionBanner()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 Button {
-                    app.showSessionBanner = false
+                    app.dismissSessionBanner()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Color.secondary.opacity(0.14), in: Circle())
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L10n.t("关闭", "Dismiss"))
             }
-            .padding(12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.leading, 12)
+            .padding(.trailing, 4)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            // 拦截横幅自身区域的触摸，避免点击边缘或空白处穿透到下层概览页右上角「更多」按钮
+            .contentShape(shape)
+            .onTapGesture {}
             .padding(.horizontal)
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }

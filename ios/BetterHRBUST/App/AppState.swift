@@ -13,10 +13,30 @@ final class AppState: ObservableObject {
     #else
     let isDemoMode = false
     #endif
+    static let sessionPromptInterval: TimeInterval = 7 * 24 * 60 * 60
+    static let sessionBannerAutoDismissSeconds: TimeInterval = 6
+
     @Published var sessionExpired = false {
         didSet { PreferenceStore.set(sessionExpired, key: "session_expired") }
     }
-    @Published var showSessionBanner = false
+    @Published var showSessionBanner = false {
+        didSet {
+            if showSessionBanner {
+                scheduleSessionBannerAutoDismiss()
+            } else {
+                cancelSessionBannerAutoDismiss()
+            }
+        }
+    }
+    private var lastLoginAt: TimeInterval = 0 {
+        didSet { PreferenceStore.defaults.set(lastLoginAt, forKey: "last_login_at") }
+    }
+    private var lastPromptAt: TimeInterval = 0 {
+        didSet { PreferenceStore.defaults.set(lastPromptAt, forKey: "last_prompt_at") }
+    }
+    private var sessionPromptDecided = false
+    private var pendingManualSessionPrompt = false
+    private var sessionBannerDismissTask: Task<Void, Never>?
     @Published var showGuide = false
     @Published var guideStep = 0
     @Published var selectedTab: AppTab = .dashboard
@@ -237,7 +257,7 @@ final class AppState: ObservableObject {
             if !isDemoMode {
                 http.restoreSession(owner: username)
                 sessionExpired = PreferenceStore.bool("session_expired")
-                showSessionBanner = sessionExpired
+                showSessionBanner = false
             }
         }
         restorePortal()
@@ -246,9 +266,7 @@ final class AppState: ObservableObject {
         applyLaunchArguments()
         http.onSessionExpired = { [weak self] in
             Task { @MainActor in
-                guard self?.isLoggedIn == true else { return }
-                self?.sessionExpired = true
-                self?.showSessionBanner = true
+                self?.handleSessionExpired()
             }
         }
         http.onVpnExpired = { [weak self] in
@@ -352,6 +370,8 @@ final class AppState: ObservableObject {
         dashboardCardOrder = DashboardCardId.parseOrder(PreferenceStore.string("dashboard_card_order"))
         dashboardHiddenItems = DashboardHiddenItems.parse(PreferenceStore.string("dashboard_hidden_items"))
         dashboardHeaderExtraHeight = CGFloat(PreferenceStore.defaults.double(forKey: "dashboard_header_extra_height"))
+        lastLoginAt = PreferenceStore.defaults.double(forKey: "last_login_at")
+        lastPromptAt = PreferenceStore.defaults.double(forKey: "last_prompt_at")
         isLoggedIn = !username.isEmpty && !studentId.isEmpty && PreferenceStore.bool("logged_in")
         #if DEBUG
         isDemoMode = PreferenceStore.bool("demo_mode")
@@ -387,6 +407,8 @@ final class AppState: ObservableObject {
         PreferenceStore.set(DashboardCardId.serializeOrder(dashboardCardOrder), key: "dashboard_card_order")
         PreferenceStore.set(DashboardHiddenItems.serialize(dashboardHiddenItems), key: "dashboard_hidden_items")
         PreferenceStore.defaults.set(Double(dashboardHeaderExtraHeight), forKey: "dashboard_header_extra_height")
+        PreferenceStore.defaults.set(lastLoginAt, forKey: "last_login_at")
+        PreferenceStore.defaults.set(lastPromptAt, forKey: "last_prompt_at")
     }
 
     func setLandscapeTheme(_ theme: LandscapeTheme) {
@@ -907,8 +929,8 @@ final class AppState: ObservableObject {
                 self.year = kept.year
                 self.term = kept.term
             }
-            self.sessionExpired = false
-            self.showSessionBanner = false
+            self.lastLoginAt = Date().timeIntervalSince1970
+            self.resetSessionPromptState()
             self.academicInitializedForStudent = ""
             if rememberPassword {
                 KeychainStore.set(password, account: "saved_password")
@@ -963,12 +985,13 @@ final class AppState: ObservableObject {
         classroomOptions = ClassroomQueryOptions()
         webTarget = nil
         lastSyncAt = nil
-        sessionExpired = false
+        lastLoginAt = 0
+        lastPromptAt = 0
+        resetSessionPromptState()
         http.forgetSession(clearCookies: false)
         #if DEBUG
         isDemoMode = false
         #endif
-        showSessionBanner = false
         selectedTab = .dashboard
         lastNonAITab = .dashboard
         showAIAssistant = false
@@ -1017,6 +1040,9 @@ final class AppState: ObservableObject {
             lastError = msg
             if manual { showSyncBanner(msg, isError: true) }
             return
+        }
+        if manual {
+            pendingManualSessionPrompt = true
         }
         gradeForecastGeneration += 1
         let forecastOwner = GradeForecastSource.account(username)
@@ -1245,8 +1271,7 @@ final class AppState: ObservableObject {
             }
 
             guard requestEpoch == timetableEpoch, isLoggedIn, examGeneration == examHistoryGeneration else { return }
-            sessionExpired = false
-            showSessionBanner = false
+            resetSessionPromptState()
             lastSyncAt = Date()
             lastError = ""
             if !warnings.isEmpty {
@@ -1264,15 +1289,83 @@ final class AppState: ObservableObject {
                     : L10n.t("教务会话已过期，请重新登录", "Academic Portal session expired. Please sign in again.")
                 lastError = msg
                 http.forgetSession()
-                sessionExpired = true
-                showSessionBanner = true
+                handleSessionExpired(manual: manual)
                 if manual { showSyncBanner(msg, isError: true) }
             } else {
+                pendingManualSessionPrompt = false
                 let msg = (error as? AcademicError)?.errorDescription ?? error.localizedDescription
                 lastError = msg
                 if manual { showSyncBanner(L10n.isEnglish ? "Sync failed: \(msg)" : "同步失败：\(msg)", isError: true) }
             }
         }
+    }
+
+    /// 冷启动离线检查：不发起任何网络请求，距上次登录 / 上次提示满 7 天时弹出一次提示横幅。
+    func checkWeeklyReLoginPrompt() {
+        guard isLoggedIn, !isDemoMode, !username.isEmpty, !studentId.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
+        let base = max(lastLoginAt, lastPromptAt)
+        if base <= 0 || (now - base) >= Self.sessionPromptInterval {
+            lastPromptAt = now
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showSessionBanner = true
+            }
+        }
+    }
+
+    /// 会话失效提示判定（对齐 Android 一周节流逻辑）。
+    /// - 手动刷新失败时无条件提示；
+    /// - 非手动刷新时，距上次登录 / 上次提示满 7 天才提示，且同一进程内本轮失效只判定一次。
+    func handleSessionExpired(manual: Bool? = nil) {
+        guard isLoggedIn, !isDemoMode else { return }
+        let isManual: Bool
+        if let manual {
+            pendingManualSessionPrompt = false
+            isManual = manual
+        } else {
+            isManual = pendingManualSessionPrompt
+            pendingManualSessionPrompt = false
+        }
+        sessionExpired = true
+        if sessionPromptDecided && !isManual { return }
+        sessionPromptDecided = true
+        let now = Date().timeIntervalSince1970
+        let base = max(lastLoginAt, lastPromptAt)
+        if isManual || base <= 0 || (now - base) >= Self.sessionPromptInterval {
+            lastPromptAt = now
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showSessionBanner = true
+            }
+        }
+    }
+
+    func dismissSessionBanner() {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            showSessionBanner = false
+        }
+    }
+
+    private func resetSessionPromptState() {
+        sessionExpired = false
+        sessionPromptDecided = false
+        pendingManualSessionPrompt = false
+        showSessionBanner = false
+    }
+
+    private func scheduleSessionBannerAutoDismiss() {
+        sessionBannerDismissTask?.cancel()
+        sessionBannerDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.sessionBannerAutoDismissSeconds * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.showSessionBanner else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                self.showSessionBanner = false
+            }
+        }
+    }
+
+    private func cancelSessionBannerAutoDismiss() {
+        sessionBannerDismissTask?.cancel()
+        sessionBannerDismissTask = nil
     }
 
     private func showSyncBanner(_ text: String, isError: Bool) {

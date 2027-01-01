@@ -92,6 +92,9 @@ struct RootView: View {
             if app.isLoggedIn { app.refreshWeek() }
         }
         .task {
+            if app.isLoggedIn && !app.isDemoMode {
+                app.checkWeeklyReLoginPrompt()
+            }
             await app.verifyATrustOnStartup()
             if app.isLoggedIn && !app.isDemoMode {
                 await app.syncAll(manual: false)

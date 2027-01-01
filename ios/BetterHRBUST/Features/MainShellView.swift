@@ -122,7 +122,10 @@ struct MainShellView: View {
         }
         .sheet(item: webBinding(inSecondary: false)) { webSheet($0) }
         .overlay(alignment: .top) {
-            SessionBanner().frame(maxWidth: 680).padding(.top, 6)
+            SessionBanner()
+                .frame(maxWidth: 680)
+                .padding(.top, 6)
+                .zIndex(100)
         }
     }
 
