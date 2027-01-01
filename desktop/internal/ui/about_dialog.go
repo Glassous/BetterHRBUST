@@ -166,11 +166,11 @@ func buildAboutLicenseTab(c *ui.Context, s *app.State, cs tokens.ColorScheme) {
 			Padding(16).
 			Gap(8).
 			Children(func() {
-				md3e.TitleText(c, "MIT License 原文", md3e.TextOptions{
+				md3e.TitleText(c, "MITNC-1.1 协议原文", md3e.TextOptions{
 					Role:       tokens.TitleSmall,
 					Emphasized: true,
 				})
-				md3e.BodyText(c, about.MITLicenseText, md3e.TextOptions{
+				md3e.BodyText(c, about.LicenseText, md3e.TextOptions{
 					Role:  tokens.BodySmall,
 					Color: cs.OnSurface,
 				})

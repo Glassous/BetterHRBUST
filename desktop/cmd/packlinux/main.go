@@ -23,7 +23,7 @@ import (
 
 const (
 	maintainer  = "Glassous <glassous@noreply.github.com>"
-	licenseName = "MIT"
+	licenseName = "LicenseRef-MITNC-1.1"
 )
 
 var (

@@ -170,7 +170,7 @@ const faqs = computed(() => t('iosDocs.faqs'))
     <div class="footer-main">
       <span>BetterHRBUST</span>
       <a href="#/">{{ t('nav.backHome') }}</a>
-      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">{{ t('common.mitLicense') }} ↗</a>
+      <a href="https://github.com/Glassous/BetterHRBUST/blob/main/LICENSE" target="_blank" rel="noopener">{{ t('common.mitLicense') }} ↗</a>
       <a :href="GITHUB_REPO" target="_blank" rel="noopener">{{ t('common.github') }} ↗</a>
       <LanguageSwitch :variant="dark ? 'dark' : 'release'" drop-up />
     </div>

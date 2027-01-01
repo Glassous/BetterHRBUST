@@ -229,7 +229,7 @@ struct MineView: View {
                     app.showGuide = true
                     app.guideStep = 0
                 }
-                toolRow(L10n.t("开源清单与许可声明", "Open Source Licenses"), subtitle: L10n.t("MIT License · 查看第三方开源组件与协议", "MIT License · Third-party libraries and notices"), icon: "doc.text.fill", tint: .secondary) {
+                toolRow(L10n.t("开源清单与许可声明", "Open Source Licenses"), subtitle: L10n.t("MITNC-1.1 · 查看第三方开源组件与协议", "MITNC-1.1 · Third-party libraries and notices"), icon: "doc.text.fill", tint: .secondary) {
                     app.openSecondary(.licenses)
                 }
             }

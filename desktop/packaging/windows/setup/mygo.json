@@ -3,7 +3,7 @@
   "slug": "betterhrbust-setup",
   "identifier": "edu.hrbust.betterhrbust.setup",
   "copyright": "© 2026 Glassous",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.1",
   "main": "github.com/Glassous/BetterHRBUST/desktop/cmd/winsetup",
   "icon": "../../../resources/icon.png",
   "out": "../../../dist/winsetup",

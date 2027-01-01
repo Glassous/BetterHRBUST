@@ -1199,7 +1199,7 @@ internal fun MineScreen(
                             MineActionRow(
                                 icon = Icons.Outlined.VerifiedUser,
                                 title = "开源清单与许可声明",
-                                subtitle = "MIT License · 查看第三方开源组件与协议",
+                                subtitle = "MITNC-1.1 · 查看第三方开源组件与协议",
                                 sharedOrigin = AppSharedOrigin.MINE_OPEN_SOURCE,
                                 onClick = onOpenSource
                             )

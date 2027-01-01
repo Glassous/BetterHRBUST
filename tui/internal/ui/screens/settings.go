@@ -293,7 +293,7 @@ func (s *Settings) buildRows() []settingRow {
 			id: "license", label: t("许可声明", "License"), kind: settingInfo,
 			value: func(config.Config) string { return about.ProjectLicense + " · " + about.ProjectCopyright },
 			apply: func(c config.Config) config.Config { return c },
-			hint:  t("按 Enter 查看 BetterHRBUST 完整 MIT License 协议原文与项目声明（", "Press Enter to view the MIT License (") + about.RepoURL + t("）", ")"),
+			hint:  t("按 Enter 查看 BetterHRBUST 完整 MITNC-1.1 协议原文与项目声明（", "Press Enter to view the MITNC-1.1 License (") + about.RepoURL + t("）", ")"),
 		},
 		{
 			id: "notices", label: t("开源清单", "Open Source"), kind: settingInfo,
@@ -724,7 +724,7 @@ func (s *Settings) openLicenseViewer() {
 		strings.Repeat("─", 48),
 		"",
 	}
-	lines = append(lines, strings.Split(about.MITLicenseText, "\n")...)
+	lines = append(lines, strings.Split(about.LicenseText, "\n")...)
 	s.viewerLines = lines
 }
 

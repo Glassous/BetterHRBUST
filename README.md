@@ -7,7 +7,7 @@
 <p align="center">现代化哈理工教务在线 · 课程表 · 成绩 GPA · 考试日程 · Web / 油猴 / Windows · macOS · Linux 桌面端 / Android / 终端</p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-red.svg" alt="License" /></a>
   <a href="./web/"><img src="https://img.shields.io/badge/Web-Vue%203-42b883.svg" alt="Web" /></a>
   <a href="./android/"><img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84.svg" alt="Android" /></a>
   <a href="./desktop/"><img src="https://img.shields.io/badge/Desktop-mygo%20%2B%20MD3E-4355B9.svg" alt="Desktop" /></a>
@@ -636,7 +636,7 @@ BetterHRBUST 建立在众多开源项目之上。以下列出直接驱动各端�
 
 ### 说明
 
-- **本项目自身**以 [MIT 许可证](./LICENSE) 开源；上述第三方组件的版权与许可条款保持不变，不因本项目许可证而变更。
+- **本项目自身**以 [MIT + No Capture License (MITNC-1.1)](./LICENSE)（`LicenseRef-MITNC-1.1`，源码可用许可）发布；上述第三方组件的版权与许可条款保持不变，不因本项目许可证而变更。
 - **桌面端与终端界面**为 Go 静态编译产物，随二进制附带 Go 运行时（BSD-3-Clause）；Android 包内含 Kotlin 标准库（Apache-2.0）。Apache-2.0 组件如附带 `NOTICE` 文件，其声明随依赖一同保留。
 - **MongoDB 与 Redis** 仅作为服务端运行依赖（Docker 镜像 / 外部服务）使用，不随本项目源码分发，请分别遵循其自身的服务端许可条款。
 - **接口探测工具**（`tools/probe/`）为零第三方依赖的 Node.js 脚本；`shared/` 的校历、资料索引与黄金用例均为本项目自制数据。

@@ -542,7 +542,7 @@ struct LicensesView: View {
                     HStack {
                         Text("BetterHRBUST iOS").font(.headline)
                         Spacer()
-                        StatusPill(text: "MIT License", color: AppTheme.brand)
+                        StatusPill(text: "MITNC-1.1", color: AppTheme.brand)
                     }
                     Text("Copyright (c) 2026 Glassous")
                         .font(.caption)

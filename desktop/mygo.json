@@ -3,7 +3,7 @@
   "slug": "betterhrbust",
   "identifier": "edu.hrbust.betterhrbust",
   "copyright": "© 2026 Glassous",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.1",
   "main": "./cmd/betterhrbust",
   "icon": "resources/icon.png",
   "urlSchemes": [

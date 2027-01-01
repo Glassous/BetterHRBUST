@@ -1148,7 +1148,7 @@ onUnmounted(() => {
   <footer class="site-footer">
     <div class="footer-main">
       <span>BetterHRBUST</span>
-      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">{{ t('common.mitLicense') }} ↗</a>
+      <a href="https://github.com/Glassous/BetterHRBUST/blob/main/LICENSE" target="_blank" rel="noopener">{{ t('common.mitLicense') }} ↗</a>
       <a href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1" target="_blank" rel="noopener">{{ t('common.contributors') }} ↗</a>
       <a :href="GITHUB_REPO" target="_blank" rel="noopener">{{ t('common.github') }} ↗</a>
       <a href="#">{{ t('common.backToTop') }} ↑</a>

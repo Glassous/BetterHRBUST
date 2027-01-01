@@ -112,7 +112,7 @@ const server = createServer((req, res) => {
         assert.equal(positions.join(''), 'RLRLRLR', '展示的图片必须左右交替');
       }
       assert.ok(await page.locator('a[href="https://github.com/Glassous/BetterHRBUST/graphs/contributors?all=1"]').isVisible());
-      assert.ok(await page.locator('a[href="https://opensource.org/license/mit"]').isVisible());
+      assert.ok(await page.locator('a[href="https://github.com/Glassous/BetterHRBUST/blob/main/LICENSE"]').isVisible());
       assert.ok(await page.locator('a[href="https://beian.miit.gov.cn/"]').isVisible());
       assert.ok(await page.locator('a.beian-gongan img[src*="beian-gongan.png"]').isVisible());
       assert.equal(await page.locator('.feature-copy .tags').filter({ hasText: '每周课表' }).count(), 0);

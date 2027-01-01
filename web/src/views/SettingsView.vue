@@ -74,7 +74,7 @@
             target="_blank"
             rel="noopener noreferrer"
             class="font-semibold text-[var(--md-sys-color-primary)] underline decoration-[var(--app-color-primary-border)] underline-offset-2 hover:decoration-[var(--md-sys-color-primary)] transition-colors"
-          >MIT License</a> {{ t('settings.aboutLicenseAfter') }}
+          >MITNC-1.1</a> {{ t('settings.aboutLicenseAfter') }}
         </p>
         <div class="pt-1.5 flex flex-wrap items-center gap-2.5">
           <a
