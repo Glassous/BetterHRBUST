@@ -8,6 +8,20 @@
 
 主线 9f2a1ea 已将桌面节日图片从 4.49 MB 压至 1.40 MB，新增引导图 0.81 MB。Android 的 app/src/main/res 从 v1.8.0 的 0.46 MB 增至 v1.9.1 的 8.44 MB，主线已降至 5.01 MB。这里统计 Git 跟踪的资源文件，无法直接换算 APK 体积。Android release 已启用代码和资源裁剪，本次保留原图和各密度资源。
 
+## 第三轮 · Zstd 压缩与 Windows 安装提速
+
+以 v2.4.0 主线 `dd9e3ebe` 为基线，在 Windows amd64 本机实测（`BetterHRBUST.exe` 26.82 MB、`BetterHRBUSTCLI.exe` 21.49 MB、`SetupStub.exe` 14.17 MB → 14.30 MB）。
+
+| Windows amd64 | 安装包体积 | 负载解压写入（GUI + CLI/TUI + 卸载器） | 停止旧进程 | 创建快捷方式 |
+| --- | ---: | ---: | ---: | ---: |
+| 改造前（XZ `-6e`，未缓冲串行 + PowerShell / taskkill / CLI 子进程） | 29.58 MB | 137.1 s（2m17s） | 2.17 s | 2.80 s |
+| 改造后（Zstd `-19`，256 KB 缓冲 + 3 路并行 + 原生 Win32 / COM / 进程内 PATH） | 30.86 MB（+1.28 MB） | 0.19 s（180–190 ms） | 11.5 ms | 184 ms |
+
+- 原先安装慢的主因是 `setupzip` 将 `archive/zip` 未缓冲的 `SectionReader` 直接传给纯 Go `ulikunitz/xz`，在 Windows 下退化为每字节一次 `ReadAt`（3 次内核系统调用），解压 15.40 MB 压缩数据触发约 1,540 万次 `ReadFile`，耗时超过 2 分钟，同时拖慢 `packsetup` 的打包后校验。
+- `packsetup` 现改为 ZIP Method 93（Zstandard）：构建机优先调用 `PATH` 中的 `zstd -19 -T0 -c`，缺失时自动回退至纯 Go `klauspost/compress/zstd`（`SpeedBestCompression`）；安装端使用 256 KB 读写缓冲并以 3 路并发写入主程序、终端入口（CLI/TUI 硬链接）与 `Uninstall.exe`，同时按已写字节平滑刷新进度条。
+- `wininstall` 移除了安装/卸载路径中的外部进程依赖：`KillRunning` 改用 Win32 进程快照 API，`CreateShortcuts` 改用原生 COM（`IShellLinkW` + `IPersistFile`），`InstallPath` / `RemovePath` 改为进程内直接更新注册表并广播环境变量变更，且快捷方式、注册表与 PATH 写入在文件落盘后并行执行。
+- 卸载防呆升级为「注册安装清单 + 定向卸载」：安装时在卸载注册表项登记 `InstalledFiles`、`InstalledShortcuts`、`InstalledPathScope`；卸载时优先按注册目录与清单严格校验后定向删除（拒绝越界、绝对路径、目录与符号链接，无清单旧版回退固定白名单），同时为静默 `/S /D=` 补齐目录防呆并为 `BETTERHRBUST_DATA_DIR` 清空增加系统/用户目录保护。
+
 ## 第二轮 · 共用安装与卸载程序
 
 以第一轮提交 ff2ebd7 为基线。两个架构均使用相同的 2.0.0 版本参数、原生 xz 和 Linux 交叉构建环境。全选安装占用按硬链接可用计算。

@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 	"github.com/Glassous/BetterHRBUST/desktop/internal/wininstall"
@@ -26,8 +29,61 @@ type installOp struct {
 	Run   func() error
 }
 
-func (p installPlan) ops(payload *setupzip.Payload, warn *string) []installOp {
-	ops := []installOp{
+type stepReporter func(index int, status stepStatus, fraction float64, text string)
+
+func (p installPlan) stepTitles() []string {
+	titles := []string{
+		"准备安装目录",
+		"停止正在运行的程序",
+	}
+	if p.hasLegacy() {
+		titles = append(titles, "移除旧版 Tauri 安装")
+	}
+	titles = append(titles,
+		"写入程序与卸载文件",
+		"创建快捷方式",
+		"注册应用信息",
+	)
+	if p.AddPath && (p.CLI || p.TUI) {
+		titles = append(titles, "配置命令行 PATH")
+	}
+	return titles
+}
+
+func (p installPlan) hasLegacy() bool {
+	return p.Legacy != nil && p.Legacy.Uninstaller != "" && !wininstall.SamePath(p.Legacy.Dir, p.Dir)
+}
+
+func (p installPlan) run(payload *setupzip.Payload, report stepReporter) (string, error) {
+	const (
+		preEnd     = 0.10
+		extractEnd = 0.78
+	)
+
+	var (
+		reportMu sync.Mutex
+		warnMu   sync.Mutex
+		warnings []string
+	)
+	emit := func(index int, status stepStatus, fraction float64, text string) {
+		if report == nil {
+			return
+		}
+		reportMu.Lock()
+		report(index, status, fraction, text)
+		reportMu.Unlock()
+	}
+	addWarn := func(msg string) {
+		msg = strings.TrimSpace(msg)
+		if msg == "" {
+			return
+		}
+		warnMu.Lock()
+		warnings = append(warnings, msg)
+		warnMu.Unlock()
+	}
+
+	preOps := []installOp{
 		{Title: "准备安装目录", Run: func() error {
 			if err := os.MkdirAll(p.Dir, 0o755); err != nil {
 				return fmt.Errorf("无法创建安装目录：%w", err)
@@ -39,58 +95,119 @@ func (p installPlan) ops(payload *setupzip.Payload, warn *string) []installOp {
 			return nil
 		}},
 	}
-	if p.Legacy != nil && p.Legacy.Uninstaller != "" && !wininstall.SamePath(p.Legacy.Dir, p.Dir) {
+	if p.hasLegacy() {
 		legacy := p.Legacy
-		ops = append(ops, installOp{Title: "移除旧版 Tauri 安装", Run: func() error {
+		preOps = append(preOps, installOp{Title: "移除旧版 Tauri 安装", Run: func() error {
 			return wininstall.UninstallLegacy(legacy)
 		}})
 	}
-	ops = append(ops, installOp{Title: "写入程序文件", Run: func() error {
-		if err := payload.Extract(wininstall.AppName+".exe", p.Dir); err != nil {
-			return err
+
+	for i, op := range preOps {
+		startFrac := preEnd * float64(i) / float64(len(preOps))
+		endFrac := preEnd * float64(i+1) / float64(len(preOps))
+		emit(i, stepActive, startFrac, op.Title)
+		if err := op.Run(); err != nil {
+			emit(i, stepFailed, startFrac, op.Title)
+			return strings.Join(warnings, "；"), err
 		}
-		return payload.InstallTerminals(p.Dir, p.CLI, p.TUI)
-	}})
-	ops = append(ops, installOp{Title: "写入卸载程序", Run: func() error {
-		return payload.Extract(setupzip.Uninstaller, p.Dir)
-	}})
-	ops = append(ops, installOp{Title: "创建快捷方式", Run: func() error {
-		return wininstall.CreateShortcuts(p.Scope, p.Dir, p.DesktopShortcut)
-	}})
-	ops = append(ops, installOp{Title: "注册应用信息", Run: func() error {
-		if err := wininstall.WriteUninstallEntry(p.Scope, p.Dir, version); err != nil {
-			return err
+		emit(i, stepDone, endFrac, op.Title)
+	}
+
+	extractIdx := len(preOps)
+	const extractTitle = "写入程序与卸载文件"
+	emit(extractIdx, stepActive, preEnd, extractTitle)
+
+	var lastTick time.Time
+	onExtractProgress := func(written, total int64) {
+		if report == nil || total <= 0 {
+			return
 		}
-		if err := wininstall.RegisterURLProtocol(p.Scope, filepath.Join(p.Dir, wininstall.AppName+".exe")); err != nil {
-			*warn = "自定义协议注册失败：" + err.Error()
+		now := time.Now()
+		if written < total && !lastTick.IsZero() && now.Sub(lastTick) < 40*time.Millisecond {
+			return
 		}
-		return nil
-	}})
+		lastTick = now
+		frac := preEnd + (extractEnd-preEnd)*float64(written)/float64(total)
+		emit(extractIdx, stepActive, frac, extractTitle)
+	}
+	if err := payload.InstallFiles(p.Dir, p.CLI, p.TUI, onExtractProgress); err != nil {
+		emit(extractIdx, stepFailed, preEnd, extractTitle)
+		return strings.Join(warnings, "；"), err
+	}
+	emit(extractIdx, stepDone, extractEnd, extractTitle)
+
+	manifest := wininstall.InstallManifest{
+		Files:       wininstall.ManifestFiles(p.CLI, p.TUI),
+		Shortcuts:   wininstall.ShortcutPaths(p.Scope, p.DesktopShortcut),
+		HasManifest: true,
+	}
+	if p.AddPath && (p.CLI || p.TUI) {
+		manifest.PathScope = p.Scope.Normalize()
+	}
+
+	postOps := []installOp{
+		{Title: "创建快捷方式", Run: func() error {
+			return wininstall.CreateShortcuts(p.Scope, p.Dir, p.DesktopShortcut)
+		}},
+		{Title: "注册应用信息", Run: func() error {
+			if err := wininstall.WriteUninstallEntry(p.Scope, p.Dir, version, manifest); err != nil {
+				return err
+			}
+			if err := wininstall.RegisterURLProtocol(p.Scope, filepath.Join(p.Dir, wininstall.AppName+".exe")); err != nil {
+				addWarn("自定义协议注册失败：" + err.Error())
+			}
+			return nil
+		}},
+	}
 	if p.AddPath && (p.CLI || p.TUI) {
 		scope := p.Scope
 		dir := p.Dir
-		ops = append(ops, installOp{Title: "配置命令行 PATH", Run: func() error {
+		postOps = append(postOps, installOp{Title: "配置命令行 PATH", Run: func() error {
 			if err := wininstall.InstallPath(scope, dir); err != nil {
 				// PATH 写入失败不影响程序本体，作为提示保留。
-				*warn = err.Error()
+				addWarn(err.Error())
 			}
 			return nil
 		}})
 	}
-	return ops
-}
 
-func runOps(ops []installOp, report func(index int, status stepStatus, fraction float64, text string)) error {
-	total := len(ops)
-	for i, op := range ops {
-		report(i, stepActive, float64(i)/float64(total), op.Title)
-		if err := op.Run(); err != nil {
-			report(i, stepFailed, float64(i)/float64(total), op.Title)
-			return err
-		}
-		report(i, stepDone, float64(i+1)/float64(total), op.Title)
+	const postStatus = "配置快捷方式与系统信息"
+	postBase := extractIdx + 1
+	for i := range postOps {
+		emit(postBase+i, stepActive, extractEnd, postStatus)
 	}
-	return nil
+
+	var (
+		wg        sync.WaitGroup
+		stateMu   sync.Mutex
+		doneCount int
+		firstErr  error
+	)
+	wg.Add(len(postOps))
+	for i, op := range postOps {
+		go func(idx int, task installOp) {
+			defer wg.Done()
+			err := task.Run()
+
+			stateMu.Lock()
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				frac := extractEnd + (1-extractEnd)*float64(doneCount)/float64(len(postOps))
+				stateMu.Unlock()
+				emit(idx, stepFailed, frac, task.Title)
+				return
+			}
+			doneCount++
+			frac := extractEnd + (1-extractEnd)*float64(doneCount)/float64(len(postOps))
+			stateMu.Unlock()
+			emit(idx, stepDone, frac, postStatus)
+		}(postBase+i, op)
+	}
+	wg.Wait()
+
+	return strings.Join(warnings, "；"), firstErr
 }
 
 func (s *State) startInstall() {
@@ -110,12 +227,10 @@ func (s *State) startInstall() {
 		DesktopShortcut: s.DesktopShortcut,
 		Legacy:          s.Legacy,
 	}
-	warn := ""
-	ops := plan.ops(s.payload, &warn)
-
-	steps := make([]installStep, len(ops))
-	for i, op := range ops {
-		steps[i] = installStep{Title: op.Title}
+	titles := plan.stepTitles()
+	steps := make([]installStep, len(titles))
+	for i, title := range titles {
+		steps[i] = installStep{Title: title}
 	}
 
 	s.Installing = true
@@ -128,12 +243,14 @@ func (s *State) startInstall() {
 	s.Scroll.Y = 0
 
 	go func() {
-		err := runOps(ops, func(index int, status stepStatus, fraction float64, text string) {
+		warn, err := plan.run(s.payload, func(index int, status stepStatus, fraction float64, text string) {
 			s.update(func() {
 				if index >= 0 && index < len(s.Steps) {
 					s.Steps[index].Status = status
 				}
-				s.Progress = fraction
+				if fraction > s.Progress {
+					s.Progress = fraction
+				}
 				s.Status = text
 			})
 		})

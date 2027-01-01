@@ -110,8 +110,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if (Test-Path release-out) { Remove-Item release-out -Recurse -Force }
-          if (Test-Path 'C:\msys64\usr\bin\xz.exe') {
-            $env:PATH += ';C:\msys64\usr\bin'
+          if (-not (Get-Command zstd -ErrorAction SilentlyContinue)) {
+            foreach ($dir in @('C:\msys64\usr\bin', 'C:\msys64\ucrt64\bin', 'C:\msys64\mingw64\bin')) {
+              if (Test-Path (Join-Path $dir 'zstd.exe')) {
+                $env:PATH += ";$dir"
+                break
+              }
+            }
           }
           & ./packaging/windows/build-installer.ps1 `
             -AppVersion "$env:APP_VERSION" `

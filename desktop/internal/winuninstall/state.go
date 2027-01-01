@@ -26,6 +26,7 @@ type State struct {
 
 	Dir       string
 	Scope     wininstall.Scope
+	Manifest  wininstall.InstallManifest
 	ClearData bool
 
 	Progress float64
@@ -98,10 +99,14 @@ func (s *State) runUninstall(step func(float64, string)) error {
 	wininstall.KillRunning()
 
 	step(0.36, "正在移除 PATH 与环境配置…")
-	wininstall.RemovePath(s.Scope, s.Dir)
+	if !s.Manifest.HasManifest {
+		wininstall.RemovePath(s.Scope, s.Dir)
+	} else if s.Manifest.PathScope != "" {
+		wininstall.RemovePath(s.Manifest.PathScope, s.Dir)
+	}
 
 	step(0.48, "正在删除程序文件…")
-	if err := wininstall.RemovePrograms(s.Dir); err != nil {
+	if err := wininstall.RemoveRegisteredPrograms(s.Dir, s.Manifest); err != nil {
 		return err
 	}
 	if s.ClearData {
@@ -110,8 +115,8 @@ func (s *State) runUninstall(step func(float64, string)) error {
 	}
 
 	step(0.72, "正在移除快捷方式与注册信息…")
-	wininstall.RemoveShortcuts()
-	wininstall.RemoveUninstallEntry()
+	wininstall.RemoveRegisteredShortcuts(s.Manifest)
+	wininstall.RemoveUninstallEntryForDir(s.Scope, s.Dir)
 	wininstall.RemoveStartupEntries()
 
 	step(0.96, "正在清理安装目录…")

@@ -19,21 +19,33 @@ import (
 
 // Run 仅由已验证的 Uninstall.exe 调用，安装器和卸载器共享提权入口。
 func Run(version, exe string, quiet, clearData bool) {
-	info := wininstall.ExistingInstall()
 	dir := filepath.Dir(exe)
+	info := wininstall.FindInstallForDir(dir)
 	scope := wininstall.ScopeUser
+	var manifest wininstall.InstallManifest
+
 	// An uninstaller copied out of its installation must never clean another directory.
 	if info != nil {
-		if !wininstall.SamePath(dir, info.Dir) {
+		scope = info.Scope.Normalize()
+		manifest = info.Manifest
+	} else {
+		if other := wininstall.ExistingInstall(); other != nil && !wininstall.SamePath(dir, other.Dir) {
+			checkPath := other.Uninstaller
+			if checkPath == "" {
+				checkPath = filepath.Join(other.Dir, wininstall.AppName+".exe")
+			}
+			if _, err := os.Lstat(checkPath); err == nil {
+				invalidLocation(quiet)
+				return
+			}
+		}
+		if st, err := os.Lstat(filepath.Join(dir, wininstall.AppName+".exe")); err != nil || !st.Mode().IsRegular() {
 			invalidLocation(quiet)
 			return
 		}
-		scope = info.Scope.Normalize()
-	} else if st, err := os.Stat(filepath.Join(dir, wininstall.AppName+".exe")); err != nil || !st.Mode().IsRegular() {
-		invalidLocation(quiet)
-		return
+		scope = wininstall.InferScopeForDir(dir)
 	}
-	state := &State{Dir: dir, Scope: scope, ClearData: quiet && clearData}
+	state := &State{Dir: dir, Scope: scope, Manifest: manifest, ClearData: quiet && clearData}
 	if quiet {
 		if err := state.runUninstall(nil); err != nil {
 			os.Exit(1)

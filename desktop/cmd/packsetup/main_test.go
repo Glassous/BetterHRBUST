@@ -72,9 +72,9 @@ func TestInstall(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			i := bytes.Index(raw, []byte("\xfd7zXZ"))
+			i := bytes.Index(raw, []byte{0x28, 0xb5, 0x2f, 0xfd})
 			if i < 0 {
-				t.Fatal("missing XZ")
+				t.Fatal("missing Zstd frame")
 			}
 			raw[i] ^= 1
 			bad := filepath.Join(dir, "bad.exe")
@@ -92,6 +92,43 @@ func TestInstall(t *testing.T) {
 			if b, err := os.ReadFile(filepath.Join(dir, "BetterHRBUST.exe")); err != nil || string(b) != "gui" {
 				t.Fatal("lost installed app")
 			}
+
+			// Verify parallel InstallFiles matches sequential extraction and reports progress.
+			parDir := t.TempDir()
+			var lastWritten, lastTotal int64
+			if err := p.InstallFiles(parDir, true, true, func(written, total int64) {
+				if written > lastWritten {
+					lastWritten = written
+				}
+				lastTotal = total
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if lastTotal != p.TotalSize(true) || lastWritten != lastTotal {
+				t.Fatalf("unexpected progress: %d / %d (want %d)", lastWritten, lastTotal, p.TotalSize(true))
+			}
+			for _, tc := range []struct {
+				name string
+				want string
+			}{
+				{"BetterHRBUST.exe", "gui"},
+				{"BetterHRBUSTCLI.exe", "terminal"},
+				{"BetterHRBUSTTUI.exe", "terminal"},
+			} {
+				got, err := os.ReadFile(filepath.Join(parDir, tc.name))
+				if err != nil || string(got) != tc.want {
+					t.Fatalf("parallel %s: got %q err %v", tc.name, got, err)
+				}
+			}
+			parUninst, err := setupzip.Open(filepath.Join(parDir, setupzip.Uninstaller))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !parUninst.IsUninstaller() {
+				parUninst.Close()
+				t.Fatal("parallel uninstaller missing role")
+			}
+			parUninst.Close()
 		})
 	}
 }

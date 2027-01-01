@@ -140,12 +140,21 @@ func runSilent(p *setupzip.Payload) int {
 		scope = existing.Scope.Normalize()
 	}
 	dir := dirFromArgs()
+	existingDir := ""
+	if existing != nil {
+		existingDir = existing.Dir
+	}
 	if dir == "" {
 		dir = wininstall.DefaultDir(scope)
 		if existing != nil {
 			dir = existing.Dir
 		}
 	}
+	normalizedDir, err := wininstall.NormalizeInstallDir(dir, existingDir)
+	if err != nil {
+		return 1
+	}
+	dir = normalizedDir
 	plan := installPlan{
 		Scope:           scope,
 		Dir:             dir,
@@ -155,9 +164,7 @@ func runSilent(p *setupzip.Payload) int {
 		DesktopShortcut: false,
 		Legacy:          wininstall.DetectLegacy(),
 	}
-	warn := ""
-	ops := plan.ops(p, &warn)
-	if err := runOps(ops, func(int, stepStatus, float64, string) {}); err != nil {
+	if _, err := plan.run(p, nil); err != nil {
 		return 1
 	}
 	return 0

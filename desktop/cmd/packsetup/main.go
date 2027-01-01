@@ -1,4 +1,4 @@
-// Command packsetup appends a ZIP with one shared terminal binary to the Windows installer.
+// Command packsetup appends a Zstandard-compressed ZIP with one shared terminal binary to the Windows installer.
 package main
 
 import (
@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/ulikunitz/xz"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/Glassous/BetterHRBUST/desktop/internal/setupzip"
 )
@@ -85,8 +85,8 @@ func add(z *zip.Writer, name string, f *os.File) error {
 		return err
 	}
 	src := io.TeeReader(f, crc)
-	if path, err := exec.LookPath("xz"); err == nil {
-		cmd := exec.Command(path, "-6e", "-T1", "-c")
+	if path, err := exec.LookPath("zstd"); err == nil {
+		cmd := exec.Command(path, "-19", "-T0", "-c")
 		cmd.Stdin = src
 		cmd.Stdout = &buf
 		cmd.Stderr = os.Stderr
@@ -94,11 +94,12 @@ func add(z *zip.Writer, name string, f *os.File) error {
 			return err
 		}
 	} else {
-		w, err := xz.NewWriter(&buf)
+		w, err := zstd.NewWriter(&buf, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
 		if err != nil {
 			return err
 		}
 		if _, err := io.Copy(w, src); err != nil {
+			_ = w.Close()
 			return err
 		}
 		if err := w.Close(); err != nil {
@@ -106,7 +107,7 @@ func add(z *zip.Writer, name string, f *os.File) error {
 		}
 	}
 	w, err := z.CreateRaw(&zip.FileHeader{
-		Name: name, Method: setupzip.MethodXZ, ReaderVersion: 63, CreatorVersion: 63,
+		Name: name, Method: setupzip.MethodZstd, ReaderVersion: 63, CreatorVersion: 63,
 		CRC32: crc.Sum32(), UncompressedSize64: uint64(info.Size()), CompressedSize64: uint64(buf.Len()),
 	})
 	if err != nil {

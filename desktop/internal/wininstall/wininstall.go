@@ -5,13 +5,16 @@
 package wininstall
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -24,39 +27,20 @@ const (
 	// Publisher 写入卸载信息。
 	Publisher = "Glassous"
 
-	uninstallKey       = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + AppID
-	uninstallKeyWow    = `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\` + AppID
-	legacyKey          = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + AppName
-	legacyKeyWow       = `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\` + AppName
-	runKey             = `Software\Microsoft\Windows\CurrentVersion\Run`
-	startupApprovedKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
+	uninstallKey         = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + AppID
+	uninstallKeyWow      = `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\` + AppID
+	legacyKey            = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + AppName
+	legacyKeyWow         = `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\` + AppName
+	runKey               = `Software\Microsoft\Windows\CurrentVersion\Run`
+	startupApprovedKey   = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
+	userEnvSubkey        = `Environment`
+	machineEnvSubkey     = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+	pathValueName        = `Path`
+	maxPathChars         = 32767
+	regInstalledFiles    = "InstalledFiles"
+	regInstalledLinks    = "InstalledShortcuts"
+	regInstalledPathMode = "InstalledPathScope"
 )
-
-// Scope 是安装范围：当前用户或全部用户。
-type Scope string
-
-const (
-	// ScopeUser 安装到 %LOCALAPPDATA%\Programs，并写入 HKCU。
-	ScopeUser Scope = "user"
-	// ScopeAll 安装到 %ProgramFiles%，并写入 HKLM。
-	ScopeAll Scope = "all"
-)
-
-// Normalize 将任意输入归一到合法的安装范围。
-func (s Scope) Normalize() Scope {
-	if s == ScopeAll {
-		return ScopeAll
-	}
-	return ScopeUser
-}
-
-// PathScope 返回 CLI/TUI 的 path 子命令使用的 --scope 值。
-func (s Scope) PathScope() string {
-	if s.Normalize() == ScopeAll {
-		return "machine"
-	}
-	return "user"
-}
 
 func (s Scope) root() registry.Key {
 	if s.Normalize() == ScopeAll {
@@ -65,12 +49,13 @@ func (s Scope) root() registry.Key {
 	return registry.CURRENT_USER
 }
 
-// Install 描述一次已注册的安装。
+// Install 描述一次已注册的安装及其卸载清单。
 type Install struct {
 	Scope       Scope
 	Dir         string
 	Version     string
 	Uninstaller string
+	Manifest    InstallManifest
 }
 
 // DefaultDir 返回某一安装范围的默认目录。
@@ -118,6 +103,44 @@ func exeFromCommand(cmd string) string {
 	return cmd
 }
 
+func readStrings(root registry.Key, keyPath, name string) ([]string, bool) {
+	k, err := registry.OpenKey(root, keyPath, registry.QUERY_VALUE)
+	if err != nil {
+		return nil, false
+	}
+	defer k.Close()
+	vals, _, err := k.GetStringsValue(name)
+	if err != nil {
+		return nil, false
+	}
+	out := make([]string, 0, len(vals))
+	for _, v := range vals {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out, true
+}
+
+func readManifest(root registry.Key, keyPath string) InstallManifest {
+	files, hasFiles := readStrings(root, keyPath, regInstalledFiles)
+	shortcuts, _ := readStrings(root, keyPath, regInstalledLinks)
+	rawScope := strings.TrimSpace(readString(root, keyPath, regInstalledPathMode))
+	var pathScope Scope
+	switch strings.ToLower(rawScope) {
+	case string(ScopeUser):
+		pathScope = ScopeUser
+	case string(ScopeAll), "machine":
+		pathScope = ScopeAll
+	}
+	return InstallManifest{
+		Files:       files,
+		Shortcuts:   shortcuts,
+		PathScope:   pathScope,
+		HasManifest: hasFiles,
+	}
+}
+
 func readInstall(root registry.Key, scope Scope, keyPath string) *Install {
 	location := readString(root, keyPath, "InstallLocation")
 	uninstaller := exeFromCommand(readString(root, keyPath, "UninstallString"))
@@ -135,6 +158,7 @@ func readInstall(root registry.Key, scope Scope, keyPath string) *Install {
 		Dir:         filepath.Clean(location),
 		Version:     readString(root, keyPath, "DisplayVersion"),
 		Uninstaller: uninstaller,
+		Manifest:    readManifest(root, keyPath),
 	}
 }
 
@@ -144,6 +168,34 @@ func ExistingInstall() *Install {
 		return i
 	}
 	return readInstall(registry.CURRENT_USER, ScopeUser, uninstallKey)
+}
+
+// FindInstallForDir 在 HKLM 与 HKCU 中查找 InstallLocation 与 dir 匹配的已注册安装，
+// 避免机器上同时存在系统级残留与用户级安装时误判位置不匹配。
+func FindInstallForDir(dir string) *Install {
+	for _, entry := range []struct {
+		root  registry.Key
+		scope Scope
+	}{
+		{registry.LOCAL_MACHINE, ScopeAll},
+		{registry.CURRENT_USER, ScopeUser},
+	} {
+		if i := readInstall(entry.root, entry.scope, uninstallKey); i != nil && SamePath(i.Dir, dir) {
+			return i
+		}
+	}
+	return nil
+}
+
+// InferScopeForDir 在注册表信息丢失时的兜底场景下，根据目录位置推断安装范围。
+func InferScopeForDir(dir string) Scope {
+	for _, envName := range []string{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"} {
+		base := strings.TrimSpace(os.Getenv(envName))
+		if base != "" && (SamePath(dir, base) || isAncestorPath(base, dir)) {
+			return ScopeAll
+		}
+	}
+	return ScopeUser
 }
 
 // DetectLegacy 探测旧版 Tauri 安装（含 32 位注册表视图与默认目录兜底）。
@@ -184,8 +236,10 @@ func SamePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
-// WriteUninstallEntry 写入「应用和功能」中的卸载信息。
-func WriteUninstallEntry(scope Scope, dir, version string) error {
+// WriteUninstallEntry 写入「应用和功能」中的卸载信息与本次安装的定向卸载清单。
+func WriteUninstallEntry(scope Scope, dir, version string, manifest InstallManifest) error {
+	prev := readManifest(scope.root(), uninstallKey)
+
 	k, _, err := registry.CreateKey(scope.root(), uninstallKey, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
 		return fmt.Errorf("打开卸载注册表项失败：%w", err)
@@ -214,10 +268,47 @@ func WriteUninstallEntry(scope Scope, dir, version string) error {
 			return fmt.Errorf("写入 %s 失败：%w", name, err)
 		}
 	}
+
+	files := manifest.Files
+	if len(files) == 0 {
+		files = ManifestFiles(true, true)
+	}
+	if err := k.SetStringsValue(regInstalledFiles, files); err != nil {
+		return fmt.Errorf("写入 %s 失败：%w", regInstalledFiles, err)
+	}
+
+	// 升级安装时若之前创建过仍存在的快捷方式（例如旧版勾选过桌面图标），保留进清单以免卸载遗留。
+	var stillExistingPrevLinks []string
+	for _, oldLink := range prev.Shortcuts {
+		if st, err := os.Lstat(oldLink); err == nil && st.Mode().IsRegular() {
+			stillExistingPrevLinks = append(stillExistingPrevLinks, oldLink)
+		}
+	}
+	shortcuts := mergeUniquePaths(manifest.Shortcuts, stillExistingPrevLinks)
+	if err := k.SetStringsValue(regInstalledLinks, shortcuts); err != nil {
+		return fmt.Errorf("写入 %s 失败：%w", regInstalledLinks, err)
+	}
+
+	pathScope := manifest.PathScope
+	if pathScope == "" && prev.PathScope != "" && dirInScopePath(prev.PathScope, dir) {
+		pathScope = prev.PathScope
+	}
+	if err := k.SetStringValue(regInstalledPathMode, string(pathScope)); err != nil {
+		return fmt.Errorf("写入 %s 失败：%w", regInstalledPathMode, err)
+	}
 	return nil
 }
 
-// RemoveUninstallEntry 删除两种范围的卸载注册表项。
+func dirInScopePath(scope Scope, dir string) bool {
+	root, subkey, label := pathRegLocation(scope)
+	existing, _, found, err := readRegPath(root, subkey, label)
+	if err != nil || !found {
+		return false
+	}
+	_, matched := removePath(existing, dir)
+	return matched
+}
+
 // RemoveUninstallEntry 清理所有安装范围下的卸载注册表项与自定义协议注册。
 func RemoveUninstallEntry() {
 	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
@@ -226,6 +317,24 @@ func RemoveUninstallEntry() {
 		}
 	}
 	UnregisterURLProtocol()
+}
+
+// RemoveUninstallEntryForDir 仅清理与 dir 匹配（或当前作用域对应）的卸载注册表项与协议注册，
+// 避免卸载用户级安装时误删另一套独立存在的系统级安装记录。
+func RemoveUninstallEntryForDir(scope Scope, dir string) {
+	targetRoot := scope.root()
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		for _, key := range []string{uninstallKey, uninstallKeyWow} {
+			loc := readString(root, key, "InstallLocation")
+			if loc == "" || SamePath(loc, dir) {
+				_ = registry.DeleteKey(root, key)
+			}
+		}
+	}
+	unregisterURLProtocolForRoot(targetRoot)
+	if ExistingInstall() == nil {
+		UnregisterURLProtocol()
+	}
 }
 
 // RegisterURLProtocol 注册 betterhrbust:// 自定义 URL Scheme。
@@ -257,14 +366,18 @@ func RegisterURLProtocol(scope Scope, exePath string) error {
 	return cmdKey.SetStringValue("", fmt.Sprintf(`"%s" "%%1"`, exePath))
 }
 
+func unregisterURLProtocolForRoot(root registry.Key) {
+	_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open\command`)
+	_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open`)
+	_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell`)
+	_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\DefaultIcon`)
+	_ = registry.DeleteKey(root, `Software\Classes\betterhrbust`)
+}
+
 // UnregisterURLProtocol 清理 betterhrbust:// 自定义 URL Scheme 注册。
 func UnregisterURLProtocol() {
 	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
-		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open\command`)
-		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell\open`)
-		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\shell`)
-		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust\DefaultIcon`)
-		_ = registry.DeleteKey(root, `Software\Classes\betterhrbust`)
+		unregisterURLProtocolForRoot(root)
 	}
 }
 
@@ -311,65 +424,7 @@ func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
-func psQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-// CreateShortcuts 创建开始菜单快捷方式，并按需创建桌面快捷方式。
-func CreateShortcuts(scope Scope, dir string, desktop bool) error {
-	target := filepath.Join(dir, AppName+".exe")
-	var lines []string
-	lines = append(lines, "$ErrorActionPreference = 'Stop'")
-	lines = append(lines, "$ws = New-Object -ComObject WScript.Shell")
-	lines = append(lines, "function New-Shortcut([string]$path, [string]$target) {")
-	lines = append(lines, "  $link = $ws.CreateShortcut($path)")
-	lines = append(lines, "  $link.TargetPath = $target")
-	lines = append(lines, "  $link.WorkingDirectory = Split-Path -Parent $target")
-	lines = append(lines, "  $link.IconLocation = $target + ',0'")
-	lines = append(lines, "  $link.Save()")
-	lines = append(lines, "}")
-
-	startPath := filepath.Join(startMenuDir(scope), AppName+".lnk")
-	lines = append(lines, "New-Item -ItemType Directory -Force -Path "+psQuote(filepath.Dir(startPath))+" | Out-Null")
-	lines = append(lines, "New-Shortcut "+psQuote(startPath)+" "+psQuote(target))
-	if desktop {
-		desktopPath := filepath.Join(desktopDir(scope), AppName+".lnk")
-		lines = append(lines, "New-Shortcut "+psQuote(desktopPath)+" "+psQuote(target))
-	}
-	return runPowerShell(lines)
-}
-
-func runPowerShell(lines []string) error {
-	script := strings.Join(lines, "\r\n") + "\r\n"
-	f, err := os.CreateTemp("", "betterhrbust-*.ps1")
-	if err != nil {
-		return err
-	}
-	path := f.Name()
-	defer os.Remove(path)
-	// Windows PowerShell 5.1 需要 BOM 才能正确读取含中文的 UTF-8 脚本。
-	if _, err := f.WriteString("\ufeff" + script); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path)
-	hideWindow(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg == "" {
-			msg = err.Error()
-		}
-		return fmt.Errorf("创建快捷方式失败：%s", msg)
-	}
-	return nil
-}
-
-// RemoveShortcuts 删除用户与公共位置中的快捷方式（尽力而为）。
+// RemoveShortcuts 删除用户与公共位置中的标准快捷方式（兼容无清单旧版安装）。
 func RemoveShortcuts() {
 	for _, path := range []string{
 		filepath.Join(startMenuDir(ScopeUser), AppName+".lnk"),
@@ -377,54 +432,159 @@ func RemoveShortcuts() {
 		filepath.Join(desktopDir(ScopeUser), AppName+".lnk"),
 		filepath.Join(desktopDir(ScopeAll), AppName+".lnk"),
 	} {
-		_ = os.Remove(path)
+		removeShortcutFile(path)
 	}
 }
 
-// KillRunning 结束可能占用安装目录的程序与终端工具。
+// RemoveRegisteredShortcuts 按注册清单定向删除 .lnk 快捷方式；旧版无清单安装时回退至默认位置。
+func RemoveRegisteredShortcuts(manifest InstallManifest) {
+	if !manifest.HasManifest {
+		RemoveShortcuts()
+		return
+	}
+	for _, path := range manifest.Shortcuts {
+		removeShortcutFile(path)
+	}
+}
+
+// KillRunning 使用 Win32 进程快照直接结束可能占用安装目录的程序与终端工具，
+// 避免串行启动多个 taskkill.exe 与无条件休眠。
 //
-// 这里刻意不使用 taskkill 的 /T：卸载程序可能由桌面应用从设置页启动，
-// 因而成为 BetterHRBUST.exe 的子进程；/T 会连同整棵进程树一起结束，
-// 导致卸载程序在「关闭正在运行的程序」步骤后被杀掉。
+// 这里只终止目标 PID 本身而不结束子进程树：卸载程序可能由桌面应用从设置页启动，
+// 因而成为 BetterHRBUST.exe 的子进程，绝不能连带终止自身。
 func KillRunning() {
-	for _, name := range []string{AppName + ".exe", AppName + "CLI.exe", AppName + "TUI.exe"} {
-		cmd := exec.Command("taskkill.exe", "/IM", name, "/F")
-		hideWindow(cmd)
-		_ = cmd.Run()
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
 	}
-	time.Sleep(300 * time.Millisecond)
+	defer windows.CloseHandle(snap)
+
+	var pe windows.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	selfPID := uint32(os.Getpid())
+
+	var handles []windows.Handle
+	for err = windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
+		if pe.ProcessID == selfPID {
+			continue
+		}
+		if !isManagedProcessName(windows.UTF16ToString(pe.ExeFile[:])) {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, pe.ProcessID)
+		if err != nil {
+			continue
+		}
+		_ = windows.TerminateProcess(h, 1)
+		handles = append(handles, h)
+	}
+	for _, h := range handles {
+		_, _ = windows.WaitForSingleObject(h, 3000)
+		_ = windows.CloseHandle(h)
+	}
 }
 
-// InstallPath 调用 CLI/TUI 的 path 子命令登记 PATH（优先 CLI）。
-func InstallPath(scope Scope, dir string) error {
-	tool := filepath.Join(dir, AppName+"CLI.exe")
-	if _, err := os.Stat(tool); err != nil {
-		tool = filepath.Join(dir, AppName+"TUI.exe")
+func pathRegLocation(scope Scope) (registry.Key, string, string) {
+	if scope.Normalize() == ScopeAll {
+		return registry.LOCAL_MACHINE, machineEnvSubkey, `HKLM\` + machineEnvSubkey
 	}
-	if _, err := os.Stat(tool); err != nil {
+	return registry.CURRENT_USER, userEnvSubkey, `HKCU\` + userEnvSubkey
+}
+
+func readRegPath(root registry.Key, subkey, label string) (string, uint32, bool, error) {
+	k, err := registry.OpenKey(root, subkey, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return "", registry.EXPAND_SZ, false, nil
+	}
+	if err != nil {
+		return "", 0, false, fmt.Errorf("无法打开 %s：%w", label, err)
+	}
+	defer k.Close()
+
+	val, kind, err := k.GetStringValue(pathValueName)
+	if errors.Is(err, registry.ErrNotExist) {
+		return "", registry.EXPAND_SZ, false, nil
+	}
+	if err != nil {
+		return "", 0, false, fmt.Errorf("无法读取 %s\\%s：%w", label, pathValueName, err)
+	}
+	return val, kind, true, nil
+}
+
+func writeRegPath(root registry.Key, subkey, label, value string, kind uint32) error {
+	if len(utf16.Encode([]rune(value))) > maxPathChars {
+		return fmt.Errorf("PATH 超过 %d 个 UTF-16 字符，已放弃写入以免截断", maxPathChars)
+	}
+	k, _, err := registry.CreateKey(
+		root,
+		subkey,
+		registry.QUERY_VALUE|registry.SET_VALUE|registry.CREATE_SUB_KEY,
+	)
+	if err != nil {
+		return fmt.Errorf("无法写入 %s：%w", label, err)
+	}
+	defer k.Close()
+
+	if kind == registry.SZ {
+		if err := k.SetStringValue(pathValueName, value); err != nil {
+			return fmt.Errorf("无法保存 %s\\%s：%w", label, pathValueName, err)
+		}
 		return nil
 	}
-	cmd := exec.Command(tool, "path", "--install", "--scope", scope.PathScope(), "--dir", dir)
-	hideWindow(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("写入 PATH 失败：%s", strings.TrimSpace(string(out)))
+	if err := k.SetExpandStringValue(pathValueName, value); err != nil {
+		return fmt.Errorf("无法保存 %s\\%s：%w", label, pathValueName, err)
 	}
 	return nil
 }
 
-// RemovePath 调用 CLI/TUI 的 path 子命令移除 PATH 登记。
-func RemovePath(scope Scope, dir string) {
-	tool := filepath.Join(dir, AppName+"CLI.exe")
-	if _, err := os.Stat(tool); err != nil {
-		tool = filepath.Join(dir, AppName+"TUI.exe")
+// InstallPath 直接在当前进程内更新注册表 PATH 并广播变更，
+// 避免安装刚结束就拉起未签名的 BetterHRBUSTCLI.exe 触发杀软首次扫描阻塞。
+func InstallPath(scope Scope, dir string) error {
+	hasCLI := false
+	for _, name := range []string{AppName + "CLI.exe", AppName + "TUI.exe"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			hasCLI = true
+			break
+		}
 	}
-	if _, err := os.Stat(tool); err != nil {
+	if !hasCLI {
+		return nil
+	}
+
+	root, subkey, label := pathRegLocation(scope)
+	existing, kind, found, err := readRegPath(root, subkey, label)
+	if err != nil {
+		return fmt.Errorf("写入 PATH 失败：%w", err)
+	}
+	if !found {
+		existing = ""
+		kind = registry.EXPAND_SZ
+	}
+	updated, changed := mergePath(existing, dir)
+	if !changed {
+		return nil
+	}
+	if err := writeRegPath(root, subkey, label, updated, kind); err != nil {
+		return fmt.Errorf("写入 PATH 失败：%w", err)
+	}
+	broadcastEnvironmentChange()
+	return nil
+}
+
+// RemovePath 直接在当前进程内从对应作用域的注册表 PATH 移除安装目录。
+func RemovePath(scope Scope, dir string) {
+	root, subkey, label := pathRegLocation(scope)
+	existing, kind, found, err := readRegPath(root, subkey, label)
+	if err != nil || !found {
 		return
 	}
-	cmd := exec.Command(tool, "path", "--uninstall", "--scope", scope.PathScope(), "--dir", dir)
-	hideWindow(cmd)
-	_ = cmd.Run()
+	updated, changed := removePath(existing, dir)
+	if !changed {
+		return
+	}
+	if err := writeRegPath(root, subkey, label, updated, kind); err == nil {
+		broadcastEnvironmentChange()
+	}
 }
 
 // LaunchProgram 使用系统默认方式启动一个可执行程序。
@@ -506,18 +666,49 @@ func RelaunchElevated() error {
 	return windows.ShellExecute(0, verb, file, params, work, windows.SW_SHOWNORMAL)
 }
 
-// ScheduleRemoveDir 等待当前进程退出，仅删除卸载器和空目录。
-// 路径经环境变量传递，避免将用户指定的目录拼进脚本。
+// ScheduleRemoveDir 等待当前进程退出，仅定向删除 Uninstall.exe 并在目录为空时移除空目录。
+// 路径经环境变量传递，避免将用户指定的目录拼进脚本；带短重试以应对杀软释放句柄延迟。
 func ScheduleRemoveDir(dir string) {
 	script := fmt.Sprintf(`Wait-Process -Id %d -ErrorAction SilentlyContinue
 $d = $env:BETTERHRBUST_REMOVE_DIR
-[IO.File]::Delete([IO.Path]::Combine($d, 'Uninstall.exe'))
-try { [IO.Directory]::Delete($d, $false) } catch [IO.IOException] {}`, os.Getpid())
+$u = [IO.Path]::Combine($d, 'Uninstall.exe')
+for ($i = 0; $i -lt 10 -and [IO.File]::Exists($u); $i++) {
+  try { [IO.File]::Delete($u); break } catch { Start-Sleep -Milliseconds 150 }
+}
+try { [IO.Directory]::Delete($d, $false) } catch {}`, os.Getpid())
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
 	cmd.Dir = filepath.Dir(dir)
 	cmd.Env = append(os.Environ(), "BETTERHRBUST_REMOVE_DIR="+dir)
 	hideWindow(cmd)
 	_ = cmd.Start()
+}
+
+func protectedPurgeRoots() []string {
+	var roots []string
+	for _, envName := range []string{
+		"USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA",
+		"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "ProgramData",
+		"SystemRoot", "WINDIR", "PUBLIC", "TEMP", "TMP",
+	} {
+		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
+			roots = append(roots, v)
+		}
+	}
+	for _, folderID := range []*windows.KNOWNFOLDERID{
+		windows.FOLDERID_Desktop,
+		windows.FOLDERID_PublicDesktop,
+		windows.FOLDERID_Documents,
+		windows.FOLDERID_Downloads,
+		windows.FOLDERID_Profile,
+		windows.FOLDERID_RoamingAppData,
+		windows.FOLDERID_LocalAppData,
+		windows.FOLDERID_ProgramFiles,
+	} {
+		if p, err := windows.KnownFolderPath(folderID, windows.KF_FLAG_DEFAULT); err == nil && strings.TrimSpace(p) != "" {
+			roots = append(roots, p)
+		}
+	}
+	return roots
 }
 
 // PurgeUserData 删除桌面端与终端界面的本地数据、配置，并移除应用相关环境变量。
@@ -539,10 +730,16 @@ func PurgeUserData() {
 		dirs = append(dirs, filepath.Join(localAppData, "edu.hrbust.betterhrbust"))
 	}
 	if custom := strings.TrimSpace(os.Getenv("BETTERHRBUST_DATA_DIR")); custom != "" {
-		dirs = append(dirs, custom)
+		if isSafePurgeDir(custom, protectedPurgeRoots()) {
+			if st, err := os.Lstat(custom); err == nil && st.IsDir() {
+				dirs = append(dirs, custom)
+			}
+		}
 	}
 	if config := strings.TrimSpace(os.Getenv("BETTERHRBUST_TUI_CONFIG")); config != "" {
-		_ = os.Remove(config)
+		if st, err := os.Lstat(config); err == nil && st.Mode().IsRegular() {
+			_ = os.Remove(config)
+		}
 	}
 	for _, dir := range dirs {
 		_ = os.RemoveAll(dir)
@@ -589,7 +786,8 @@ func broadcastEnvironmentChange() {
 		0,
 		uintptr(unsafe.Pointer(value)),
 		smtoAbortIfHung,
-		5000,
+		1500,
 		uintptr(unsafe.Pointer(&result)),
 	)
+	runtime.KeepAlive(value)
 }

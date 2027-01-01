@@ -3,9 +3,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -137,32 +135,16 @@ func (s *State) chooseDir() {
 	s.ErrText = ""
 }
 
-func validInstallDir(dir string) error {
-	if dir == "" {
-		return errors.New("请选择安装位置")
-	}
-	if !filepath.IsAbs(dir) {
-		return errors.New("安装位置必须是绝对路径")
-	}
-	volume := filepath.VolumeName(dir)
-	if dir == volume+`\` || strings.EqualFold(dir, volume) {
-		return errors.New("不能直接安装到磁盘根目录")
-	}
-	if strings.ContainsAny(dir, `<>"|?*`) {
-		return errors.New(`安装位置不能包含 < > " | ? * 字符`)
-	}
-	return nil
-}
-
 // normalizeDir 校验安装位置；若选择的是已有内容的上级目录，则自动补一层应用目录，
 // 避免卸载时误删同级文件。
 func (s *State) normalizeDir() error {
-	dir := filepath.Clean(strings.TrimSpace(s.Dir))
-	if err := validInstallDir(dir); err != nil {
-		return err
+	existingDir := ""
+	if s.Existing != nil {
+		existingDir = s.Existing.Dir
 	}
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 && !strings.EqualFold(filepath.Base(dir), wininstall.AppName) {
-		dir = filepath.Join(dir, wininstall.AppName)
+	dir, err := wininstall.NormalizeInstallDir(s.Dir, existingDir)
+	if err != nil {
+		return err
 	}
 	s.Dir = dir
 	return nil

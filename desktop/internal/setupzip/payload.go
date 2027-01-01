@@ -2,6 +2,7 @@ package setupzip
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,6 +21,17 @@ const (
 	Uninstaller   = "Uninstall.exe"
 	payloadSuffix = 24 // magic(8) + offset(8) + size(8)
 )
+
+var renameBackoff = [...]time.Duration{
+	50 * time.Millisecond,
+	100 * time.Millisecond,
+	150 * time.Millisecond,
+	200 * time.Millisecond,
+	250 * time.Millisecond,
+	300 * time.Millisecond,
+	300 * time.Millisecond,
+	300 * time.Millisecond,
+}
 
 // Both roles share the same executable prefix. The installer carries a ZIP
 // after the prefix. Only the installed uninstaller has a removal trailer.
@@ -50,18 +64,18 @@ func Open(exe string) (*Payload, error) {
 		f.Close()
 		return nil, errors.New("安装包不完整：缺少内置负载")
 	}
-	trailer := make([]byte, payloadSuffix)
-	if _, err := f.ReadAt(trailer, st.Size()-payloadSuffix); err != nil {
+	tr := make([]byte, payloadSuffix)
+	if _, err := f.ReadAt(tr, st.Size()-payloadSuffix); err != nil {
 		f.Close()
 		return nil, err
 	}
-	offset := int64(binary.LittleEndian.Uint64(trailer[8:16]))
-	size := int64(binary.LittleEndian.Uint64(trailer[16:24]))
-	if string(trailer[:8]) == removeMagic && size == 0 && offset > 0 &&
+	offset := int64(binary.LittleEndian.Uint64(tr[8:16]))
+	size := int64(binary.LittleEndian.Uint64(tr[16:24]))
+	if string(tr[:8]) == removeMagic && size == 0 && offset > 0 &&
 		offset == st.Size()-payloadSuffix && strings.EqualFold(filepath.Base(exe), Uninstaller) {
 		return &Payload{file: f, prefix: offset}, nil
 	}
-	if string(trailer[:8]) != payloadMagic {
+	if string(tr[:8]) != payloadMagic {
 		f.Close()
 		return nil, errors.New("安装包不完整：未找到内置负载")
 	}
@@ -114,6 +128,10 @@ func (p *Payload) entry(name string) *zip.File {
 
 // Extract 将指定条目写入目录 dir。
 func (p *Payload) Extract(name, dir string) error {
+	return p.extractWithProgress(name, dir, nil)
+}
+
+func (p *Payload) extractWithProgress(name, dir string, onBytes func(int64)) error {
 	if p == nil || p.IsUninstaller() {
 		return errors.New("缺少安装负载")
 	}
@@ -121,7 +139,7 @@ func (p *Payload) Extract(name, dir string) error {
 		// Copy only the executable, never the ZIP or the installer's trailer.
 		prefix := io.NewSectionReader(p.file, 0, p.prefix)
 		role := bytes.NewReader(trailer(removeMagic, p.prefix, 0))
-		return writeFile(dir, name, io.MultiReader(prefix, role))
+		return writeFile(dir, name, wrapProgress(io.MultiReader(prefix, role), onBytes))
 	}
 	source := name
 	if name == "BetterHRBUSTCLI.exe" || name == "BetterHRBUSTTUI.exe" {
@@ -136,7 +154,27 @@ func (p *Payload) Extract(name, dir string) error {
 		return err
 	}
 	defer rc.Close()
-	return writeFile(dir, name, rc)
+	return writeFile(dir, name, wrapProgress(rc, onBytes))
+}
+
+type progressReader struct {
+	r       io.Reader
+	onBytes func(int64)
+}
+
+func wrapProgress(r io.Reader, onBytes func(int64)) io.Reader {
+	if onBytes == nil {
+		return r
+	}
+	return &progressReader{r: r, onBytes: onBytes}
+}
+
+func (pr *progressReader) Read(p []byte) (int, error) {
+	n, err := pr.r.Read(p)
+	if n > 0 {
+		pr.onBytes(int64(n))
+	}
+	return n, err
 }
 
 func writeFile(dir, name string, rc io.Reader) error {
@@ -150,7 +188,14 @@ func writeFile(dir, name string, rc io.Reader) error {
 		return err
 	}
 	tmp := out.Name()
-	if _, err := io.Copy(out, rc); err != nil {
+	bw := bufio.NewWriterSize(out, ioBufferBytes)
+	buf := make([]byte, ioBufferBytes)
+	if _, err := io.CopyBuffer(bw, rc, buf); err != nil {
+		out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := bw.Flush(); err != nil {
 		out.Close()
 		_ = os.Remove(tmp)
 		return err
@@ -160,14 +205,14 @@ func writeFile(dir, name string, rc io.Reader) error {
 		return err
 	}
 	// 覆盖被占用的旧文件时，先删除再改名，避免出现「拒绝访问」；
-	// 杀毒软件短暂扫描可能锁定文件，因此重试几次。
+	// 杀毒软件短暂扫描可能锁定文件，因此按递增退避重试几次。
 	var renameErr error
-	for attempt := 0; attempt < 8; attempt++ {
+	for _, delay := range renameBackoff {
 		_ = os.Remove(dst)
 		if renameErr = os.Rename(tmp, dst); renameErr == nil {
 			return nil
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(delay)
 	}
 	_ = os.Remove(tmp)
 	return renameErr
@@ -176,10 +221,14 @@ func writeFile(dir, name string, rc io.Reader) error {
 // InstallTerminals keeps both entry points independently selectable. Hard links
 // share disk blocks on NTFS. Other filesystems get a second verified copy.
 func (p *Payload) InstallTerminals(dir string, cli, tui bool) error {
+	return p.installTerminalsWithProgress(dir, cli, tui, nil)
+}
+
+func (p *Payload) installTerminalsWithProgress(dir string, cli, tui bool, onBytes func(int64)) error {
 	const c = "BetterHRBUSTCLI.exe"
 	const t = "BetterHRBUSTTUI.exe"
 	if cli {
-		if err := p.Extract(c, dir); err != nil {
+		if err := p.extractWithProgress(c, dir, onBytes); err != nil {
 			return err
 		}
 	} else {
@@ -196,11 +245,81 @@ func (p *Payload) InstallTerminals(dir string, cli, tui bool) error {
 			return nil
 		}
 	}
-	return p.Extract(t, dir)
+	return p.extractWithProgress(t, dir, onBytes)
+}
+
+// InstallFiles 并发解压并写入桌面主程序、可选终端入口与卸载程序，并按累计字节回调进度。
+func (p *Payload) InstallFiles(dir string, cli, tui bool, onProgress func(written, total int64)) error {
+	if p == nil || p.IsUninstaller() {
+		return errors.New("缺少安装负载")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	total := p.TotalSize(cli || tui)
+	var (
+		written      atomic.Int64
+		progressMu   sync.Mutex
+		lastReported int64
+		onBytes      func(int64)
+	)
+	if onProgress != nil && total > 0 {
+		onBytes = func(n int64) {
+			cur := written.Add(n)
+			if cur > total {
+				cur = total
+			}
+			progressMu.Lock()
+			if cur > lastReported {
+				lastReported = cur
+				onProgress(cur, total)
+			}
+			progressMu.Unlock()
+		}
+	}
+
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		mu.Unlock()
+	}
+
+	tasks := []func() error{
+		func() error { return p.extractWithProgress("BetterHRBUST.exe", dir, onBytes) },
+		func() error { return p.installTerminalsWithProgress(dir, cli, tui, onBytes) },
+		func() error { return p.extractWithProgress(Uninstaller, dir, onBytes) },
+	}
+	wg.Add(len(tasks))
+	for _, fn := range tasks {
+		go func(run func() error) {
+			defer wg.Done()
+			recordErr(run())
+		}(fn)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	if onProgress != nil && total > 0 {
+		onProgress(total, total)
+	}
+	return nil
 }
 
 // Verify runs at build time, using the installer's own decoder and ZIP CRC checks.
 func (p *Payload) Verify() error {
+	buf := make([]byte, ioBufferBytes)
 	for _, name := range []string{"BetterHRBUST.exe", "Terminal.exe"} {
 		f := p.entry(name)
 		if f == nil || f.UncompressedSize64 == 0 {
@@ -210,7 +329,7 @@ func (p *Payload) Verify() error {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(io.Discard, r)
+		_, err = io.CopyBuffer(io.Discard, r, buf)
 		r.Close()
 		if err != nil {
 			return err
