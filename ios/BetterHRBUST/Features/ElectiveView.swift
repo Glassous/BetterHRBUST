@@ -128,6 +128,7 @@ struct ElectiveView: View {
                         }
                     }
                     Toggle(L10n.t("仅看有余量", "Open seats only"), isOn: $openOnly)
+                        .tint(AppTheme.switchTint)
                 }
 
                 Section(L10n.isEnglish ? "Available Courses (\(filtered.count) / \(candidates.count))" : "候选课程（\(filtered.count) / \(candidates.count)）") {

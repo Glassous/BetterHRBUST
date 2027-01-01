@@ -12,7 +12,7 @@ struct BetterHRBUSTApp: App {
                 .environmentObject(app.atrust)
                 .environment(\.locale, app.effectiveSwiftLocale)
                 .preferredColorScheme(colorScheme)
-                .tint(Color.primary)
+                .tint(AppTheme.controlTint)
         }
         .commands {
             CommandMenu(L10n.t("导航", "Navigate")) {

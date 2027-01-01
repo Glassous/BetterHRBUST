@@ -34,6 +34,7 @@
 		9E64AD3CED70FF2D709AECC0 /* PlanCourseSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6BD6FFE009FA2CB629E5B4 /* PlanCourseSearch.swift */; };
 		A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */; };
 		A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02D80F29E229A46290C8C490 /* AcademicParsers.swift */; };
+		1470A2A953700142460185A2 /* AssistantReply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB1561118D800B45723FD81 /* AssistantReply.swift */; };
 		AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */; };
 		B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063D4556EB77B0BC730D333D /* MainShellView.swift */; };
 		B38D18E499CF4323F52C56DB /* AcademicSecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875740C375DF83AEC587EBA6 /* AcademicSecondaryViews.swift */; };
@@ -58,6 +59,7 @@
 		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		0246391E68C5C430C9400AE3 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
 		02D80F29E229A46290C8C490 /* AcademicParsers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicParsers.swift; sourceTree = "<group>"; };
+		0DB1561118D800B45723FD81 /* AssistantReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantReply.swift; sourceTree = "<group>"; };
 		063D4556EB77B0BC730D333D /* MainShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
 		0E76A3EF483158EDFFA29FD0 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		16F440FF53CFEADB3B65AC05 /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
@@ -187,6 +189,7 @@
 			children = (
 				E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */,
 				02D80F29E229A46290C8C490 /* AcademicParsers.swift */,
+				0DB1561118D800B45723FD81 /* AssistantReply.swift */,
 				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
 				C5320D1326509FA7B2853FAD /* Charset.swift */,
 				5AA68F3FBDE0B71CE03312AA /* CourseExamBrief.swift */,
@@ -301,6 +304,7 @@
 				E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */,
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
+				1470A2A953700142460185A2 /* AssistantReply.swift in Sources */,
 				B38D18E499CF4323F52C56DB /* AcademicSecondaryViews.swift in Sources */,
 				01960B58435454C2B3452FD1 /* AdaptiveLayout.swift in Sources */,
 				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,

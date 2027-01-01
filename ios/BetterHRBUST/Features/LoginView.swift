@@ -176,6 +176,7 @@ struct LoginView: View {
                     GlassCard(padding: 12, cornerRadius: 18) {
                         VStack(alignment: .leading, spacing: 10) {
                             Toggle(L10n.t("记住密码", "Remember Password"), isOn: $app.rememberPassword)
+                                .tint(AppTheme.switchTint)
                                 .font(.caption.weight(.medium))
 
                             if !error.isEmpty {
@@ -448,6 +449,7 @@ struct LoginView: View {
                         .disabled(atrustBusy)
                     }
                     Toggle(L10n.t("短期内免重复短信验证", "Skip repeated SMS checks briefly"), isOn: $atrustSkipReAuth)
+                        .tint(AppTheme.switchTint)
                         .font(.caption)
                     HStack(spacing: 8) {
                         Button {
@@ -721,6 +723,7 @@ struct LoginView: View {
                 }
 
                 Toggle(L10n.t("记住密码（保存在 Keychain）", "Remember Password (Keychain)"), isOn: $app.rememberPassword)
+                    .tint(AppTheme.switchTint)
                     .font(.subheadline)
 
                 if !error.isEmpty {

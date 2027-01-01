@@ -9,7 +9,9 @@ struct AIAssistantView: View {
     var showsCloseButton: Bool = true
 
     @State private var input = ""
-    @State private var isResponding = false
+    @State private var responseID: UUID?
+    @State private var followAnswer = true
+    private var isResponding: Bool { responseID != nil }
     @State private var activeTask: Task<Void, Never>?
     @State private var showSettings = false
     @State private var showHistory = false
@@ -80,6 +82,7 @@ struct AIAssistantView: View {
                                 showHistoryPane.toggle()
                             }
                         } else {
+                            stopResponse()
                             showHistory = true
                         }
                     } label: {
@@ -100,6 +103,10 @@ struct AIAssistantView: View {
         .navigationTitle(L10n.t("AI 教务助手", "AI Assistant"))
         .navigationBarTitleDisplayMode(.inline)
         .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
+        .onDisappear { stopResponse() }
+        .onChange(of: app.aiKeyConfigured) { _, configured in
+            if !configured { stopResponse() }
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self),
@@ -113,8 +120,7 @@ struct AIAssistantView: View {
         }
         .sheet(isPresented: $showHistory) {
             AIHistorySheet(onSelect: { session in
-                app.activeAISessionId = session.id
-                app.aiMessages = session.messages
+                selectSession(session)
                 showHistory = false
             }, onNewChat: {
                 startNewChat()
@@ -146,7 +152,16 @@ struct AIAssistantView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY < 90
+            } action: { _, nearBottom in
+                followAnswer = nearBottom
+            }
+            .onChange(of: app.aiMessages.last?.text) { _, _ in
+                if followAnswer && isResponding { proxy.scrollTo("bottom-anchor", anchor: .bottom) }
+            }
             .onChange(of: app.aiMessages.count) { _, _ in
+                followAnswer = true
                 withAnimation(.easeOut(duration: 0.2)) {
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                 }
@@ -192,8 +207,7 @@ struct AIAssistantView: View {
                         ForEach(app.aiSessions) { session in
                             let isCurrent = session.id == app.activeAISessionId
                             Button {
-                                app.activeAISessionId = session.id
-                                app.aiMessages = session.messages
+                                selectSession(session)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
@@ -222,6 +236,7 @@ struct AIAssistantView: View {
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button(role: .destructive) {
+                                    if app.activeAISessionId == session.id { stopResponse() }
                                     app.aiSessions.removeAll { $0.id == session.id }
                                     if app.activeAISessionId == session.id {
                                         app.activeAISessionId = nil
@@ -249,7 +264,7 @@ struct AIAssistantView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 8) {
-                Image("Mascot")
+                Image("Assistant")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 64, height: 64)
@@ -406,7 +421,7 @@ struct AIAssistantView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text(markdownText(msg.text))
+                    AssistantMarkdown(source: msg.text)
                         .font(.body)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -414,10 +429,6 @@ struct AIAssistantView: View {
             }
             .padding(.horizontal, 4)
         }
-    }
-
-    private func markdownText(_ raw: String) -> AttributedString {
-        (try? AttributedString(markdown: raw, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(raw)
     }
 
     // MARK: - Composer Dock
@@ -471,8 +482,7 @@ struct AIAssistantView: View {
 
                 if isResponding {
                     Button {
-                        activeTask?.cancel()
-                        isResponding = false
+                        stopResponse()
                     } label: {
                         Image(systemName: "stop.fill")
                             .font(.caption.weight(.bold))
@@ -510,9 +520,28 @@ struct AIAssistantView: View {
 
     // MARK: - Actions
 
-    private func startNewChat() {
+    private func stopResponse() {
+        guard let id = responseID else { return }
         activeTask?.cancel()
-        isResponding = false
+        activeTask = nil
+        responseID = nil
+        guard let index = app.aiMessages.firstIndex(where: { $0.id == id }) else { return }
+        if app.aiMessages[index].text.isEmpty {
+            app.aiMessages.remove(at: index)
+        } else {
+            app.aiMessages[index].toolTraces = [AIToolTrace(label: L10n.t("已停止生成", "Stopped"))]
+        }
+        saveCurrentSession()
+    }
+
+    private func selectSession(_ session: AIChatSession) {
+        stopResponse()
+        app.activeAISessionId = session.id
+        app.aiMessages = app.aiSessions.first(where: { $0.id == session.id })?.messages ?? session.messages
+    }
+
+    private func startNewChat() {
+        stopResponse()
         app.activeAISessionId = nil
         app.aiMessages = []
         pendingImage = nil
@@ -521,7 +550,7 @@ struct AIAssistantView: View {
     private func send(text rawText: String) {
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         let image = pendingImage
-        guard !trimmed.isEmpty || image != nil else { return }
+        guard !isResponding, !trimmed.isEmpty || image != nil else { return }
         let userText = trimmed.isEmpty ? L10n.t("请帮我识别这张图片的内容", "Please identify the content in this image") : trimmed
         input = ""
         pendingImage = nil
@@ -530,15 +559,24 @@ struct AIAssistantView: View {
         if let image { messageImages[userMsg.id] = image }
         app.aiMessages.append(userMsg)
 
-        isResponding = true
-        activeTask = Task {
-            await respond(to: userText, hasImage: image != nil)
-            isResponding = false
-            saveCurrentSession()
+        let id = UUID()
+        responseID = id
+        activeTask = Task { @MainActor in
+            guard !Task.isCancelled, responseID == id else { return }
+            guard app.aiMessages.last?.id == userMsg.id else {
+                responseID = nil
+                activeTask = nil
+                return
+            }
+            await respond(to: userText, hasImage: image != nil, placeholderId: id)
+            guard responseID == id else { return }
+            responseID = nil
+            activeTask = nil
+            if app.aiMessages.contains(where: { $0.id == userMsg.id }) { saveCurrentSession() }
         }
     }
 
-    private func respond(to text: String, hasImage: Bool) async {
+    private func respond(to text: String, hasImage: Bool, placeholderId: UUID) async {
         if app.isDemoMode || !app.aiKeyConfigured {
             let reply = buildLocalReply(for: text, hasImage: hasImage)
             let trace = AIToolTrace(label: L10n.t("查询本地教务数据", "Querying Offline Cache"), summary: L10n.t("已完成", "Done"), isRunning: false, isError: false)
@@ -546,23 +584,30 @@ struct AIAssistantView: View {
             return
         }
 
-        let placeholderId = UUID()
         let runningTrace = AIToolTrace(label: L10n.t("整理本地教务上下文", "Preparing academic context"), summary: "", isRunning: true, isError: false)
         app.aiMessages.append(AIMessage(id: placeholderId, role: "assistant", text: "", toolTraces: [runningTrace]))
 
         let context = buildContextSummary()
         do {
-            let reply = try await requestOpenAICompatible(userText: text, context: context)
-            if let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) {
-                app.aiMessages[idx].text = reply
-                app.aiMessages[idx].toolTraces = [AIToolTrace(label: L10n.t("整理本地教务上下文", "Preparing academic context"), summary: L10n.t("已完成", "Done"), isRunning: false, isError: false)]
+            let reply = try await requestOpenAICompatible(userText: text, context: context) { partial in
+                guard responseID == placeholderId, app.aiMessages.last?.id == placeholderId else { return }
+                let index = app.aiMessages.count - 1
+                if app.aiMessages[index].text.isEmpty { app.aiMessages[index].toolTraces = [] }
+                app.aiMessages[index].text = partial
             }
+            guard !Task.isCancelled, responseID == placeholderId,
+                  let index = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) else { return }
+            app.aiMessages[index].text = reply
+            app.aiMessages[index].toolTraces = []
         } catch {
-            if Task.isCancelled { return }
-            if let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) {
-                app.aiMessages.remove(at: idx)
+            guard !Task.isCancelled, responseID == placeholderId,
+                  let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) else { return }
+            if !app.aiMessages[idx].text.isEmpty {
+                app.aiMessages[idx].toolTraces = [AIToolTrace(label: L10n.t("连接中断，已保留部分回复", "Interrupted. Partial reply saved."), isError: true)]
+            } else {
+                let reason = error is AssistantReply.Failure ? L10n.t("接口未返回有效回复", "No valid response returned") : error.localizedDescription
+                app.aiMessages[idx] = AIMessage(role: "assistant", text: L10n.isEnglish ? "Request failed: \(reason)" : "请求失败：\(reason)", isError: true)
             }
-            app.aiMessages.append(AIMessage(role: "assistant", text: L10n.isEnglish ? "Request failed: \(error.localizedDescription)" : "请求失败：\(error.localizedDescription)", isError: true))
         }
     }
 
@@ -680,13 +725,13 @@ struct AIAssistantView: View {
         return lines.joined(separator: "\n")
     }
 
-    private func requestOpenAICompatible(userText: String, context: String) async throws -> String {
+    private func requestOpenAICompatible(userText: String, context: String, onUpdate: (String) -> Void) async throws -> String {
         guard let url = URL(string: app.aiSettings.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             throw AcademicError.message(L10n.t("接口地址无效", "Invalid API endpoint URL"))
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 30
+        req.timeoutInterval = 90
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(app.aiApiKey.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
 
@@ -704,23 +749,41 @@ struct AIAssistantView: View {
         let body: [String: Any] = [
             "model": app.aiSettings.model.ifEmpty(AISettings.defaultModel),
             "messages": payloadMessages,
+            "stream": true,
             "temperature": 0.4
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("网络响应异常", "Invalid network response")) }
+        req.setValue("text/event-stream, application/json", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200...299).contains(http.statusCode) else {
-            let errText = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
-            throw AcademicError.message(L10n.isEnglish ? "API error (\(http.statusCode)): \(errText.prefix(120))" : "接口错误（\(http.statusCode)）：\(errText.prefix(120))")
+            throw AcademicError.message("HTTP \(http.statusCode)")
         }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
-              let message = choices.first?["message"] as? [String: Any],
-              let content = message["content"] as? String else {
-            throw AcademicError.message(L10n.t("接口未返回有效回复", "No valid response returned"))
+
+        var reply = AssistantReply()
+        var lastUpdate = Date.distantPast
+        var lastCount = 0
+        do {
+            for try await line in bytes.lines {
+                try Task.checkCancellation()
+                try reply.consume(line)
+                let now = Date()
+                let count = reply.text.utf8.count
+                if count != lastCount && (reply.done || now.timeIntervalSince(lastUpdate) >= 0.06) {
+                    onUpdate(reply.text)
+                    lastUpdate = now
+                    lastCount = count
+                }
+                if reply.done { break }
+            }
+        } catch {
+            if !Task.isCancelled && !reply.text.isEmpty { onUpdate(reply.text) }
+            throw error
         }
-        return content
+        if !reply.done && !reply.text.isEmpty { onUpdate(reply.text) }
+        try Task.checkCancellation()
+        return try reply.finish()
     }
 
     private func saveCurrentSession() {
@@ -877,10 +940,12 @@ struct AISettingsSheet: View {
 
                 Section(L10n.t("隐私与辅助", "Privacy & Helpers")) {
                     Toggle(L10n.t("允许查询脱敏学籍", "Allow Masked Enrollment Access"), isOn: $allowProfileAccess)
+                        .tint(AppTheme.switchTint)
                     Text(L10n.t("仅开放学院、专业与班级（用于核对通知班级），证件号/手机号/邮箱始终不会发送。", "Shares only college, major, and class. ID, phone, and email are never sent."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Toggle(L10n.t("登录页尝试 AI 自动识别验证码", "Try AI captcha recognition on sign-in"), isOn: $autoFillCaptcha)
+                        .tint(AppTheme.switchTint)
                 }
 
                 Section {
@@ -986,6 +1051,70 @@ struct AISettingsSheet: View {
         } catch {
             testSucceeded = false
             testStatus = L10n.isEnglish ? "Connection failed: \(error.localizedDescription)" : "连接失败：\(error.localizedDescription)"
+        }
+    }
+}
+
+private struct AssistantMarkdown: View {
+    let source: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(Array(AssistantBlock.parse(source).enumerated()), id: \.offset) { _, block in
+                blockView(block)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func inline(_ raw: String) -> Text {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return Text((try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw))
+    }
+
+    @ViewBuilder private func blockView(_ block: AssistantBlock) -> some View {
+        switch block {
+        case let .heading(level, title):
+            inline(title).font(level == 1 ? .title2.bold() : (level == 2 ? .title3.bold() : .headline))
+                .padding(.top, 4)
+        case let .paragraph(text):
+            inline(text).lineSpacing(3)
+        case let .item(marker, text):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: marker).foregroundStyle(.secondary)
+                inline(text)
+            }
+        case let .quote(text):
+            inline(text)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 12)
+                .overlay(alignment: .leading) { Capsule().fill(.secondary).frame(width: 3) }
+        case let .code(language, code):
+            VStack(alignment: .leading, spacing: 6) {
+                if !language.isEmpty { Text(verbatim: language).font(.caption).foregroundStyle(.secondary) }
+                ScrollView(.horizontal) {
+                    Text(verbatim: code).font(.system(.callout, design: .monospaced)).fixedSize()
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        case let .table(rows):
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    ForEach(rows.indices, id: \.self) { row in
+                        GridRow {
+                            ForEach(rows[row].indices, id: \.self) { column in
+                                inline(rows[row][column]).font(row == 0 ? .subheadline.bold() : .subheadline)
+                            }
+                        }
+                        if row == 0 { Divider().gridCellUnsizedAxes(.horizontal) }
+                    }
+                }
+                .padding(12)
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        case .divider:
+            Divider()
         }
     }
 }

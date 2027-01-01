@@ -458,6 +458,7 @@ struct FeedbackView: View {
 
                 Section(L10n.t("署名与联系（选填）", "Name & Contact (Optional)")) {
                     Toggle(L10n.t("实名发布", "Include Name"), isOn: $realNameEnabled)
+                        .tint(AppTheme.switchTint)
                     if realNameEnabled {
                         TextField(L10n.t("姓名", "Name"), text: $signature)
                     }

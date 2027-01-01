@@ -11,6 +11,7 @@ struct TimetableView: View {
     @State private var legacyToRestore: TimetableLegacyItem?
     @State private var restoreError = ""
     @State private var selectedCell: TimetableCell?
+    @State private var focusedDayCellID: String?
     @State private var selectedUnarranged: UnarrangedCourse?
     @State private var selectedLessonIndex: Int = 0
     @State private var addRequest: AddCourseRequest?
@@ -167,6 +168,7 @@ struct TimetableView: View {
         }
         .onChange(of: app.activeTermScope) { _, _ in
             selectedCell = nil
+            focusedDayCellID = nil
             selectedUnarranged = nil
             pendingMove = nil
             app.rescheduleMode = false
@@ -180,38 +182,7 @@ struct TimetableView: View {
         .sheet(isPresented: $showOptions) {
             optionsSheet
         }
-        .inspector(isPresented: Binding(
-            get: { isRegularWidth && app.timetableViewMode != .day && selectedCell != nil },
-            set: { if !$0 { selectedCell = nil } }
-        )) {
-            if let cell = selectedCell {
-                NavigationStack {
-                    CourseDetailContent(
-                        cell: cell,
-                        week: app.selectedWeek,
-                        onClose: { selectedCell = nil },
-                        onEditCustom: { entry in
-                            editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
-                        },
-                        onReschedule: { target in
-                            rescheduleRequest = RescheduleRequest(cell: target, expectedScope: app.timetableEditingScope)
-                        }
-                    )
-                    .navigationTitle(L10n.t("课程详情", "Course Details"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.t("关闭", "Close")) { selectedCell = nil }
-                        }
-                    }
-                }
-                .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
-            }
-        }
-        .sheet(item: Binding(
-            get: { isRegularWidth ? nil : selectedCell },
-            set: { selectedCell = $0 }
-        )) { cell in
+        .sheet(item: $selectedCell) { cell in
             CourseDetailSheet(
                 cell: cell,
                 week: app.selectedWeek,
@@ -543,7 +514,6 @@ struct TimetableView: View {
     private func courseGridCard(_ cell: TimetableCell, compact: Bool, showTeacher: Bool) -> some View {
         let isWeekActive = cell.isCustomCourse || cell.isRescheduled || TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: app.selectedWeek)
         let isSelectedForMove = pendingMove?.id == cell.id
-        let isInspectorSelected = isRegularWidth && selectedCell?.id == cell.id
         let baseColor = AppTheme.courseColor(cell.courseName)
 
         return Group {
@@ -604,7 +574,7 @@ struct TimetableView: View {
                 .background(baseColor.opacity((isWeekActive && !cell.isCancelled) ? 0.88 : 0.36), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .foregroundStyle((isWeekActive && !cell.isCancelled) ? .white : .primary)
                 .overlay {
-                    if isSelectedForMove || isInspectorSelected {
+                    if isSelectedForMove {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(isSelectedForMove ? AppTheme.brand : Color.white.opacity(0.85), lineWidth: 2)
                     }
@@ -710,7 +680,7 @@ struct TimetableView: View {
                         activeCount: activeCount,
                         date: date,
                         isToday: isToday,
-                        includeUnarranged: false
+                        showsCompanion: true
                     )
                 } secondary: {
                     dayDetailCompanionPane(dayCells: dayCells, activeCount: activeCount)
@@ -722,7 +692,7 @@ struct TimetableView: View {
                     activeCount: activeCount,
                     date: date,
                     isToday: isToday,
-                    includeUnarranged: true
+                    showsCompanion: false
                 )
             }
         }
@@ -733,7 +703,7 @@ struct TimetableView: View {
         activeCount: Int,
         date: Date?,
         isToday: Bool,
-        includeUnarranged: Bool
+        showsCompanion: Bool
     ) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -782,11 +752,11 @@ struct TimetableView: View {
                     }
                 } else {
                     ForEach(Array(dayCells.enumerated()), id: \.element.id) { index, cell in
-                        dayTimelineRow(cell: cell, isLast: index == dayCells.count - 1)
+                        dayTimelineRow(cell: cell, isLast: index == dayCells.count - 1, showsCompanion: showsCompanion)
                     }
                 }
 
-                if includeUnarranged && !app.timetable.unarranged.isEmpty {
+                if !showsCompanion && !app.timetable.unarranged.isEmpty {
                     unarrangedSection
                 }
             }
@@ -797,13 +767,13 @@ struct TimetableView: View {
 
     @ViewBuilder
     private func dayDetailCompanionPane(dayCells: [TimetableCell], activeCount: Int) -> some View {
-        let focusedCell = selectedCell.flatMap { sel in dayCells.first(where: { $0.id == sel.id }) } ?? dayCells.first
+        let focusedCell = dayCells.first(where: { $0.id == focusedDayCellID }) ?? dayCells.first
         if let cell = focusedCell {
             VStack(spacing: 0) {
                 CourseDetailContent(
                     cell: cell,
                     week: app.selectedWeek,
-                    onClose: { selectedCell = nil },
+                    onClose: { focusedDayCellID = nil },
                     onEditCustom: { entry in
                         editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
                     },
@@ -836,7 +806,7 @@ struct TimetableView: View {
         }
     }
 
-    private func dayTimelineRow(cell: TimetableCell, isLast: Bool) -> some View {
+    private func dayTimelineRow(cell: TimetableCell, isLast: Bool, showsCompanion: Bool) -> some View {
         let range = TimetableLogic.slotTimeRange(for: cell)
         let status = app.teachingCalendar.status(for: cell, week: app.selectedWeek)
         let color = AppTheme.courseColor(cell.courseName)
@@ -870,7 +840,8 @@ struct TimetableView: View {
             }
 
             Button {
-                selectedCell = cell
+                if showsCompanion { focusedDayCellID = cell.id }
+                else { selectedCell = cell }
             } label: {
                 GlassCard(padding: 14, cornerRadius: 18) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1317,7 +1288,9 @@ struct TimetableView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle(L10n.t("智能隐藏无课周末", "Hide Empty Weekends"), isOn: $app.hideWeekend)
+                        .tint(AppTheme.switchTint)
                     Toggle(L10n.t("仅看本周课程", "This Week Only"), isOn: $app.onlyThisWeek)
+                        .tint(AppTheme.switchTint)
                 }
 
                 Section(L10n.t("快捷工具", "Tools")) {
