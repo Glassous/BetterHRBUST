@@ -56,9 +56,9 @@ android {
 androidComponents {
     onVariants { variant ->
         val suffix = when (variant.name) {
-            "release" -> "-watchface"
-            "debug" -> "-watchface-debug"
-            else -> "-watchface-${variant.name}"
+            "release" -> "-android-watchface"
+            "debug" -> "-android-watchface-debug"
+            else -> "-android-watchface-${variant.name}"
         }
         variant.outputs.forEach { output ->
             output.outputFileName.set("BetterHRBUST-$appVersionName$suffix.apk")
