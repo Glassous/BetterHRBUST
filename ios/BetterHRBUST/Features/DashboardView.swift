@@ -633,7 +633,7 @@ struct DashboardView: View {
             if plan?.entries.first?.isExam == true {
                 app.academicInitializedForStudent = app.studentId.isEmpty ? "default" : app.studentId
                 app.academicSegment = 1
-                app.selectedTab = .academic
+                app.navigation.selectedTab = .academic
             } else if let plan {
                 app.openTimetable(week: plan.targetWeek, day: plan.targetDay)
             } else {
@@ -960,7 +960,7 @@ struct DashboardView: View {
         Button {
             app.academicInitializedForStudent = app.studentId.isEmpty ? "default" : app.studentId
             app.academicSegment = 0
-            app.selectedTab = .academic
+            app.navigation.selectedTab = .academic
         } label: {
             TintedCard(tint: app.monetEnabled ? app.coverSeed : AppTheme.brand, padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1032,7 +1032,7 @@ struct DashboardView: View {
         Button {
             app.academicInitializedForStudent = app.studentId.isEmpty ? "default" : app.studentId
             app.academicSegment = 1
-            app.selectedTab = .academic
+            app.navigation.selectedTab = .academic
         } label: {
             if let next = app.upcomingExams.first {
                 let urgent = next.countdownDays <= 3
@@ -1198,7 +1198,7 @@ struct DashboardView: View {
         Button {
             app.academicInitializedForStudent = app.studentId.isEmpty ? "default" : app.studentId
             app.academicSegment = 0
-            app.selectedTab = .academic
+            app.navigation.selectedTab = .academic
         } label: {
             featureCard(
                 title: L10n.t("成绩单", "Transcript"),

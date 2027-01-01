@@ -266,13 +266,20 @@ enum TimetableLogic {
         let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
         let maxW = max(currentWeek, totalWeeks)
 
+        // The search visits days in order. Reuse the adjusted week until
+        // crossing a week boundary, including weeks with no active courses.
+        var indexedWeek: Int?
+        var byDay: [Int: [TimetableCell]] = [:]
         func activeDayCells(week: Int, day: Int) -> [TimetableCell] {
-            applyOverrides(cells: cells, overrides: overrides, week: week)
-                .filter { cell in
-                    let weekActive = cell.isCustomCourse || isCourseActiveInWeek(cell.weeks, targetWeek: week) || cell.isRescheduled
-                    return weekActive && cell.day == day && !cell.isCancelled && !cell.isMovedOut
+            if indexedWeek != week {
+                let active = applyOverrides(cells: cells, overrides: overrides, week: week).filter { cell in
+                    !cell.isCancelled && !cell.isMovedOut &&
+                        (cell.isCustomCourse || cell.isRescheduled || isCourseActiveInWeek(cell.weeks, targetWeek: week))
                 }
-                .sorted { $0.sectionIndex < $1.sectionIndex }
+                byDay = Dictionary(grouping: active, by: \.day)
+                indexedWeek = week
+            }
+            return (byDay[day] ?? []).sorted { $0.sectionIndex < $1.sectionIndex }
         }
 
         // 1. Today's remaining courses

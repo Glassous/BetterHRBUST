@@ -451,6 +451,11 @@ struct TimetableView: View {
         }
     }
 
+    private struct GridPosition: Hashable {
+        let day: Int
+        let section: Int
+    }
+
     private func gridTable(
         week: Int,
         cells: [TimetableCell],
@@ -464,7 +469,10 @@ struct TimetableView: View {
         showTeacher: Bool,
         isDense: Bool
     ) -> some View {
-        VStack(spacing: isRegularWidth ? 6 : 5) {
+        let byPosition = Dictionary(grouping: cells) {
+            GridPosition(day: $0.day, section: $0.sectionIndex)
+        }
+        return VStack(spacing: isRegularWidth ? 6 : 5) {
             HStack(spacing: colSpacing) {
                 Text(app.teachingCalendar.monthTitle(week: week))
                     .font(.system(size: isDense ? 10 : 11, weight: .semibold))
@@ -510,7 +518,7 @@ struct TimetableView: View {
 
                     ForEach(days, id: \.self) { day in
                         let isTodayCol = week == app.activeWeek && day == todayDay
-                        let matches = cells.filter { $0.day == day && $0.sectionIndex == combineSection }
+                        let matches = byPosition[GridPosition(day: day, section: combineSection)] ?? []
                         gridCell(
                             week: week,
                             matches: matches,
@@ -701,12 +709,13 @@ struct TimetableView: View {
     // MARK: - Day Agenda View (Horizontal Swipe Across Days & Weeks)
 
     private var dayStrip: some View {
+        let activeDays = Set(weekCells.lazy.filter { !$0.isMovedOut && !$0.isCancelled }.map(\.day))
         let todayDay = TimetableLogic.todayDayOfWeek()
         return HStack(spacing: 4) {
             ForEach(1...7, id: \.self) { day in
                 let isSelected = app.selectedDay == day
                 let isToday = app.selectedWeek == app.activeWeek && day == todayDay
-                let hasClass = weekCells.contains { $0.day == day && !$0.isMovedOut && !$0.isCancelled }
+                let hasClass = activeDays.contains(day)
                 Button {
                     withAnimation(.easeInOut(duration: 0.22)) {
                         app.selectedDay = day

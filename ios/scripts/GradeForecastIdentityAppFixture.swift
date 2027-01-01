@@ -47,7 +47,8 @@ struct ForecastFixtureGateway { struct Status {var connected=false};var status=S
     let isDemoMode=false
     var username="sample-a",studentId="101",year="46",term="2",realName=""
     var profile=PersonalInfo(),timetable=TimetableResult(),overrides=TimetableOverridesPayload()
-    var scores:[ScoreItem]=[],courses:[CurrentCourseItem]=[],exams:[ExamItem]=[],notices:[NoticeItem]=[]
+    var scores:[ScoreItem]=[],courses:[CurrentCourseItem]=[],notices:[NoticeItem]=[]
+    var exams: [ExamItem] = [] { didSet { cachedUpcoming = nil } }
     var curriculum=CurriculumPlanResult()
     var gradeForecastSource:GradeForecastSource?
     #if !LEGACY_FORECAST
@@ -55,10 +56,19 @@ struct ForecastFixtureGateway { struct Status {var connected=false};var status=S
     #endif
     var gradeForecastGeneration=0
     var isLoggedIn=true,isSyncing=false,sessionExpired=false,showSessionBanner=false,showGuide=false
-    var rememberPassword=false,showAIAssistant=false,pendingOpenAI=false
+    var rememberPassword=false,pendingOpenAI=false
     var captchaImage:Int?=1,currentWeek=1
-    var selectedTab:AppTab = .dashboard,lastNonAITab:AppTab = .dashboard
-    var secondaryStack:[SecondaryPage]=[],tabPaths:[AppTab:[SecondaryPage]]=[:]
+    static let sessionPromptInterval: TimeInterval = 7 * 24 * 60 * 60
+    static let sessionBannerAutoDismissSeconds: TimeInterval = 6
+    private var lastLoginAt: TimeInterval = 0, lastPromptAt: TimeInterval = 0
+    private var sessionPromptDecided = false, pendingManualSessionPrompt = false
+    private var sessionBannerDismissTask: Task<Void, Never>?
+    struct Navigation {
+        var selectedTab: AppTab = .dashboard, lastNonAITab: AppTab = .dashboard
+        var secondaryStack: [SecondaryPage] = [], tabPaths: [AppTab: [SecondaryPage]] = [:]
+        var showAIAssistant = false
+    }
+    var navigation = Navigation()
     var academicInitializedForStudent="",lastError="",syncMessage=""
     var lastSyncAt:Date?
     var connectionMode:ConnectionMode = .direct,customBaseUrl="https://fixture.invalid"
@@ -73,7 +83,9 @@ struct ForecastFixtureGateway { struct Status {var connected=false};var status=S
     func loadAISessions(){}
     func persistPreferences(){}
     func showSyncBanner(_ text:String,isError:Bool){}
-    var aiMessages = [String](), aiSessions = [String]()
+    struct Conversation { var messages = [AIMessage]() }
+    var conversation = Conversation()
+    var aiSessions = [String]()
     var webTarget: WebContainerTarget?
     var classroomOptions = ClassroomQueryOptions()
     var courseLibrary = [CourseSearchItem]()

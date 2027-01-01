@@ -78,13 +78,16 @@ struct FixtureGateway {
     init(now: Date, calendar: SchoolCalendarFile) { fixtureNow = now; fixtureCalendar = calendar }
 
     var username = "sample-a", studentId = "101", year = "46", term = "2", realName = ""
-    var profile = PersonalInfo(), timetable = TimetableResult(), baseTimetable = TimetableResult()
+    var profile = PersonalInfo(), baseTimetable = TimetableResult()
+    var timetable = TimetableResult() { didSet { weekCache.removeAll() } }
+    var onlyThisWeek = true { didSet { weekCache.removeAll() } }
     var activeTermScope: TimetableAcademicScope?
-    var timetableArchive: TimetableOverrideArchive?
+    var timetableArchive: TimetableOverrideArchive? { didSet { weekCache.removeAll() } }
     var timetableEpoch = 0
     var timetableSyncEpoch: Int?
     var overrides: TimetableOverridesPayload { timetableArchive?.current(verifiedTimetableScope()) ?? TimetableOverridesPayload() }
-    var notices:[NoticeItem] = [], courses:[CurrentCourseItem] = [], scores:[ScoreItem] = [], exams:[ExamItem] = []
+    var notices:[NoticeItem] = [], courses:[CurrentCourseItem] = [], scores:[ScoreItem] = []
+    var exams: [ExamItem] = [] { didSet { weekCache.removeAll(); cachedUpcoming = nil } }
     var evaluations:[EvaluationTask] = [], classroomRooms:[ClassroomRoom] = []
     var examHistoryOwner = "", examHistoryComplete = false, examHistoryGeneration = 0
     var examScheduleOwner = "", examScheduleCheckedAt: Date?
@@ -96,11 +99,20 @@ struct FixtureGateway {
     func updateGradeForecastSource(identity: GradeForecastIdentity, generation: Int, courses: [CurrentCourseItem]? = nil, year: String = "", term: String = "", scores: [ScoreItem]? = nil) {}
     var curriculum = CurriculumPlanResult()
     var isLoggedIn = true, isSyncing = false, sessionExpired = false, showSessionBanner = false, showGuide = false
-    var rememberPassword = false, showAIAssistant = false, pendingOpenAI = false
+    var rememberPassword = false, pendingOpenAI = false
     var captchaImage: Int? = 1
     var currentWeek = 1
-    var selectedTab:AppTab = .dashboard, lastNonAITab:AppTab = .dashboard
-    var secondaryStack:[SecondaryPage] = [], tabPaths:[AppTab:[SecondaryPage]] = [:]
+    static let sessionPromptInterval: TimeInterval = 7 * 24 * 60 * 60
+    static let sessionBannerAutoDismissSeconds: TimeInterval = 6
+    private var lastLoginAt: TimeInterval = 0, lastPromptAt: TimeInterval = 0
+    private var sessionPromptDecided = false, pendingManualSessionPrompt = false
+    private var sessionBannerDismissTask: Task<Void, Never>?
+    struct Navigation {
+        var selectedTab: AppTab = .dashboard, lastNonAITab: AppTab = .dashboard
+        var secondaryStack: [SecondaryPage] = [], tabPaths: [AppTab: [SecondaryPage]] = [:]
+        var showAIAssistant = false
+    }
+    var navigation = Navigation()
     var academicInitializedForStudent = "", lastError = "", syncMessage = ""
     var lastSyncAt:Date?
     var connectionMode: ConnectionMode = .direct
@@ -109,7 +121,9 @@ struct FixtureGateway {
     func loadAISessions() {}
     func persistPreferences() {}
     func showSyncBanner(_ text:String,isError:Bool) {}
-    var aiMessages = [String](), aiSessions = [String]()
+    struct Conversation { var messages = [AIMessage]() }
+    var conversation = Conversation()
+    var aiSessions = [String]()
     var webTarget: WebContainerTarget?
     var classroomOptions = ClassroomQueryOptions()
     var courseLibrary = [CourseSearchItem]()
@@ -142,9 +156,19 @@ struct FixtureGateway {
         check(loginA == nil && app.timetableEditingScope != nil,"real login and both parsed timetables")
         let a = app.timetableEditingScope!
         check(app.pendingLegacyTimetableItems.count == 1,"known legacy owner after verification")
+        let beforeRestore = app.effectiveCells(week: 3)
+        check(!beforeRestore.contains { $0.isCustomCourse }, "no legacy cell before restore")
         let legacyItem = app.pendingLegacyTimetableItems[0]
         check(app.restoreLegacyTimetableItem(legacyItem,expected:a),"actual archive persistence")
         check(app.overrides.customCourses == [legacy],"restored projection")
+        let restored = app.effectiveCells(week: 3)
+        check(restored.contains { $0.isCustomCourse }, "restore invalidates week cache")
+        check(app.effectiveCells(week: 3) == restored, "repeat projection preserves order and identity")
+        app.username = "different-account"
+        check(!app.effectiveCells(week: 3).contains { $0.isCustomCourse }, "cached overrides stay account scoped")
+        app.username = "sample-a"
+        for week in 4...9 { _ = app.effectiveCells(week: week) }
+        check(app.effectiveCells(week: 3) == restored, "projection survives eviction")
         check(CacheStore.load(TimetableOverridesPayload.self,name:"overrides.json")?.customCourses == [legacy],"old file retained")
         // Cold startup must reload both pair markers and the scoped archive.
         let reopened = FixtureAppState(now:app.fixtureNow,calendar:calendar)

@@ -12,7 +12,7 @@ for start, end in (
     ("    var academicPrefix:", "    func persistCache()"),
     ("    func persistCache()", "    #if DEBUG\n    func enterDemo"),
     ("    func login(username:", "    private func showSyncBanner"),
-    ("    private var timetableRealm:", "    func effectiveCells(week:"),
+    ("    private var timetableRealm:", "    func lessonTimeline(now:"),
 ):
     a = app.index(start)
     b = app.index(end, a)
@@ -25,5 +25,9 @@ cache = "enum CacheStore {\n    static var folder: URL = URL(fileURLWithPath: \"
 # Use a portable, reversible key for synthetic fixture IDs on Linux without CryptoKit.
 a = cache.index('        return "academic-" + SHA256')
 cache = cache[:a] + '        return "academic-" + Data(input.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")' + cache[cache.index("\n", a):]
-parts = [part.replace("@Published private(set) var", "var") for part in parts]
+# Replay the shipping branches even when SwiftPM builds the harness in debug.
+# The Foundation host runs banner mutations synchronously without SwiftUI.
+parts = [part.replace("@Published private(set) var", "var")
+             .replace("#if DEBUG", "#if false")
+             .replace("withAnimation(.easeInOut(duration: 0.25)) {", "do {") for part in parts]
 Path(sys.argv[4]).write_text(template.replace("// __CACHE__", cache).replace("// __METHODS__", "\n".join(parts)))

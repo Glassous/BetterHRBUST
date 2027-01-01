@@ -73,7 +73,7 @@ struct RootView: View {
         ZStack {
             Group {
                 if app.isLoggedIn {
-                    MainShellView()
+                    MainShellView(navigation: app.navigation)
                 } else {
                     LoginView()
                 }

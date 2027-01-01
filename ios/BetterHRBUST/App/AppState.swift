@@ -3,9 +3,35 @@ import Foundation
 import SwiftUI
 import UIKit
 
+// Keep SwiftSoup documents isolated from SwiftUI. Only value models cross back.
+private actor PageParser {
+    func parse<T: Sendable>(_ work: @Sendable () -> T) -> T { work() }
+}
+
+// Keep route changes and streaming tokens out of AppState.objectWillChange.
+// AppState owns both objects for the lifetime of the session.
+@MainActor
+final class ShellNavigation: ObservableObject {
+    @Published var selectedTab: AppTab = .dashboard
+    var lastNonAITab: AppTab = .dashboard
+    @Published var showAIAssistant = false
+    @Published var tabPaths: [AppTab: [SecondaryPage]] = [:]
+    @Published var secondaryStack: [SecondaryPage] = []
+}
+
+@MainActor
+final class AssistantConversation: ObservableObject {
+    @Published var messages: [AIMessage] = []
+}
+
 @MainActor
 final class AppState: ObservableObject {
-    @Published var isLoggedIn = false
+    let navigation = ShellNavigation()
+    let conversation = AssistantConversation()
+
+    @Published var isLoggedIn = false {
+        didSet { cachedStats = nil }
+    }
     #if DEBUG
     @Published var isDemoMode = false
     /// Capture-only flag from `-screenshot`. Demo data stays on, the marketing banner stays off.
@@ -39,16 +65,11 @@ final class AppState: ObservableObject {
     private var sessionBannerDismissTask: Task<Void, Never>?
     @Published var showGuide = false
     @Published var guideStep = 0
-    @Published var selectedTab: AppTab = .dashboard
-    @Published var lastNonAITab: AppTab = .dashboard
-    @Published var showAIAssistant = false
     @Published var pendingOpenAI = false
     @Published var tabBarPlacement: TabBarPlacement? = nil
     @Published var isRegularWidth = false
-    @Published var tabPaths: [AppTab: [SecondaryPage]] = [:]
     @Published var academicSegment = 0
     @Published var academicInitializedForStudent = ""
-    @Published var secondaryStack: [SecondaryPage] = []
     @Published var webTarget: WebContainerTarget?
     @Published var pendingTimetableJump: TimetableJumpTarget?
     @Published var connectionMode: ConnectionMode = .direct
@@ -63,7 +84,9 @@ final class AppState: ObservableObject {
     @Published var dashboardHiddenItems: Set<String> = []
     @Published var dashboardHeaderExtraHeight: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
     @Published var rememberPassword = false
-    @Published var username = ""
+    @Published var username = "" {
+        didSet { cachedStats = nil }
+    }
     @Published var realName = ""
     @Published var studentId = ""
     @Published var year = ""
@@ -82,19 +105,29 @@ final class AppState: ObservableObject {
     #if DEBUG
     @Published var demoCaptchaCode = MockData.captcha
     #endif
-    @Published var profile = PersonalInfo()
+    @Published var profile = PersonalInfo() {
+        didSet { cachedStats = nil }
+    }
     @Published var courses: [CurrentCourseItem] = []
-    @Published var timetable = TimetableResult()
+    @Published var timetable = TimetableResult() {
+        didSet { weekCache.removeAll() }
+    }
     @Published private(set) var baseTimetable = TimetableResult()
     @Published private(set) var activeTermScope: TimetableAcademicScope?
-    @Published private var timetableArchive: TimetableOverrideArchive?
+    @Published private var timetableArchive: TimetableOverrideArchive? {
+        didSet { weekCache.removeAll() }
+    }
     private var timetableEpoch = 0
     private var timetableSyncEpoch: Int?
-    @Published var scores: [ScoreItem] = []
+    @Published var scores: [ScoreItem] = [] {
+        didSet { cachedStats = nil; cachedCredits = nil }
+    }
     @Published private(set) var gradeForecastSource: GradeForecastSource?
     @Published private(set) var gradeForecastIdentity: GradeForecastIdentity?
     private var gradeForecastGeneration = 0
-    @Published var exams: [ExamItem] = []
+    @Published var exams: [ExamItem] = [] {
+        didSet { weekCache.removeAll(); cachedUpcoming = nil }
+    }
     @Published private(set) var examScheduleOwner = ""
     @Published private(set) var examScheduleCheckedAt: Date? = nil
     @Published private(set) var examHistoryComplete = false
@@ -111,7 +144,9 @@ final class AppState: ObservableObject {
     }
     private var examHistoryOwner = ""
     private var examHistoryGeneration = 0
-    @Published var curriculum = CurriculumPlanResult()
+    @Published var curriculum = CurriculumPlanResult() {
+        didSet { cachedCredits = nil }
+    }
     @Published var notices: [NoticeItem] = []
     var overrides: TimetableOverridesPayload {
         timetableArchive?.current(verifiedTimetableScope()) ?? TimetableOverridesPayload()
@@ -138,26 +173,39 @@ final class AppState: ObservableObject {
     @Published var updateInfo: ReleaseInfo?
     @Published var lastError = ""
     @Published var hideWeekend = true
-    @Published var onlyThisWeek = true
+    @Published var onlyThisWeek = true {
+        didSet { weekCache.removeAll() }
+    }
     @Published var sectionMode: SectionMode = .combine
     @Published var timetableViewMode: TimetableViewMode = .week
     @Published var rescheduleMode = false
     @Published var aiApiKey = ""
     @Published var aiSettings = AISettings()
-    @Published var aiMessages: [AIMessage] = []
     @Published var aiSessions: [AIChatSession] = []
     @Published var activeAISessionId: String?
 
     let http = AcademicHttpClient()
     let atrust = ATrustClient()
 
+    // Derived data is main-actor confined. Invalidate at the source, including
+    // in-place mutations of published arrays, rather than on every view update.
+    private var cachedStats: (english: Bool, value: ScoreStats)?
+    private var cachedCredits: CreditsProgress?
+
     var stats: ScoreStats {
+        let english = L10n.isEnglish
+        if let cachedStats, cachedStats.english == english { return cachedStats.value }
         let account = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let verified = isLoggedIn && !account.isEmpty && profile.studentNumber.trimmingCharacters(in: .whitespacesAndNewlines) == account
-        return GpaCalculator.buildStats(scores, profile: verified ? profile : nil)
+        let result = GpaCalculator.buildStats(scores, profile: verified ? profile : nil)
+        cachedStats = (english, result)
+        return result
     }
     var credits: CreditsProgress {
-        GpaCalculator.computeCreditsProgress(scores: scores, groups: curriculum.groups, planTotalCredits: curriculum.totalRequiredCredits)
+        if let cachedCredits { return cachedCredits }
+        let result = GpaCalculator.computeCreditsProgress(scores: scores, groups: curriculum.groups, planTotalCredits: curriculum.totalRequiredCredits)
+        cachedCredits = result
+        return result
     }
     func refreshExamTimes(now: Date = Date()) {
         var refreshed = exams
@@ -165,19 +213,27 @@ final class AppState: ObservableObject {
         if refreshed != exams { exams = refreshed }
     }
 
+    private var cachedUpcoming: (calendar: Calendar, value: [ExamItem])?
     var upcomingExams: [ExamItem] {
-        exams.filter { !$0.isFinished }.sorted {
-            let a = AcademicParsers.parseExamDate($0.time) ?? .distantFuture
-            let b = AcademicParsers.parseExamDate($1.time) ?? .distantFuture
-            if a != b { return a < b }
-            return (AcademicParsers.examHours($0.time)?.start ?? "99") < (AcademicParsers.examHours($1.time)?.start ?? "99")
+        let calendar = Calendar.current
+        if let cachedUpcoming, cachedUpcoming.calendar == calendar { return cachedUpcoming.value }
+        let keyed = exams.filter { !$0.isFinished }.map { exam in
+            (exam: exam, date: AcademicParsers.parseExamDate(exam.time) ?? .distantFuture,
+             start: AcademicParsers.examHours(exam.time)?.start ?? "99")
         }
+        let result = keyed.sorted { a, b in
+            a.date != b.date ? a.date < b.date : a.start < b.start
+        }.map { $0.exam }
+        cachedUpcoming = (calendar, result)
+        return result
     }
     var finishedExams: [ExamItem] { exams.filter(\.isFinished) }
     private var referenceWeek: Int?
     private var referenceDate: Date?
     @Published private(set) var activeWeek: Int?
-    @Published private(set) var teachingCalendar = TeachingCalendar(year: "", term: "", referenceWeek: nil, referenceDate: nil)
+    @Published private(set) var teachingCalendar = TeachingCalendar(year: "", term: "", referenceWeek: nil, referenceDate: nil) {
+        didSet { weekCache.removeAll() }
+    }
     var semesterTotalWeeks: Int { teachingCalendar.total }
 
     func refreshWeek(reset: Bool = false) {
@@ -299,16 +355,16 @@ final class AppState: ObservableObject {
         }
         if let idx = args.firstIndex(of: "-tab"), args.indices.contains(idx + 1), let tab = Int(args[idx + 1]), let value = AppTab(rawValue: tab) {
             if value == .ai {
-                showAIAssistant = true
-                selectedTab = .dashboard
+                navigation.showAIAssistant = true
+                navigation.selectedTab = .dashboard
             } else {
-                selectedTab = value
-                lastNonAITab = value
+                navigation.selectedTab = value
+                navigation.lastNonAITab = value
             }
         }
         if let idx = args.firstIndex(of: "-page"), args.indices.contains(idx + 1), let page = SecondaryPage(rawValue: args[idx + 1]) {
             if page == .aiAssistant {
-                showAIAssistant = true
+                navigation.showAIAssistant = true
             } else {
                 openSecondary(page)
             }
@@ -654,7 +710,7 @@ final class AppState: ObservableObject {
         if let id = context?.studentId, !id.isEmpty, studentId.isEmpty || studentId == username { studentId = id }
         profile = saved ?? (migrate ? legacyProfile : nil) ?? PersonalInfo()
         realName = profile.realName
-        aiMessages = []
+        conversation.messages = []
         courseLibrary = []
         classroomRooms = []
         classroomOptions = ClassroomQueryOptions()
@@ -980,7 +1036,7 @@ final class AppState: ObservableObject {
         profile = PersonalInfo()
         realName = ""
         aiSessions = []
-        aiMessages = []
+        conversation.messages = []
         courseLibrary = []
         classroomOptions = ClassroomQueryOptions()
         webTarget = nil
@@ -992,12 +1048,12 @@ final class AppState: ObservableObject {
         #if DEBUG
         isDemoMode = false
         #endif
-        selectedTab = .dashboard
-        lastNonAITab = .dashboard
-        showAIAssistant = false
+        navigation.selectedTab = .dashboard
+        navigation.lastNonAITab = .dashboard
+        navigation.showAIAssistant = false
         pendingOpenAI = false
-        secondaryStack.removeAll()
-        tabPaths.removeAll()
+        navigation.secondaryStack.removeAll()
+        navigation.tabPaths.removeAll()
         gradeForecastGeneration += 1
         invalidateGradeForecastIdentity()
         PreferenceStore.set(false, key: "logged_in")
@@ -1393,6 +1449,11 @@ final class AppState: ObservableObject {
         portalUpdatedAt = CacheStore.load(Date.self, name: prefix + "date")
     }
 
+    private let pageParser = PageParser()
+    private var courseRequest = 0
+    private var roomRequest = 0
+    private var evaluationRequest = 0
+
     func loadPortal() async {
         let prefix = portalPrefix
         portalLoading = true
@@ -1428,19 +1489,35 @@ final class AppState: ObservableObject {
             let hot = try? await hotReq
             let files = try? await filesReq
             guard prefix == portalPrefix else { return }
-            func updated(_ html: String?, _ column: String, _ key: String, _ previous: [PortalListItem]) -> [PortalListItem] {
-                guard let html else { return previous }
-                let items = PortalParsers.parseList(html, column: column)
-                guard !items.isEmpty else { return previous }
-                CacheStore.save(items, name: prefix + key)
-                return items
+            let columns: [(String?, String, String)] = [
+                (required.0, PortalCatalog.notices.name, "notices"),
+                (required.1, PortalCatalog.news.name, "news"),
+                (achievements, PortalCatalog.achievements.name, "achievements"),
+                (innovation, PortalCatalog.innovation.name, "innovation"),
+                (hot, PortalCatalog.hot.name, "hot"),
+                (files, "资料下载", "files")
+            ]
+            let parsed = await pageParser.parse {
+                var lists: [String: [PortalListItem]] = [:]
+                for (html, column, key) in columns {
+                    guard let html else { continue }
+                    let items = PortalParsers.parseList(html, column: column)
+                    if !items.isEmpty { lists[key] = items }
+                }
+                return lists
             }
-            portalNotices = updated(required.0, PortalCatalog.notices.name, "notices", portalNotices)
-            portalNews = updated(required.1, PortalCatalog.news.name, "news", portalNews)
-            portalAchievements = updated(achievements, PortalCatalog.achievements.name, "achievements", portalAchievements)
-            portalInnovation = updated(innovation, PortalCatalog.innovation.name, "innovation", portalInnovation)
-            portalHot = updated(hot, PortalCatalog.hot.name, "hot", portalHot)
-            portalFiles = updated(files, "资料下载", "files", portalFiles)
+            guard prefix == portalPrefix else { return }
+            func update(_ key: String, _ target: ReferenceWritableKeyPath<AppState, [PortalListItem]>) {
+                guard let items = parsed[key] else { return }
+                if self[keyPath: target] != items { self[keyPath: target] = items }
+                CacheStore.save(items, name: prefix + key)
+            }
+            update("notices", \.portalNotices)
+            update("news", \.portalNews)
+            update("achievements", \.portalAchievements)
+            update("innovation", \.portalInnovation)
+            update("hot", \.portalHot)
+            update("files", \.portalFiles)
             portalUpdatedAt = Date()
             CacheStore.save(portalUpdatedAt, name: prefix + "date")
         } catch {
@@ -1463,7 +1540,7 @@ final class AppState: ObservableObject {
         var grouped = portalDownloadGroups
         for group in PortalCatalog.downloadGroups.prefix(6) {
             if let html = try? await http.get("/homepage/infoArticleList.do?columnId=\(group.id)&pagingNumberPer=8", preferred: .utf8, sessionSensitive: false) {
-                let items = PortalParsers.parseList(html, column: group.name)
+                let items = await pageParser.parse { PortalParsers.parseList(html, column: group.name) }
                 if !items.isEmpty { grouped[group.name] = items }
             }
         }
@@ -1492,7 +1569,7 @@ final class AppState: ObservableObject {
         do {
             let html = try await http.get(path, preferred: .utf8, sessionSensitive: false)
             let resolved = http.resolve(path)?.absoluteString ?? path
-            var parsed = PortalParsers.parseArticle(html, sourceUrl: resolved)
+            var parsed = await pageParser.parse { PortalParsers.parseArticle(html, sourceUrl: resolved) }
             if parsed.title.isEmpty { parsed.title = item.title }
             if parsed.date.isEmpty { parsed.date = item.date }
             CacheStore.save(parsed, name: file)
@@ -1515,16 +1592,21 @@ final class AppState: ObservableObject {
             return
         }
         #endif
+        courseRequest += 1
+        let request = courseRequest
         let epoch = timetableEpoch
         let file = academicPrefix + CacheStore.accountPrefix(realm: byCourseCode ? "code" : "name", account: keyword)
         courseLibrary = CacheStore.load([CourseSearchItem].self, name: file) ?? []
         do {
             let fieldKey = byCourseCode ? "kch" : "kcmc"
             let html = try await http.post("manager/querycourse/course_list.jsdo", fields: [fieldKey: keyword, "pageNo": "1"], preferred: CharsetDecoder.gbk, gbk: true)
-            guard epoch == timetableEpoch, isLoggedIn else { return }
-            courseLibrary = AcademicParsers.parseCourseList(html)
+            guard epoch == timetableEpoch, isLoggedIn, request == courseRequest else { return }
+            let parsed = await pageParser.parse { AcademicParsers.parseCourseList(html) }
+            guard epoch == timetableEpoch, isLoggedIn, request == courseRequest else { return }
+            courseLibrary = parsed
             CacheStore.save(courseLibrary, name: file)
         } catch {
+            guard epoch == timetableEpoch, isLoggedIn, request == courseRequest else { return }
             lastError = error.localizedDescription
         }
     }
@@ -1537,6 +1619,8 @@ final class AppState: ObservableObject {
             return
         }
         #endif
+        roomRequest += 1
+        let request = roomRequest
         let epoch = timetableEpoch
         let file = academicPrefix + CacheStore.accountPrefix(realm: "rooms", account: TimetableAcademicScope.key([year, term, area, building, week, day]))
         let options = academicPrefix + "classrooms.json"
@@ -1547,22 +1631,29 @@ final class AppState: ObservableObject {
         do {
             if classroomOptions.areas.isEmpty {
                 let html = try await http.get("teacher/teachresource/roomschedulequery.jsdo", preferred: CharsetDecoder.gbk)
-                guard epoch == timetableEpoch, isLoggedIn else { return }
-                classroomOptions = AcademicParsers.parseClassroomOptions(html)
+                guard epoch == timetableEpoch, isLoggedIn, request == roomRequest else { return }
+                let parsed = await pageParser.parse { AcademicParsers.parseClassroomOptions(html) }
+                guard epoch == timetableEpoch, isLoggedIn, request == roomRequest else { return }
+                classroomOptions = parsed
                 CacheStore.save(classroomOptions, name: options)
             }
             let html = try await http.post("teacher/teachresource/roomschedule_week.jsdo", fields: [
                 "aid": area, "buildingid": building, "whichweek": week, "week": day
             ], preferred: CharsetDecoder.gbk, gbk: true)
-            guard epoch == timetableEpoch, isLoggedIn else { return }
-            classroomRooms = AcademicParsers.parseClassroomDay(html, day: Int(day) ?? 1)
+            guard epoch == timetableEpoch, isLoggedIn, request == roomRequest else { return }
+            let parsed = await pageParser.parse { AcademicParsers.parseClassroomDay(html, day: Int(day) ?? 1) }
+            guard epoch == timetableEpoch, isLoggedIn, request == roomRequest else { return }
+            classroomRooms = parsed
             CacheStore.save(classroomRooms, name: file)
         } catch {
+            guard epoch == timetableEpoch, isLoggedIn, request == roomRequest else { return }
             lastError = error.localizedDescription
         }
     }
 
     func loadEvaluations() async {
+        evaluationRequest += 1
+        let request = evaluationRequest
         let epoch = timetableEpoch
         #if DEBUG
         if isDemoMode {
@@ -1572,10 +1663,13 @@ final class AppState: ObservableObject {
         #endif
         do {
             let html = try await http.get("eva/index/resultlist.jsdo?_t=\(Int(Date().timeIntervalSince1970 * 1000))", preferred: CharsetDecoder.gbk)
-            guard epoch == timetableEpoch, isLoggedIn else { return }
-            evaluations = AcademicParsers.parseEvaluationTasks(html)
+            guard epoch == timetableEpoch, isLoggedIn, request == evaluationRequest else { return }
+            let parsed = await pageParser.parse { AcademicParsers.parseEvaluationTasks(html) }
+            guard epoch == timetableEpoch, isLoggedIn, request == evaluationRequest else { return }
+            evaluations = parsed
             persistTerm()
         } catch {
+            guard epoch == timetableEpoch, isLoggedIn, request == evaluationRequest else { return }
             lastError = error.localizedDescription
         }
     }
@@ -1622,7 +1716,7 @@ final class AppState: ObservableObject {
     }
 
     var activeSidebarSecondaryPage: SecondaryPage? {
-        tabPaths[selectedTab]?.last
+        navigation.tabPaths[navigation.selectedTab]?.last
     }
 
     func selectTab(_ tab: AppTab) {
@@ -1631,10 +1725,10 @@ final class AppState: ObservableObject {
             requestAIAssistant()
             return
         }
-        selectedTab = tab
-        lastNonAITab = tab
-        tabPaths[tab] = []
-        showAIAssistant = false
+        navigation.selectedTab = tab
+        navigation.lastNonAITab = tab
+        navigation.tabPaths[tab] = []
+        navigation.showAIAssistant = false
     }
 
     func requestAIAssistant() {
@@ -1648,16 +1742,19 @@ final class AppState: ObservableObject {
         if !message.isEmpty {
             pendingTimetableJump = TimetableJumpTarget(week: selectedWeek, day: selectedDay, message: message)
         }
-        selectedTab = .timetable
-        lastNonAITab = .timetable
-        tabPaths[.timetable] = []
-        showAIAssistant = false
+        navigation.selectedTab = .timetable
+        navigation.lastNonAITab = .timetable
+        navigation.tabPaths[.timetable] = []
+        navigation.showAIAssistant = false
     }
 
     func tabPathBinding(for tab: AppTab) -> Binding<[SecondaryPage]> {
         Binding(
-            get: { self.tabPaths[tab] ?? [] },
-            set: { self.tabPaths[tab] = $0 }
+            get: { self.navigation.tabPaths[tab] ?? [] },
+            set: { path in
+                guard (self.navigation.tabPaths[tab] ?? []) != path else { return }
+                self.navigation.tabPaths[tab] = path
+            }
         )
     }
 
@@ -1666,13 +1763,13 @@ final class AppState: ObservableObject {
             requestAIAssistant()
             return
         }
-        let target: AppTab = selectedTab == .ai
-            ? (lastNonAITab == .ai ? .dashboard : lastNonAITab)
-            : selectedTab
-        secondaryStack.removeAll()
-        selectedTab = target
-        lastNonAITab = target
-        tabPaths[target] = [page]
+        let target: AppTab = navigation.selectedTab == .ai
+            ? (navigation.lastNonAITab == .ai ? .dashboard : navigation.lastNonAITab)
+            : navigation.selectedTab
+        navigation.secondaryStack.removeAll()
+        navigation.selectedTab = target
+        navigation.lastNonAITab = target
+        navigation.tabPaths[target] = [page]
     }
 
     func openSecondary(_ page: SecondaryPage) {
@@ -1681,24 +1778,24 @@ final class AppState: ObservableObject {
             return
         }
         if isRegularWidth {
-            secondaryStack.removeAll()
-            let target: AppTab = selectedTab == .ai
-                ? (lastNonAITab == .ai ? .dashboard : lastNonAITab)
-                : selectedTab
-            selectedTab = target
-            lastNonAITab = target
+            navigation.secondaryStack.removeAll()
+            let target: AppTab = navigation.selectedTab == .ai
+                ? (navigation.lastNonAITab == .ai ? .dashboard : navigation.lastNonAITab)
+                : navigation.selectedTab
+            navigation.selectedTab = target
+            navigation.lastNonAITab = target
             if page.isSidebarPage {
-                tabPaths[target] = [page]
+                navigation.tabPaths[target] = [page]
             } else {
-                var path = tabPaths[target] ?? []
+                var path = navigation.tabPaths[target] ?? []
                 if path.last != page {
                     path.append(page)
-                    tabPaths[target] = path
+                    navigation.tabPaths[target] = path
                 }
             }
             return
         }
-        secondaryStack = [page]
+        navigation.secondaryStack = [page]
     }
 
     func pushSecondary(_ page: SecondaryPage) {
@@ -1706,17 +1803,17 @@ final class AppState: ObservableObject {
             requestAIAssistant()
             return
         }
-        if isRegularWidth && secondaryStack.isEmpty {
-            var path = tabPaths[selectedTab] ?? []
+        if isRegularWidth && navigation.secondaryStack.isEmpty {
+            var path = navigation.tabPaths[navigation.selectedTab] ?? []
             path.append(page)
-            tabPaths[selectedTab] = path
+            navigation.tabPaths[navigation.selectedTab] = path
             return
         }
-        secondaryStack.append(page)
+        navigation.secondaryStack.append(page)
     }
 
     func closeSecondary() {
-        if !secondaryStack.isEmpty { secondaryStack.removeLast() }
+        if !navigation.secondaryStack.isEmpty { navigation.secondaryStack.removeLast() }
     }
 
     private var timetableRealm: String {
@@ -1797,7 +1894,24 @@ final class AppState: ObservableObject {
         return persistTimetableArchive(next)
     }
 
+    private struct WeekCacheEntry {
+        let week: Int
+        let scope: TimetableAcademicScope?
+        let english: Bool
+        let calendar: Calendar
+        let cells: [TimetableCell]
+    }
+    private var weekCache: [WeekCacheEntry] = []
+
     func effectiveCells(week: Int) -> [TimetableCell] {
+        // Re-check account and term validity even on a hit (including midnight).
+        let scope = verifiedTimetableScope()
+        let english = L10n.isEnglish
+        let calendar = Calendar.current
+        if let hit = weekCache.first(where: {
+            $0.week == week && $0.scope == scope && $0.english == english && $0.calendar == calendar
+        }) { return hit.cells }
+        let overrides = timetableArchive?.current(scope) ?? TimetableOverridesPayload()
         let courseCells = TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
             .filter { cell in
                 if cell.isCustomCourse || cell.isRescheduled { return true }
@@ -1807,7 +1921,11 @@ final class AppState: ObservableObject {
                 return true
             }
         let examCells = TimetableLogic.buildExamCells(exams: exams, week: week, calendar: teachingCalendar)
-        return courseCells + examCells
+        let cells = courseCells + examCells
+        // Keep only a small pager window, independent of semester length.
+        if weekCache.count >= 3 { weekCache.removeFirst() }
+        weekCache.append(WeekCacheEntry(week: week, scope: scope, english: english, calendar: calendar, cells: cells))
+        return cells
     }
 
     func lessonTimeline(now: Date = Date()) -> [LessonTimelineEntry] {

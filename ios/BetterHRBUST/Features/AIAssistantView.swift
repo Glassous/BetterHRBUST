@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct AIAssistantView: View {
+    @ObservedObject var conversation: AssistantConversation
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -68,7 +69,7 @@ struct AIAssistantView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !app.aiMessages.isEmpty {
+                    if !conversation.messages.isEmpty {
                         Button {
                             startNewChat()
                         } label: {
@@ -138,10 +139,10 @@ struct AIAssistantView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    if app.aiMessages.isEmpty {
+                    if conversation.messages.isEmpty {
                         emptyState
                     } else {
-                        ForEach(app.aiMessages) { msg in
+                        ForEach(conversation.messages) { msg in
                             messageRow(msg)
                                 .id(msg.id)
                         }
@@ -157,10 +158,10 @@ struct AIAssistantView: View {
             } action: { _, nearBottom in
                 followAnswer = nearBottom
             }
-            .onChange(of: app.aiMessages.last?.text) { _, _ in
+            .onChange(of: conversation.messages.last?.text) { _, _ in
                 if followAnswer && isResponding { proxy.scrollTo("bottom-anchor", anchor: .bottom) }
             }
-            .onChange(of: app.aiMessages.count) { _, _ in
+            .onChange(of: conversation.messages.count) { _, _ in
                 followAnswer = true
                 withAnimation(.easeOut(duration: 0.2)) {
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
@@ -240,7 +241,7 @@ struct AIAssistantView: View {
                                     app.aiSessions.removeAll { $0.id == session.id }
                                     if app.activeAISessionId == session.id {
                                         app.activeAISessionId = nil
-                                        app.aiMessages = []
+                                        conversation.messages = []
                                     }
                                     app.persistAISessions()
                                 } label: {
@@ -525,11 +526,11 @@ struct AIAssistantView: View {
         activeTask?.cancel()
         activeTask = nil
         responseID = nil
-        guard let index = app.aiMessages.firstIndex(where: { $0.id == id }) else { return }
-        if app.aiMessages[index].text.isEmpty {
-            app.aiMessages.remove(at: index)
+        guard let index = conversation.messages.firstIndex(where: { $0.id == id }) else { return }
+        if conversation.messages[index].text.isEmpty {
+            conversation.messages.remove(at: index)
         } else {
-            app.aiMessages[index].toolTraces = [AIToolTrace(label: L10n.t("已停止生成", "Stopped"))]
+            conversation.messages[index].toolTraces = [AIToolTrace(label: L10n.t("已停止生成", "Stopped"))]
         }
         saveCurrentSession()
     }
@@ -537,13 +538,13 @@ struct AIAssistantView: View {
     private func selectSession(_ session: AIChatSession) {
         stopResponse()
         app.activeAISessionId = session.id
-        app.aiMessages = app.aiSessions.first(where: { $0.id == session.id })?.messages ?? session.messages
+        conversation.messages = app.aiSessions.first(where: { $0.id == session.id })?.messages ?? session.messages
     }
 
     private func startNewChat() {
         stopResponse()
         app.activeAISessionId = nil
-        app.aiMessages = []
+        conversation.messages = []
         pendingImage = nil
     }
 
@@ -557,13 +558,13 @@ struct AIAssistantView: View {
 
         let userMsg = AIMessage(role: "user", text: userText, hadImage: image != nil)
         if let image { messageImages[userMsg.id] = image }
-        app.aiMessages.append(userMsg)
+        conversation.messages.append(userMsg)
 
         let id = UUID()
         responseID = id
         activeTask = Task { @MainActor in
             guard !Task.isCancelled, responseID == id else { return }
-            guard app.aiMessages.last?.id == userMsg.id else {
+            guard conversation.messages.last?.id == userMsg.id else {
                 responseID = nil
                 activeTask = nil
                 return
@@ -572,7 +573,7 @@ struct AIAssistantView: View {
             guard responseID == id else { return }
             responseID = nil
             activeTask = nil
-            if app.aiMessages.contains(where: { $0.id == userMsg.id }) { saveCurrentSession() }
+            if conversation.messages.contains(where: { $0.id == userMsg.id }) { saveCurrentSession() }
         }
     }
 
@@ -580,33 +581,33 @@ struct AIAssistantView: View {
         if app.isDemoMode || !app.aiKeyConfigured {
             let reply = buildLocalReply(for: text, hasImage: hasImage)
             let trace = AIToolTrace(label: L10n.t("查询本地教务数据", "Querying Offline Cache"), summary: L10n.t("已完成", "Done"), isRunning: false, isError: false)
-            app.aiMessages.append(AIMessage(role: "assistant", text: reply, toolTraces: [trace]))
+            conversation.messages.append(AIMessage(role: "assistant", text: reply, toolTraces: [trace]))
             return
         }
 
         let runningTrace = AIToolTrace(label: L10n.t("整理本地教务上下文", "Preparing academic context"), summary: "", isRunning: true, isError: false)
-        app.aiMessages.append(AIMessage(id: placeholderId, role: "assistant", text: "", toolTraces: [runningTrace]))
+        conversation.messages.append(AIMessage(id: placeholderId, role: "assistant", text: "", toolTraces: [runningTrace]))
 
         let context = buildContextSummary()
         do {
             let reply = try await requestOpenAICompatible(userText: text, context: context) { partial in
-                guard responseID == placeholderId, app.aiMessages.last?.id == placeholderId else { return }
-                let index = app.aiMessages.count - 1
-                if app.aiMessages[index].text.isEmpty { app.aiMessages[index].toolTraces = [] }
-                app.aiMessages[index].text = partial
+                guard responseID == placeholderId, conversation.messages.last?.id == placeholderId else { return }
+                let index = conversation.messages.count - 1
+                if conversation.messages[index].text.isEmpty { conversation.messages[index].toolTraces = [] }
+                conversation.messages[index].text = partial
             }
             guard !Task.isCancelled, responseID == placeholderId,
-                  let index = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) else { return }
-            app.aiMessages[index].text = reply
-            app.aiMessages[index].toolTraces = []
+                  let index = conversation.messages.firstIndex(where: { $0.id == placeholderId }) else { return }
+            conversation.messages[index].text = reply
+            conversation.messages[index].toolTraces = []
         } catch {
             guard !Task.isCancelled, responseID == placeholderId,
-                  let idx = app.aiMessages.firstIndex(where: { $0.id == placeholderId }) else { return }
-            if !app.aiMessages[idx].text.isEmpty {
-                app.aiMessages[idx].toolTraces = [AIToolTrace(label: L10n.t("连接中断，已保留部分回复", "Interrupted. Partial reply saved."), isError: true)]
+                  let idx = conversation.messages.firstIndex(where: { $0.id == placeholderId }) else { return }
+            if !conversation.messages[idx].text.isEmpty {
+                conversation.messages[idx].toolTraces = [AIToolTrace(label: L10n.t("连接中断，已保留部分回复", "Interrupted. Partial reply saved."), isError: true)]
             } else {
                 let reason = error is AssistantReply.Failure ? L10n.t("接口未返回有效回复", "No valid response returned") : error.localizedDescription
-                app.aiMessages[idx] = AIMessage(role: "assistant", text: L10n.isEnglish ? "Request failed: \(reason)" : "请求失败：\(reason)", isError: true)
+                conversation.messages[idx] = AIMessage(role: "assistant", text: L10n.isEnglish ? "Request failed: \(reason)" : "请求失败：\(reason)", isError: true)
             }
         }
     }
@@ -739,7 +740,7 @@ struct AIAssistantView: View {
             ? "You are the BetterHRBUST academic assistant. Give concise, accurate answers based on the student's local cached data (never fabricate missing values). \(L10n.aiDefaultLanguageInstruction)\n\(context)"
             : "你是 BetterHRBUST 教务助手，请用简洁清晰的语言回答学生问题。\(L10n.aiDefaultLanguageInstruction) 以下为学生本机缓存的教务摘要（不要编造未提供的数据）：\n\(context)"
         var payloadMessages: [[String: String]] = [["role": "system", "content": systemPrompt]]
-        for msg in app.aiMessages.suffix(10) where !msg.isError && !msg.text.isEmpty {
+        for msg in conversation.messages.suffix(10) where !msg.isError && !msg.text.isEmpty {
             payloadMessages.append(["role": msg.role == "user" ? "user" : "assistant", "content": msg.text])
         }
         if payloadMessages.last?["content"] != userText {
@@ -787,7 +788,7 @@ struct AIAssistantView: View {
     }
 
     private func saveCurrentSession() {
-        let valid = app.aiMessages.filter { !$0.isError && !$0.text.isEmpty }
+        let valid = conversation.messages.filter { !$0.isError && !$0.text.isEmpty }
         guard !valid.isEmpty else { return }
         let title = String((valid.first(where: { $0.role == "user" })?.text ?? L10n.t("新对话", "New Chat")).prefix(18))
         let sessionId = app.activeAISessionId ?? UUID().uuidString
@@ -880,7 +881,7 @@ struct AIHistorySheet: View {
                         app.aiSessions.removeAll { $0.id == target.id }
                         if app.activeAISessionId == target.id {
                             app.activeAISessionId = nil
-                            app.aiMessages = []
+                            app.conversation.messages = []
                         }
                         app.persistAISessions()
                     }

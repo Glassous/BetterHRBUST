@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct MainShellView: View {
+    @ObservedObject var navigation: ShellNavigation
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -17,20 +18,20 @@ struct MainShellView: View {
     /// Tapping an already-selected primary tab pops any secondary page back to that tab's root view.
     private var tabSelectionBinding: Binding<AppTab> {
         Binding(
-            get: { app.selectedTab },
+            get: { navigation.selectedTab },
             set: { newTab in
                 if newTab == .ai && !isRegularWidth {
-                    app.showAIAssistant = true
+                    navigation.showAIAssistant = true
                     return
                 }
-                if newTab == app.selectedTab {
-                    app.tabPaths[newTab] = []
-                } else {
-                    app.selectedTab = newTab
+                if newTab != navigation.selectedTab {
+                    navigation.selectedTab = newTab
                     if newTab != .ai {
-                        app.lastNonAITab = newTab
+                        navigation.lastNonAITab = newTab
                     }
-                    app.tabPaths[newTab] = []
+                }
+                if navigation.tabPaths[newTab]?.isEmpty == false {
+                    navigation.tabPaths[newTab] = []
                 }
             }
         )
@@ -50,19 +51,19 @@ struct MainShellView: View {
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             app.isRegularWidth = (newSizeClass == .regular)
             if newSizeClass == .regular {
-                if app.showAIAssistant {
-                    app.showAIAssistant = false
-                    app.selectedTab = .ai
+                if navigation.showAIAssistant {
+                    navigation.showAIAssistant = false
+                    navigation.selectedTab = .ai
                 }
             } else {
-                if app.selectedTab == .ai {
-                    let target = app.lastNonAITab == .ai ? .dashboard : app.lastNonAITab
-                    app.selectedTab = target
-                    app.showAIAssistant = true
-                } else if let pushed = app.tabPaths[app.selectedTab], !pushed.isEmpty {
-                    app.tabPaths[app.selectedTab] = []
-                    if app.secondaryStack.isEmpty {
-                        app.secondaryStack = pushed
+                if navigation.selectedTab == .ai {
+                    let target = navigation.lastNonAITab == .ai ? .dashboard : navigation.lastNonAITab
+                    navigation.selectedTab = target
+                    navigation.showAIAssistant = true
+                } else if let pushed = navigation.tabPaths[navigation.selectedTab], !pushed.isEmpty {
+                    navigation.tabPaths[navigation.selectedTab] = []
+                    if navigation.secondaryStack.isEmpty {
+                        navigation.secondaryStack = pushed
                     }
                 }
             }
@@ -71,45 +72,45 @@ struct MainShellView: View {
             guard pending else { return }
             app.pendingOpenAI = false
             if isRegularWidth {
-                app.showAIAssistant = false
-                app.selectedTab = .ai
-                app.tabPaths[.ai] = []
+                navigation.showAIAssistant = false
+                navigation.selectedTab = .ai
+                navigation.tabPaths[.ai] = []
             } else {
-                app.showAIAssistant = true
+                navigation.showAIAssistant = true
             }
         }
         .fullScreenCover(isPresented: Binding(
-            get: { !isRegularWidth && app.showAIAssistant },
-            set: { if !$0 { app.showAIAssistant = false } }
+            get: { !isRegularWidth && navigation.showAIAssistant },
+            set: { if !$0 { navigation.showAIAssistant = false } }
         )) {
             NavigationStack {
-                AIAssistantView(showsCloseButton: true)
+                AIAssistantView(conversation: app.conversation, showsCloseButton: true)
             }
         }
         .sheet(isPresented: Binding(
-            get: { isRegularWidth && app.showAIAssistant },
-            set: { if !$0 { app.showAIAssistant = false } }
+            get: { isRegularWidth && navigation.showAIAssistant },
+            set: { if !$0 { navigation.showAIAssistant = false } }
         )) {
             NavigationStack {
-                AIAssistantView(showsCloseButton: true)
+                AIAssistantView(conversation: app.conversation, showsCloseButton: true)
             }
             .adaptiveSheetSizing(.page)
         }
         .sheet(isPresented: Binding(
-            get: { !app.secondaryStack.isEmpty },
-            set: { if !$0 { app.secondaryStack.removeAll() } }
+            get: { !navigation.secondaryStack.isEmpty },
+            set: { if !$0 { navigation.secondaryStack.removeAll() } }
         )) {
-            if let rootPage = app.secondaryStack.first {
+            if let rootPage = navigation.secondaryStack.first {
                 NavigationStack(path: Binding(
-                    get: { Array(app.secondaryStack.dropFirst()) },
+                    get: { Array(navigation.secondaryStack.dropFirst()) },
                     set: { newTail in
-                        app.secondaryStack = [rootPage] + newTail
+                        navigation.secondaryStack = [rootPage] + newTail
                     }
                 )) {
                     SecondaryHostView(page: rootPage)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button(L10n.t("关闭", "Close")) { app.secondaryStack.removeAll() }
+                                Button(L10n.t("关闭", "Close")) { navigation.secondaryStack.removeAll() }
                             }
                         }
                         .navigationDestination(for: SecondaryPage.self) { nextPage in
@@ -131,7 +132,7 @@ struct MainShellView: View {
 
     private func webBinding(inSecondary: Bool) -> Binding<WebContainerTarget?> {
         Binding(get: {
-            (!app.secondaryStack.isEmpty) == inSecondary ? app.webTarget : nil
+            (!navigation.secondaryStack.isEmpty) == inSecondary ? app.webTarget : nil
         }, set: { app.webTarget = $0 })
     }
 
@@ -246,7 +247,7 @@ struct MainShellView: View {
     private var aiTab: some TabContent<AppTab> {
         Tab(value: AppTab.ai) {
             NavigationStack(path: app.tabPathBinding(for: .ai)) {
-                AIAssistantView(showsCloseButton: false)
+                AIAssistantView(conversation: app.conversation, showsCloseButton: false)
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
                         SecondaryHostView(page: nextPage)
                     }
@@ -326,7 +327,7 @@ struct SecondaryHostView: View {
     var body: some View {
         switch page {
         case .aiAssistant:
-            AIAssistantView(showsCloseButton: false)
+            AIAssistantView(conversation: app.conversation, showsCloseButton: false)
         case .teachingProcess:
             TeachingProcessView()
         case .examHistory:

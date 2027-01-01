@@ -641,7 +641,7 @@ struct GuideOverlay: View {
                             if index > 0 {
                                 Button(L10n.t("上一步", "Back")) {
                                     app.guideStep = max(0, index - 1)
-                                    app.selectedTab = pages[app.guideStep].2
+                                    app.navigation.selectedTab = pages[app.guideStep].2
                                 }
                             }
                             Spacer()
@@ -651,7 +651,7 @@ struct GuideOverlay: View {
                                     PreferenceStore.set(true, key: "guide_done")
                                 } else {
                                     app.guideStep = index + 1
-                                    app.selectedTab = pages[app.guideStep].2
+                                    app.navigation.selectedTab = pages[app.guideStep].2
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -671,7 +671,7 @@ struct GuideOverlay: View {
         }
         .background(Color.black.opacity(0.28).ignoresSafeArea())
         .onAppear {
-            app.selectedTab = current.2
+            app.navigation.selectedTab = current.2
         }
     }
 }
