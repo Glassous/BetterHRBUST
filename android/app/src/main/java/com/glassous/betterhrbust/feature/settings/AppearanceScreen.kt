@@ -25,6 +25,7 @@ import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.ui.theme.LocalRadiusScale
 import com.glassous.betterhrbust.feature.dashboard.LandscapeArt
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.glescompose.glass.LiquidGlassSlider
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -121,7 +122,7 @@ internal fun AppearanceScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("恢复默认外观") }
         }
     }
-    if (confirm) AlertDialog(
+    if (confirm) LiquidGlassAlertDialog(
         onDismissRequest = { confirm = false }, title = { Text("恢复默认外观？") },
         text = { Text("恢复默认界面配色、自动风景、默认字号、圆角、助手头像与名称，关闭节能模式。自定义封面及裁切位置会保留。") },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },

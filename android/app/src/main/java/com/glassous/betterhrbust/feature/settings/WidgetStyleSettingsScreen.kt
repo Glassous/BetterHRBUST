@@ -43,8 +43,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -705,7 +705,7 @@ fun WidgetStyleSettingsScreen(
         }
     }
     if (confirmDiscard) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text("尚未应用修改") },
             text = { Text("返回后，未保存的全局样式和封面位置修改将丢失。已单独应用的小部件样式不会撤销。") },
@@ -718,7 +718,7 @@ fun WidgetStyleSettingsScreen(
         )
     }
     if (confirmRestore) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { confirmRestore = false },
             title = { Text("恢复全部默认样式？") },
             text = { Text("将恢复全局默认样式，清除各小部件的单独样式和封面位置，并放弃尚未应用的修改。不会移除桌面小部件。") },

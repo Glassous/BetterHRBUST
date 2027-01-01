@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LiquidGlassDialogAction
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.ui.components.MarkdownText
@@ -104,26 +105,32 @@ fun UpdateDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onIgnore != null) {
-                    TextButton(onClick = onIgnore) {
-                        Text(L("忽略此版本", "Ignore"))
+                    LiquidGlassDialogAction {
+                        TextButton(onClick = onIgnore) {
+                            Text(L("忽略此版本", "Ignore"))
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = dialogDismiss) {
-                    Text(L("稍后", "Later"))
+                LiquidGlassDialogAction {
+                    TextButton(onClick = dialogDismiss) {
+                        Text(L("稍后", "Later"))
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = onDownload,
-                    shape = AppShapes.Pill
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("前往下载")
+                LiquidGlassDialogAction {
+                    Button(
+                        onClick = onDownload,
+                        shape = AppShapes.Pill
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("前往下载")
+                    }
                 }
             }
         }

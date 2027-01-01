@@ -48,6 +48,7 @@ import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LiquidGlassDialogAction
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogDismiss
 import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
 import com.glassous.betterhrbust.core.ui.registerInputField
@@ -412,28 +413,31 @@ fun QuickLoginDialog(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = LocalLiquidGlassDialogDismiss.current, enabled = !isLoading) {
-                    Text("取消")
+                LiquidGlassDialogAction {
+                    TextButton(onClick = LocalLiquidGlassDialogDismiss.current, enabled = !isLoading) {
+                        Text("取消")
+                    }
                 }
                 if (showAcademic) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { focusManager.clearFocus(); submit() },
-                        enabled = !checkingAlternative && !routeSwitching && LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
-                        shape = AppShapes.Pill
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                    LiquidGlassDialogAction {
+                        Button(
+                            onClick = { focusManager.clearFocus(); submit() },
+                            enabled = !checkingAlternative && !routeSwitching && LoginAccessJourney.canSubmit(routeTicket, challengeTicket, isLoading, isCaptchaLoading),
+                            shape = AppShapes.Pill
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text("登录")
                         }
-                        Text("登录")
                     }
                 }
             }
