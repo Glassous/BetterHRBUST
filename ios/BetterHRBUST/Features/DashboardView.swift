@@ -20,6 +20,7 @@ struct DashboardView: View {
     @State private var draftCardOrder: [DashboardCardId] = DashboardCardId.defaultOrder
     @State private var draftHiddenItems: Set<String> = []
     @State private var draftHeaderExtraHeight: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
+    @State private var headerDragStartExtra: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
     @State private var rawHeaderDragExtra: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
     @State private var isHeaderResizing = false
     @State private var draggingCard: DashboardCardId?
@@ -178,10 +179,11 @@ struct DashboardView: View {
                                     atMaxBound: rawHeaderDragExtra >= maxExtra - 0.5,
                                     isDragging: $isHeaderResizing,
                                     onDragStart: {
+                                        headerDragStartExtra = draftHeaderExtraHeight
                                         rawHeaderDragExtra = draftHeaderExtraHeight
                                     },
-                                    onDragDelta: { deltaY in
-                                        rawHeaderDragExtra += deltaY
+                                    onDragTranslation: { translationY in
+                                        rawHeaderDragExtra = headerDragStartExtra + translationY
                                     },
                                     onDragEnd: {
                                         let clamped = DashboardHeaderHeightDefaults.clamp(
@@ -209,6 +211,7 @@ struct DashboardView: View {
                         regular: isCustomizing && !removedLibraryItems.isEmpty ? 116 : 36
                     )
                 }
+                .scrollDisabled(isCustomizing && isHeaderResizing)
                 .background(Color(.systemGroupedBackground))
                 .ignoresSafeArea(edges: .top)
                 .refreshable {
@@ -1335,9 +1338,10 @@ private struct DashboardHeaderResizeHandleView: View {
     let atMaxBound: Bool
     @Binding var isDragging: Bool
     let onDragStart: () -> Void
-    let onDragDelta: (CGFloat) -> Void
+    let onDragTranslation: (CGFloat) -> Void
     let onDragEnd: () -> Void
 
+    @GestureState private var gestureActive = false
     @State private var lastTranslationY: CGFloat = 0
     @State private var lastBoundHit: Int? = nil
 
@@ -1370,8 +1374,11 @@ private struct DashboardHeaderResizeHandleView: View {
         .scaleEffect(isDragging ? 1.06 : 1.0)
         .frame(width: 148, height: 34)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($gestureActive) { _, state, _ in
+                    state = true
+                }
                 .onChanged { value in
                     if !isDragging {
                         isDragging = true
@@ -1382,8 +1389,8 @@ private struct DashboardHeaderResizeHandleView: View {
                     }
                     let delta = value.translation.height - lastTranslationY
                     lastTranslationY = value.translation.height
+                    onDragTranslation(value.translation.height)
                     if delta != 0 {
-                        onDragDelta(delta)
                         let hit: Int? = (atMinBound && delta < 0) ? -1 : ((atMaxBound && delta > 0) ? 1 : nil)
                         if let hit, hit != lastBoundHit {
                             lastBoundHit = hit
@@ -1394,14 +1401,24 @@ private struct DashboardHeaderResizeHandleView: View {
                     }
                 }
                 .onEnded { _ in
-                    isDragging = false
-                    lastTranslationY = 0
-                    lastBoundHit = nil
-                    onDragEnd()
+                    finishDrag()
                 }
         )
+        .onChange(of: gestureActive) { _, active in
+            // 兜底处理：若手势被系统取消（未触发 onEnded），自动结束拖拽并落位
+            if !active && isDragging {
+                finishDrag()
+            }
+        }
         .animation(.spring(response: 0.28, dampingFraction: 0.72), value: isDragging)
         .accessibilityLabel(L10n.t("拖动调整顶部风景高度", "Drag to resize scenic header height"))
+    }
+
+    private func finishDrag() {
+        isDragging = false
+        lastTranslationY = 0
+        lastBoundHit = nil
+        onDragEnd()
     }
 }
 
