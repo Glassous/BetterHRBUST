@@ -236,7 +236,7 @@ struct MainShellView: View {
             UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).addClip()
             source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        return rendered.withRenderingMode(.original)
+        return rendered.withRenderingMode(.alwaysOriginal)
     }()
 
     @MainActor
