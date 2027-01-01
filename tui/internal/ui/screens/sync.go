@@ -13,7 +13,7 @@ import (
 
 	"github.com/Glassous/BetterHRBUST/core/atrust"
 	"github.com/Glassous/BetterHRBUST/core/campus"
-	"github.com/Glassous/BetterHRBUST/core/llm"
+	"github.com/Glassous/BetterHRBUST/core/captcha"
 	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
@@ -113,7 +113,8 @@ func (s *Sync) Init() tea.Cmd {
 	}
 	s.refreshStatus()
 	s.prefill()
-	if ready, _ := s.deps.Config.Ready(nil); ready && s.deps.Config.LLM.AutoFillCaptcha && s.deps.Config.SupportsVision() {
+	// 自动填充默认开启；验证码由内嵌模型在本机识别，不依赖 AI 配置
+	if s.deps.Config.Assist().AutoFillCaptcha {
 		s.autoFillActive = true
 		s.autoFillAttempts = 0
 	}
@@ -179,23 +180,14 @@ func (s *Sync) captchaCmd() tea.Cmd {
 	}
 }
 
-// solveCaptchaCmd 调用 AI 识别当前验证码图片，并通过 CheckCaptcha 校验。
+// solveCaptchaCmd 用内嵌模型在本机识别当前验证码图片，并通过 CheckCaptcha 校验。
 func (s *Sync) solveCaptchaCmd(imageBytes []byte) tea.Cmd {
-	cfg := s.deps.Config
 	service := s.deps.Sync
-	apiKey := cfg.ResolvedAPIKey(nil)
-	client := llm.NewClient(
-		cfg.LLM.BaseURL,
-		apiKey,
-		cfg.LLM.Model,
-		0,
-		time.Duration(cfg.LLM.TimeoutSecond)*time.Second,
-	)
 	copied := append([]byte(nil), imageBytes...)
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		code, err := llm.SolveCaptcha(ctx, client, copied)
+		code, err := captcha.Recognize(copied)
 		if err == nil && service != nil && !service.CheckCaptcha(ctx, code) {
 			err = errors.New("验证码校验未通过")
 		}
@@ -494,7 +486,7 @@ func (s *Sync) handleEvent(event syncEventMsg) (ui.Screen, tea.Cmd) {
 		s.captchaHint = ""
 		if s.autoFillActive && strings.TrimSpace(s.fields[2].value) == "" {
 			s.autoFillAttempts++
-			s.setNotice("正在调用 AI 自动识别验证码…", "info")
+			s.setNotice("正在自动识别验证码…", "info")
 			return s, s.solveCaptchaCmd(event.image)
 		}
 		s.autoFillActive = false
@@ -504,16 +496,16 @@ func (s *Sync) handleEvent(event syncEventMsg) (ui.Screen, tea.Cmd) {
 			s.autoFillActive = false
 			if strings.TrimSpace(s.fields[2].value) == "" {
 				s.fields[2].value = event.captchaCode
-				s.setNotice("已通过 AI 自动填充验证码", "ok")
+				s.setNotice("已自动填充验证码，请核对后登录", "ok")
 			}
 			return s, nil
 		}
 		if s.autoFillActive && strings.TrimSpace(s.fields[2].value) == "" {
-			if s.autoFillAttempts < llm.MaxCaptchaAttempts {
+			if s.autoFillAttempts < captcha.MaxAttempts {
 				return s, s.captchaCmd()
 			}
 			s.autoFillActive = false
-			s.setNotice("AI 自动识别验证码失败（已尝试 5 次），请手动输入", "warn")
+			s.setNotice(fmt.Sprintf("自动识别验证码失败（已尝试 %d 次），请手动输入", captcha.MaxAttempts), "warn")
 		}
 		return s, nil
 	case "login":

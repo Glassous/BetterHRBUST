@@ -408,6 +408,9 @@ func New(opts Options) *State {
 		if _, err := os.Stat(filepath.Join(dataDir, "ai-config.json")); err == nil {
 			if shared, err := config.ReadDesktopAI(dataDir); err == nil {
 				cfg.LLM = llmFromDesktop(shared, cfg.LLM.APIKeyEnv)
+				// 登录辅助开关也住在 ai-config.json 里；没写自动填充时用默认（开）
+				assist := shared.Assist()
+				cfg.LoginAssist = &assist
 			}
 		}
 		if base, err := config.ReadDesktopAcademicBase(dataDir); err == nil && base.IsCustom {
@@ -1195,8 +1198,8 @@ func (s *State) syncSettingsDraftFromConfig() {
 	s.Settings.AIMaxToolRounds = s.Config.LLM.MaxToolRounds
 	s.Settings.AITimeoutSecond = s.Config.LLM.TimeoutSecond
 	s.Settings.AISendProfile = s.Config.LLM.SendProfile
-	s.Settings.AutoFillCaptcha = s.Config.LLM.AutoFillCaptcha
-	s.Settings.AISilentLogin = s.Config.LLM.SilentLogin
+	s.Settings.AutoFillCaptcha = s.Config.Assist().AutoFillCaptcha
+	s.Settings.AISilentLogin = s.Config.Assist().SilentLogin
 }
 
 // ApplyAcademicBase 是教务基址的单一事实源：归一化 → 持久化（storage.json + config.json）
@@ -1287,9 +1290,8 @@ func (s *State) TriggerSync() {
 					return
 				}
 				if res.Expired || errors.Is(err, campus.ErrNoSession) {
-					if s.Config.LLM.SilentLogin && s.silentLoginReady() {
+					if s.TrySilentLogin() {
 						s.Toast("教务会话已过期，正在尝试静默登录…")
-						s.TrySilentLogin()
 					} else {
 						if s.Config.UsingATrust() && s.ATrust.Connected {
 							s.Toast("aTrust 已连接，但教务登录已过期，请在弹窗中输入验证码重新登录教务")
@@ -1623,8 +1625,10 @@ func (s *State) saveSettings(quiet bool) (err error) {
 	next.LLM.MaxToolRounds = s.Settings.AIMaxToolRounds
 	next.LLM.TimeoutSecond = s.Settings.AITimeoutSecond
 	next.LLM.SendProfile = s.Settings.AISendProfile
-	next.LLM.AutoFillCaptcha = s.Settings.AutoFillCaptcha
-	next.LLM.SilentLogin = s.Settings.AISilentLogin
+	next.LoginAssist = &config.LoginAssist{
+		AutoFillCaptcha: s.Settings.AutoFillCaptcha,
+		SilentLogin:     s.Settings.AISilentLogin,
+	}
 	next.UI.Theme = s.ThemeMode.configValue()
 	next.UI.Sidebar = s.SidebarExpanded
 	if src := theme.NormalizeColorSource(string(s.ColorSource)); src == theme.ColorSourceBrand {
@@ -1664,7 +1668,7 @@ func (s *State) saveSettings(quiet bool) (err error) {
 	// 也不阻断已完成的基址重置与主题/配置保存，仅降级为告警。
 	var aiErr error
 	if !s.DisableIO {
-		aiErr = s.saveSharedAI(next.LLM)
+		aiErr = s.saveSharedAI(next.LLM, next.Assist())
 	}
 	if aiErr != nil {
 		msg := "设置已保存（AI 配置保存失败：" + aiErr.Error() + "）"
@@ -1687,17 +1691,17 @@ func llmFromDesktop(d config.DesktopAIFile, keyEnv string) config.LLMSettings {
 		Enabled: d.Enabled, Consent: d.Consent, BaseURL: d.BaseURL, Model: d.Model,
 		APIKey: d.APIKey, APIKeyEnv: keyEnv, Temperature: d.Temperature,
 		MaxToolRounds: d.MaxToolRounds, TimeoutSecond: d.TimeoutSeconds,
-		SendProfile: d.SendProfile, AutoFillCaptcha: d.AutoFillCaptcha, SilentLogin: d.SilentLogin,
+		SendProfile: d.SendProfile,
 	}
 }
 
-func (s *State) saveSharedAI(cfg config.LLMSettings) error {
+func (s *State) saveSharedAI(cfg config.LLMSettings, assist config.LoginAssist) error {
 	clear := cfg.APIKey == ""
 	_, err := config.ApplyDesktopAIPatch(s.DataDir, config.DesktopAIPatch{
 		Enabled: &cfg.Enabled, Consent: &cfg.Consent, BaseURL: &cfg.BaseURL, Model: &cfg.Model,
 		APIKey: &cfg.APIKey, ClearKey: &clear, Temperature: &cfg.Temperature,
 		MaxToolRounds: &cfg.MaxToolRounds, TimeoutSeconds: &cfg.TimeoutSecond,
-		SendProfile: &cfg.SendProfile, AutoFillCaptcha: &cfg.AutoFillCaptcha, SilentLogin: &cfg.SilentLogin,
+		SendProfile: &cfg.SendProfile, AutoFillCaptcha: &assist.AutoFillCaptcha, SilentLogin: &assist.SilentLogin,
 	})
 	return err
 }

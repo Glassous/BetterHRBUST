@@ -1370,15 +1370,6 @@
     "maxToolRounds": "Max tool rounds",
     "timeout": "Request timeout",
     "sendProfileHint": "Off hides enrollment info; even when on, sensitive fields are redacted",
-    "loginAssistTitle": "Sign-in Assistance",
-    "loginAssistDesc": "Independent toggles; requires a vision-capable API model.",
-    "visionWarning": "Current model ({model}) may not support image input. Use a vision-capable model.",
-    "autoFillCaptcha": "Auto-fill captcha",
-    "autoFillCaptchaDesc": "Recognizes captcha automatically on the sign-in screen (up to 5 attempts)",
-    "silentLogin": "Silent sign-in",
-    "silentLoginDesc": "Automatically re-signs in silently in the background when session expires (requires saved password)",
-    "silentLoginConfirmTitle": "Enable silent sign-in?",
-    "silentLoginConfirmBody": "When your session expires and credentials are saved locally, the app will fetch captcha images and use AI to sign in automatically (stops after 5 consecutive failures).",
     "readyMessage": "Ready to chat with {provider}",
     "saving": "Saving…",
     "clearKey": "Clear API Key",
@@ -1386,6 +1377,17 @@
     "configPath": "Config: {path}",
     "privacyNote": "Privacy boundary: only prompts and tool results are sent; sensitive IDs/contacts are redacted before leaving your device.",
     "keyHintBrowser": "Browsers store the API key in plain local storage — use only on trusted devices."
+  },
+  "loginAssist": {
+    "title": "Login assist",
+    "desc": "Captchas are recognized on this device by an embedded model. No image leaves your device and no API key is required. The two switches are independent.",
+    "autoFillCaptcha": "Auto-fill captcha",
+    "autoFillCaptchaDesc": "Recognize and fill the captcha when the login page opens; fall back to manual entry after 5 failed attempts",
+    "silentLogin": "Silent login",
+    "silentLoginDesc": "When the session has expired on launch, sign in again in the background without prompting (requires a saved password)",
+    "confirmTitle": "Enable silent login?",
+    "confirmBody": "Once enabled, BetterHRBUST will fetch a captcha and recognize it on this device to sign in automatically whenever it detects an expired session and a saved student ID and password. It gives up after 5 consecutive failures.",
+    "confirmEnable": "Enable"
   },
   "academicBase": {
     "subtitle": "Defaults to the official HRBUST Academic Portal; switch to another URP deployment anytime",

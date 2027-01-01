@@ -19,6 +19,15 @@ import (
 )
 
 const loginFixtureLoginPage = `<html><body><form action="/academic/j_acegi_security_check"><input name="j_username"><input name="j_captcha"></form></body></html>`
+
+// loginNoAutoFill 关闭自动填充验证码。本文件测的是登录流程本身（取消、刷新、传输切换），
+// 自动填充默认开启后每张图就绪都会再排一个识别任务、打乱队列计数；这里显式关掉以保持原意。
+// 识别器自身的行为由 core/captcha 与 TestLoginCaptchaAutoFill 覆盖。
+func loginNoAutoFill(s *app.State) {
+	assist := s.Config.Assist()
+	assist.AutoFillCaptcha = false
+	s.Config.LoginAssist = &assist
+}
 const loginFixtureScoresHTML = `<html><body>
 <select name="year">
   <option value="">全部</option>
@@ -218,6 +227,7 @@ func TestLoginFlowActualUIAndSyncRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Navigate("login")
+	loginNoAutoFill(s)
 	runNext := func() {
 		t.Helper()
 		if len(queue) == 0 {
@@ -307,6 +317,7 @@ func TestLoginFlowActualUIAndSyncRetry(t *testing.T) {
 func TestLoginFlowATrustStagesAndNoCredentialsBeforeGateway(t *testing.T) {
 	s := app.New(app.Options{DataDir: t.TempDir(), DisableIO: true, ReduceMotion: true, RunAsync: func(fn func()) { t.Fatal("unexpected network action") }})
 	s.Navigate("login")
+	loginNoAutoFill(s)
 	s.SetConnectionMode(config.ConnectionModeATrust)
 	tt := ui.NewTester(BuildView(s), 420, 1000)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -362,6 +373,7 @@ func TestLoginFlowCaptchaGenerationAndCancel(t *testing.T) {
 	var q []func()
 	s := app.New(app.Options{DataDir: t.TempDir(), DisableIO: true, ReduceMotion: true, RunAsync: func(fn func()) { q = append(q, fn) }})
 	s.Navigate("login")
+	loginNoAutoFill(s)
 	if err := s.ApplyAcademicBase(a.URL, false); err != nil {
 		t.Fatal(err)
 	}
@@ -405,6 +417,7 @@ func TestLoginFlowCancelAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Navigate("login")
+	loginNoAutoFill(s)
 	if len(q) != 1 {
 		t.Fatalf("captcha queue %d", len(q))
 	}
@@ -445,6 +458,7 @@ func TestLoginFlowConnectionDisclosureAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Navigate("login")
+	loginNoAutoFill(s)
 	s.RefreshCaptcha()
 	tt := ui.NewTester(BuildView(s), 400, 900)
 	s.SetThemeMode(app.ThemeModeDark)

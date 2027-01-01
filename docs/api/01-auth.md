@@ -62,9 +62,13 @@ GET /academic/getCaptcha.do?_t=<时间戳>
 | 项目 | 值 |
 | --- | --- |
 | 响应类型 | `image/jpeg` |
-| 图片尺寸 | 96 × 25 |
+| 图片尺寸 | **80 × 25**（实际像素） |
 | 内容 | 4 位数字 |
 | 编码 | 不适用（二进制） |
+
+**尺寸说明**：登录页 `<img width="96" height="25">` 是**显示宽**，服务端实际渲染的 JPEG 是 **80×25**。
+验证码由 jcaptcha 1.0 渲染（`GradientBackgroundGenerator` 对角渐变 + `RandomFontGenerator` 逐字符随机字体 + `SimpleTextPaster` kerning=2 固定起点 (4, 12.5)）。
+BetterHRBUST 内嵌了一个在本机识别的 tiny CNN（`tools/captcha-train/` 是训练管线），不把图片发往任何服务器。
 
 **注意**：响应头是 `image/jpeg`，不是 PNG。保存到文件时要按 `Content-Type`
 决定扩展名，否则 Windows 等系统的默认看图工具可能拒绝打开。

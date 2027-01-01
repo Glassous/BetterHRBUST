@@ -198,6 +198,17 @@
         </form>
       </div>
     </UiCard>
+
+    <!-- 登录辅助：验证码本机自动识别 / 静默登录（折叠，避免拉长登录页） -->
+    <details class="mt-4 group">
+      <summary class="cursor-pointer select-none list-none text-[13px] text-[var(--app-color-on-surface-muted)] hover:text-[var(--md-sys-color-on-surface)] transition-colors flex items-center justify-center gap-1.5 py-1">
+        <Icon name="chevron-right" customClass="w-3.5 h-3.5 transition-transform group-open:rotate-90" />
+        {{ t('loginAssist.title') }}
+      </summary>
+      <UiCard customClass="p-5 mt-2">
+        <LoginAssistCard />
+      </UiCard>
+    </details>
   </div>
 </template>
 
@@ -212,6 +223,7 @@ import Icon from '@/components/icons/Icon.vue';
 import logoUrl from '@/assets/HRBUST.png';
 import ATrustPanel from '@/components/auth/ATrustPanel.vue';
 import LanguageSwitch from '@/components/common/LanguageSwitch.vue';
+import LoginAssistCard from '@/components/settings/LoginAssistCard.vue';
 import { isUserscript } from '@/utils/platform.js';
 import { useSession } from '@/composables/useSession.js';
 import { useToast } from '@/composables/useToast.js';

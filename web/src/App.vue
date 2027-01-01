@@ -18,7 +18,7 @@ import AppLayout from '@/components/layout/AppLayout.vue';
 import { useSession } from '@/composables/useSession.js';
 import { useAcademicData } from '@/composables/useAcademicData.js';
 import { useI18n } from '@/composables/useI18n.js';
-import { loadAiConfig } from '@/services/ai/config.js';
+import { loadLoginAssist } from '@/services/loginAssist.js';
 import { getTabTitle } from '@/utils/tabTitles.js';
 import PortalView from '@/views/PortalView.vue';
 import CourseSearchView from '@/views/CourseSearchView.vue';
@@ -51,13 +51,7 @@ let bootstrapped = false;
 
 onMounted(async () => {
   try {
-    let silentLoginEnabled = false;
-    try {
-      const aiView = await loadAiConfig();
-      silentLoginEnabled = !!aiView?.config?.silent_login;
-    } catch {
-      silentLoginEnabled = false;
-    }
+    const silentLoginEnabled = loadLoginAssist().silentLogin;
 
     // 首次安装/未标记登录态，或开启了静默登录时：先轻量校验服务端会话是否仍有效
     if (!isLoggedIn.value || silentLoginEnabled) {

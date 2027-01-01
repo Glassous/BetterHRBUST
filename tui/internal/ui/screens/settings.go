@@ -237,15 +237,19 @@ func (s *Settings) buildRows() []settingRow {
 		},
 		{
 			id: "llm_autofill_captcha", label: t("自动填充验证码", "Auto-fill Captcha"), kind: settingToggle,
-			value: func(c config.Config) string { return onOffLoc(c.LLM.AutoFillCaptcha) },
-			apply: func(c config.Config) config.Config { c.LLM.AutoFillCaptcha = !c.LLM.AutoFillCaptcha; return c },
-			hint:  t("仅支持图片上传的 API 可用（DeepSeek 支持）；仅在进入登录与同步页时自动填充（最多 5 次）", "Requires vision-capable API; runs on Sign In / Sync screen (max 5 tries)"),
+			value: func(c config.Config) string { return onOffLoc(c.Assist().AutoFillCaptcha) },
+			apply: func(c config.Config) config.Config {
+				a := c.Assist(); a.AutoFillCaptcha = !a.AutoFillCaptcha; c.LoginAssist = &a; return c
+			},
+			hint: t("验证码由内嵌模型在本机识别，不出网；进入登录与同步页时自动填充（最多 5 次）", "Recognized on-device by an embedded model; runs on Sign In / Sync screen (max 5 tries)"),
 		},
 		{
 			id: "llm_silent_login", label: t("静默登录", "Silent Login"), kind: settingConfirm,
-			value: func(c config.Config) string { return onOffLoc(c.LLM.SilentLogin) },
-			apply: func(c config.Config) config.Config { c.LLM.SilentLogin = !c.LLM.SilentLogin; return c },
-			hint:  t("仅支持图片上传的 API 可用（DeepSeek 支持）；每次进入终端且登录过期时自动后台登录，不提示", "Requires vision-capable API; silently re-signs in when session expires"),
+			value: func(c config.Config) string { return onOffLoc(c.Assist().SilentLogin) },
+			apply: func(c config.Config) config.Config {
+				a := c.Assist(); a.SilentLogin = !a.SilentLogin; c.LoginAssist = &a; return c
+			},
+			hint: t("每次进入终端且登录过期时，用已保存的密码在本机识别验证码并自动后台登录，不提示", "Silently re-signs in with a saved password when the session expires"),
 		},
 		{
 			id: "connection_mode", label: t("接入方式", "Connection Mode"), kind: settingCycle,
@@ -439,21 +443,25 @@ func (s *Settings) activate() (ui.Screen, tea.Cmd) {
 
 // confirmToggleSilentLogin 在开启静默登录前弹窗说明并要求用户确认。
 func (s *Settings) confirmToggleSilentLogin(current config.Config) tea.Cmd {
-	if current.LLM.SilentLogin {
+	if current.Assist().SilentLogin {
 		updated := current
-		updated.LLM.SilentLogin = false
+		a := updated.Assist()
+		a.SilentLogin = false
+		updated.LoginAssist = &a
 		return s.save(updated, "已关闭静默登录")
 	}
 	text := "开启静默登录后，每次进入终端若检测到上次登录已过期（且本机已记住学号和密码），\n" +
-		"将自动在后台获取验证码并调用 AI 识别完成登录，全程不弹窗提示；\n" +
+		"将自动在后台获取验证码并在本机识别完成登录，全程不弹窗提示；\n" +
 		"若连续失败 5 次将自动放弃。\n\n" +
-		"注意：仅支持图片上传（视觉识别）的 API 可用（DeepSeek 支持）。确定开启吗？"
+		"验证码识别在本机完成，图片不会出网。确定开启吗？"
 	return func() tea.Msg {
 		return ui.ConfirmMsg{
 			Text: text,
 			Action: func() tea.Msg {
 				updated := current
-				updated.LLM.SilentLogin = true
+				a := updated.Assist()
+				a.SilentLogin = true
+				updated.LoginAssist = &a
 				return ui.ApplyConfigMsg{Config: updated, Toast: "静默登录已开启"}
 			},
 		}

@@ -12,8 +12,8 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/captcha"
 	"github.com/Glassous/BetterHRBUST/core/config"
-	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/tui/internal/i18n"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/components"
 	"github.com/Glassous/BetterHRBUST/tui/internal/ui/theme"
@@ -265,10 +265,8 @@ type silentLoginDoneMsg struct {
 
 func (a *App) silentLoginCmd() tea.Cmd {
 	cfg := a.deps.Config
-	if !cfg.LLM.SilentLogin || !cfg.SupportsVision() {
-		return nil
-	}
-	if ready, _ := cfg.Ready(nil); !ready {
+	// 静默登录只看用户是否打开了这个开关：验证码由内嵌模型在本机识别，不需要 AI 配置
+	if !cfg.Assist().SilentLogin {
 		return nil
 	}
 	syncSvc := a.deps.Sync
@@ -280,14 +278,6 @@ func (a *App) silentLoginCmd() tea.Cmd {
 	if !hasCred || strings.TrimSpace(username) == "" || strings.TrimSpace(password) == "" {
 		return nil
 	}
-	apiKey := cfg.ResolvedAPIKey(nil)
-	llmClient := llm.NewClient(
-		cfg.LLM.BaseURL,
-		apiKey,
-		cfg.LLM.Model,
-		0,
-		time.Duration(cfg.LLM.TimeoutSecond)*time.Second,
-	)
 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -298,7 +288,7 @@ func (a *App) silentLoginCmd() tea.Cmd {
 			return nil
 		}
 
-		for attempt := 0; attempt < llm.MaxCaptchaAttempts; attempt++ {
+		for attempt := 0; attempt < captcha.MaxAttempts; attempt++ {
 			imgBytes, err := syncSvc.Captcha(ctx)
 			if err != nil {
 				if errors.Is(err, campus.ErrVPNExpired) {
@@ -306,7 +296,7 @@ func (a *App) silentLoginCmd() tea.Cmd {
 				}
 				continue
 			}
-			code, err := llm.SolveCaptcha(ctx, llmClient, imgBytes)
+			code, err := captcha.Recognize(imgBytes)
 			if err != nil || !syncSvc.CheckCaptcha(ctx, code) {
 				continue
 			}

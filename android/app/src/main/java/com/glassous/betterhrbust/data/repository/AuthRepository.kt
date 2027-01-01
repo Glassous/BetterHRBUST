@@ -3,7 +3,7 @@ package com.glassous.betterhrbust.data.repository
 import android.content.Context
 import com.glassous.betterhrbust.core.database.AppDatabase
 import com.glassous.betterhrbust.feature.ai.AiAssistantConfigStore
-import com.glassous.betterhrbust.feature.auth.CaptchaAiSolver
+import com.glassous.betterhrbust.feature.auth.CaptchaRecognizer
 import com.glassous.betterhrbust.core.database.CurrentCoursesEntity
 import com.glassous.betterhrbust.core.database.ProfileEntity
 import androidx.room.withTransaction
@@ -321,15 +321,14 @@ class AuthRepository(
     }
 
     /**
-     * 静默自动登录：仅在开启静默登录、AI 已配置且支持视觉、存在已记住账号密码时触发；
-     * 若当前会话仍有效则直接跳过；否则最多尝试 3 次，失败 3 次静默放弃。
+     * 静默自动登录：仅在开启静默登录、且存在已记住账号密码时触发。
+     * 验证码由内嵌模型在本机识别，不依赖 AI 配置；若当前会话仍有效则直接跳过，
+     * 否则最多尝试 [CaptchaRecognizer.MAX_ATTEMPTS] 次，失败即静默放弃。
      */
     suspend fun trySilentLogin(context: Context): Boolean {
         val store = AiAssistantConfigStore(context)
         val settings = runCatching { store.loadSettings() }.getOrNull() ?: return false
-        if (!settings.silentLogin || !settings.apiKeyConfigured || !settings.supportsVision) return false
-        val apiKey = runCatching { store.readApiKey(settings.baseUrl) }.getOrDefault("")
-        if (apiKey.isBlank()) return false
+        if (!settings.silentLogin) return false
 
         val snapshot = prefs.preferencesFlow.firstOrNull() ?: return false
         client.setBaseUrl(snapshot.academicBaseUrl)
@@ -355,10 +354,10 @@ class AuthRepository(
         }
 
         val nonRetryable = Regex("学号|密码|账号|不存在|锁定|不一致")
-        repeat(CaptchaAiSolver.MAX_ATTEMPTS) {
+        repeat(CaptchaRecognizer.MAX_ATTEMPTS) {
             try {
                 val bytes = getCaptcha()
-                val code = CaptchaAiSolver.recognize(settings, apiKey, bytes) ?: return@repeat
+                val code = CaptchaRecognizer.recognize(context, bytes).code.ifEmpty { return@repeat }
                 if (!checkCaptcha(code)) return@repeat
                 var success = false
                 var fatalError = false

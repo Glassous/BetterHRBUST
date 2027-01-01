@@ -1370,15 +1370,6 @@
     "maxToolRounds": "工具轮次上限",
     "timeout": "请求超时",
     "sendProfileHint": "关闭时模型看不到学籍；即使打开，证件号与手机号也已打码",
-    "loginAssistTitle": "登录辅助",
-    "loginAssistDesc": "两项开关相互独立；仅支持具备图片上传（视觉识别）能力的 API 才能使用。",
-    "visionWarning": "当前模型（{model}）可能不支持图片上传，请使用支持视觉识别的模型或接口。",
-    "autoFillCaptcha": "自动填充验证码",
-    "autoFillCaptchaDesc": "仅在手动进入登录或重新登录页面时自动识别并填入（最多尝试 5 次）",
-    "silentLogin": "静默登录",
-    "silentLoginDesc": "每次进入应用时若登录已失效（需已记住密码），自动在后台完成登录且不提示",
-    "silentLoginConfirmTitle": "确认开启静默登录？",
-    "silentLoginConfirmBody": "开启后，每次进入应用若检测到上次登录已过期（且本机已记住学号与密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。",
     "readyMessage": "已就绪：可以向 {provider} 提问",
     "saving": "保存中…",
     "clearKey": "清除 API Key",
@@ -1386,6 +1377,17 @@
     "configPath": "配置：{path}",
     "privacyNote": "隐私边界：只有提问与工具返回的查询结果会发送；证件号、手机号、邮箱、地址在离开进程前已经打码；对话不落盘。",
     "keyHintBrowser": "浏览器没有等价的文件权限，Key 会以明文保存在本地存储，请仅在可信设备上使用"
+  },
+  "loginAssist": {
+    "title": "登录辅助",
+    "desc": "验证码由内嵌模型在本机识别，图片不出网、不需要 API Key。两项开关相互独立。",
+    "autoFillCaptcha": "自动填充验证码",
+    "autoFillCaptchaDesc": "进入登录页时自动识别并填入验证码，识别失败则手动输入（最多尝试 5 次）",
+    "silentLogin": "静默登录",
+    "silentLoginDesc": "进入应用时若登录已失效（需已记住密码），自动在后台完成登录且不提示",
+    "confirmTitle": "确认开启静默登录？",
+    "confirmBody": "开启后，进入应用时若检测到登录已过期（且本机已记住学号与密码），将自动在后台拉取验证码并在本机识别后完成登录，无需手动操作；若连续失败 5 次将自动放弃。",
+    "confirmEnable": "确认开启"
   },
   "academicBase": {
     "subtitle": "默认指向官方教务在线；填写其他 URP 部署即可切换，随时可恢复默认",

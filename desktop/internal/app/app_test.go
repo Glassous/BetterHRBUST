@@ -191,24 +191,40 @@ func TestResolveVersionPrecedence(t *testing.T) {
 	}
 }
 
-func TestSilentLoginReadyDoesNotRequireAIChatEnabled(t *testing.T) {
+func TestSilentLoginRequiresSavedCredentialsWithoutAI(t *testing.T) {
 	tmp := t.TempDir()
 	s := New(Options{
 		DataDir:    filepath.Join(tmp, "data"),
 		ConfigPath: filepath.Join(tmp, "config.json"),
 		DisableIO:  true,
 	})
+	// 没有任何 AI 配置，开关关着 → 不可用
 	s.Config.LLM.Enabled = false
 	s.Config.LLM.Consent = false
-	s.Config.LLM.BaseURL = "https://api.deepseek.com/v1"
-	s.Config.LLM.Model = "deepseek-flash"
-	s.Config.LLM.APIKey = "sk-test"
-	if !s.silentLoginReady() {
-		t.Fatal("silent login should only need base URL, model, key and vision support")
+	s.Config.LLM.BaseURL = ""
+	s.Config.LLM.Model = ""
+	s.Config.LLM.APIKey = ""
+	if _, _, ok := s.silentLoginCredentials(); ok {
+		t.Fatal("silent login must be off by default")
 	}
-	s.Config.LLM.Model = "deepseek-chat"
-	if s.silentLoginReady() {
-		t.Fatal("silent login should reject a model without vision support")
+	// 缺少凭据时应回退到手动登录
+	assist := s.Config.Assist()
+	assist.SilentLogin = true
+	s.Config.LoginAssist = &assist
+	if _, _, ok := s.silentLoginCredentials(); ok {
+		t.Fatal("missing credentials must allow manual login")
+	}
+	s.Snapshot = model.NewFromPairs(tmp, map[string]string{
+		model.KeySavedCredential: `{"username":"user","password":"YQ=="}`,
+	})
+	if _, _, ok := s.silentLoginCredentials(); !ok {
+		t.Fatal("silent login should work with saved credentials and no AI config")
+	}
+	// 关回去
+	assist.SilentLogin = false
+	s.Config.LoginAssist = &assist
+	if _, _, ok := s.silentLoginCredentials(); ok {
+		t.Fatal("silent login should be off when the switch is off")
 	}
 }
 

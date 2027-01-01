@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
+	"github.com/Glassous/BetterHRBUST/core/captcha"
 	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/core/query"
@@ -434,7 +435,7 @@ func (s *State) ToggleAIConsent(consent bool) {
 		if s.Config.Path != "" {
 			_ = s.Config.Save()
 		}
-		if err := s.saveSharedAI(s.Config.LLM); err != nil {
+		if err := s.saveSharedAI(s.Config.LLM, s.Config.Assist()); err != nil {
 			s.Toast("保存 AI 授权失败：" + err.Error())
 		}
 	}
@@ -460,8 +461,7 @@ func (s *State) ResetAISettings() {
 	s.Settings.AIMaxToolRounds = def.MaxToolRounds
 	s.Settings.AITimeoutSecond = def.TimeoutSeconds
 	s.Settings.AISendProfile = def.SendProfile
-	s.Settings.AutoFillCaptcha = def.AutoFillCaptcha
-	s.Settings.AISilentLogin = def.SilentLogin
+	// 登录辅助开关（自动填充 / 静默登录）不属于 AI 设置，恢复 AI 默认值时不动它们
 	if err := s.SaveSettings(); err != nil {
 		s.Toast("恢复 AI 默认配置失败：" + err.Error())
 	}
@@ -624,7 +624,8 @@ func (s *State) SendAIMessage(prompt string) {
 	}()
 }
 
-// SolveLoginCaptcha 使用 core/llm.SolveCaptcha 异步识别当前验证码图片并自动填充。
+// SolveLoginCaptcha 用内嵌模型在本机异步识别当前验证码图片并自动填充；
+// 与 Web / TUI / Android 一致，通过 CheckCaptcha 校验并在低置信度或校验失败时最多重试 captcha.MaxAttempts 次。
 func (s *State) SolveLoginCaptcha() {
 	if s.Login.SolvingCaptcha || s.ConnectionChangeLocked() {
 		return
@@ -633,34 +634,60 @@ func (s *State) SolveLoginCaptcha() {
 		s.Login.Error = "请先加载验证码图片"
 		return
 	}
-	if ok, reason := s.Config.Ready(os.Getenv); !ok {
-		s.Login.Error = "AI 识码未就绪：" + reason
-		return
-	}
-	if !s.Config.SupportsVision() {
-		s.Login.Error = "当前模型不支持视觉识别，请在设置中切换到支持图像的模型（如 deepseek-flash）"
-		return
-	}
 
 	imgCopy := append([]byte(nil), s.Login.CaptchaBytes...)
-	seq, typed := s.Login.captchaSeq, s.Login.Captcha
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	seq, typed, base := s.Login.captchaSeq, s.Login.Captcha, s.Campus.BaseURL()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	s.Login.solveCancel = cancel
 	s.Login.SolvingCaptcha = true
 	s.Login.Error = ""
-	s.Login.StatusText = "AI 正在识别验证码…"
-
-	client := llm.NewClient(
-		s.Config.LLM.BaseURL,
-		s.Config.ResolvedAPIKey(os.Getenv),
-		s.Config.LLM.Model,
-		0,
-		25*time.Second,
-	)
+	s.Login.StatusText = "正在识别验证码…"
 
 	s.runAsync(func() {
 		defer cancel()
-		code, err := llm.SolveCaptcha(ctx, client, imgCopy)
+		raw := imgCopy
+		var lastErr error
+		var code string
+		for attempt := 0; attempt < captcha.MaxAttempts; attempt++ {
+			if ctx.Err() != nil {
+				return
+			}
+			if attempt > 0 {
+				nextRaw, err := s.Campus.Captcha(ctx)
+				if err != nil {
+					lastErr = err
+					continue
+				}
+				bmp, err := ui.DecodeBitmap(nextRaw)
+				if err != nil || bmp == nil {
+					if err != nil {
+						lastErr = err
+					}
+					continue
+				}
+				raw = nextRaw
+				rawCopy := append([]byte(nil), nextRaw...)
+				s.Dispatch(func() {
+					if seq != s.Login.captchaSeq || base != s.Campus.BaseURL() {
+						return
+					}
+					s.Login.CaptchaBytes, s.Login.CaptchaBitmap, s.Login.CaptchaBase = rawCopy, bmp, base
+					s.Login.CaptchaError = ""
+				})
+			}
+			c, err := captcha.Recognize(raw)
+			if err != nil || c == "" {
+				lastErr = err
+				continue
+			}
+			if !s.Campus.CheckCaptcha(ctx, c) {
+				lastErr = errors.New("验证码校验未通过")
+				continue
+			}
+			code = c
+			lastErr = nil
+			break
+		}
 		s.Dispatch(func() {
 			if seq != s.Login.captchaSeq {
 				return
@@ -668,8 +695,12 @@ func (s *State) SolveLoginCaptcha() {
 			s.Login.solveCancel = nil
 			s.Login.SolvingCaptcha = false
 			s.Login.StatusText = ""
-			if err != nil {
-				s.Login.Error = "AI 识别验证码失败：" + err.Error()
+			if code == "" {
+				if lastErr != nil {
+					s.Login.Error = "自动识别验证码失败：" + lastErr.Error()
+				} else {
+					s.Login.Error = fmt.Sprintf("自动识别验证码失败（已尝试 %d 次），请手动输入", captcha.MaxAttempts)
+				}
 				return
 			}
 			if s.Login.Captcha == typed {
@@ -680,41 +711,34 @@ func (s *State) SolveLoginCaptcha() {
 	})
 }
 
-// silentLoginReady 判断静默登录所需的最小配置。
-// 与 Android 一致：只要求填好接口地址、模型、API Key 且模型支持视觉，
-// 不要求用户同时开启 AI 对话或勾选出网同意（那两个开关只管 AI 助手）。
-func (s *State) silentLoginReady() bool {
-	llm := s.Config.LLM
-	if strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" {
-		return false
-	}
-	if s.Config.ResolvedAPIKey(os.Getenv) == "" {
-		return false
-	}
-	return s.Config.SupportsVision()
-}
-
-// TrySilentLogin 在启动或会话失效时按需静默重新登录：
-// 仅当开启静默登录、AI 视觉配置可用、存在已保存账号密码且当前会话不可用时触发。
-// 最多尝试 5 次，失败不弹窗打扰用户；成功后自动全量同步并刷新界面。
-func (s *State) TrySilentLogin() {
-	if s.DisableIO || !s.Config.LLM.SilentLogin || s.ConnectionChangeLocked() || s.NavID == "login" || s.QuickLoginOpen || !s.LoginTransportReady() {
-		return
+// silentLoginCredentials 不依赖 AI 配置，只有已启用且本机有可用凭据时才允许静默登录。
+func (s *State) silentLoginCredentials() (string, string, bool) {
+	if !s.Config.Assist().SilentLogin || s.Campus == nil {
+		return "", "", false
 	}
 	username, password, ok := s.Campus.SavedCredential(s.Snapshot)
-	if !ok || username == "" || password == "" {
-		return
+	return username, password, ok && username != "" && password != ""
+}
+
+// TrySilentLogin 返回是否已启动或正在进行静默登录，供会话过期时决定是否提示手动登录。
+func (s *State) TrySilentLogin() bool {
+	if s.silentLoginRunning.Load() {
+		return true
 	}
-	if !s.silentLoginReady() {
-		return
+	if s.DisableIO || s.ConnectionChangeLocked() || s.NavID == "login" || s.QuickLoginOpen || !s.LoginTransportReady() {
+		return false
+	}
+	username, password, ok := s.silentLoginCredentials()
+	if !ok {
+		return false
 	}
 	if !s.silentLoginRunning.CompareAndSwap(false, true) {
-		return
+		return true
 	}
 	go func() {
 		defer s.silentLoginRunning.Store(false)
 
-		// 在后台验证会话，避免阻塞 UI 启动或主线程；若会话已明确标记过期或无 Cookie，直接重登。
+		// 在后台验证会话，避免阻塞 UI 启动或主线程；若会话已明确过期或无 Cookie，直接重登。
 		if !s.Snapshot.SessionExpired() && s.Campus.Status().HasSession {
 			checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			err := s.Campus.VerifySession(checkCtx)
@@ -722,7 +746,7 @@ func (s *State) TrySilentLogin() {
 			if err == nil {
 				return
 			}
-			// aTrust VPN 未连接/已过期时绝不尝试静默重登教务（避免无意义消耗 AI 识码额度）
+			// aTrust VPN 未连接/已过期时不尝试静默重登教务
 			if errors.Is(err, campus.ErrVPNExpired) {
 				return
 			}
@@ -732,7 +756,7 @@ func (s *State) TrySilentLogin() {
 			}
 		}
 
-		const silentLoginMaxAttempts = 5
+		const silentLoginMaxAttempts = captcha.MaxAttempts
 		for attempt := 0; attempt < silentLoginMaxAttempts; attempt++ {
 			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			raw, err := s.Campus.Captcha(ctx)
@@ -743,14 +767,7 @@ func (s *State) TrySilentLogin() {
 				}
 				continue
 			}
-			client := llm.NewClient(
-				s.Config.LLM.BaseURL,
-				s.Config.ResolvedAPIKey(os.Getenv),
-				s.Config.LLM.Model,
-				0,
-				25*time.Second,
-			)
-			code, err := llm.SolveCaptcha(ctx, client, raw)
+			code, err := captcha.Recognize(raw)
 			if err != nil || code == "" {
 				cancel()
 				continue
@@ -808,6 +825,7 @@ func (s *State) TrySilentLogin() {
 			return
 		}
 	}()
+	return true
 }
 
 // refreshCurrentPageAfterLogin 在登录/静默登录成功后刷新当前页面依赖的数据与错误状态。

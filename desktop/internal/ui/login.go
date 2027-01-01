@@ -205,14 +205,12 @@ func buildLoginAcademicFields(c *ui.Context, s *app.State, prefix string) {
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 		md3e.Checkbox(c.Key(prefix+"-remember"), &s.Login.Remember, md3e.CheckboxOptions{Label: "记住密码（本机）", Disabled: s.Login.Submitting})
-		if s.CanUseAI() {
-			label := "AI 识码"
-			if s.Login.SolvingCaptcha {
-				label = "识码中…"
-			}
-			if md3e.Button(c.Key(prefix+"-ai-captcha"), label, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, LeadingIcon: symbols.AutoAwesome.Draw, Disabled: !s.LoginCaptchaReady() || s.Login.SolvingCaptcha || s.Login.Submitting}).Clicked() {
-				s.SolveLoginCaptcha()
-			}
+		label := "自动识码"
+		if s.Login.SolvingCaptcha {
+			label = "识码中…"
+		}
+		if md3e.Button(c.Key(prefix+"-ai-captcha"), label, md3e.ButtonOptions{Variant: md3e.ButtonText, Size: tokens.SizeXS, LeadingIcon: symbols.AutoAwesome.Draw, Disabled: !s.LoginCaptchaReady() || s.Login.SolvingCaptcha || s.Login.Submitting}).Clicked() {
+			s.SolveLoginCaptcha()
 		}
 	})
 	if s.Login.Error != "" {

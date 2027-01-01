@@ -99,6 +99,9 @@
     </UiCard>
 
     <MascotHintSettings />
+    <UiCard>
+      <LoginAssistCard />
+    </UiCard>
     <AiSettingsCard id="bth-settings-ai" role="region" :aria-label="t('settings.sectionAi')" />
 
     <!-- 许可声明弹窗 -->
@@ -179,6 +182,7 @@ import MascotHintSettings from '@/components/mascot/MascotHintSettings.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import Icon from '@/components/icons/Icon.vue';
 import AcademicBaseCard from '@/components/settings/AcademicBaseCard.vue';
+import LoginAssistCard from '@/components/settings/LoginAssistCard.vue';
 import AiSettingsCard from '@/components/settings/AiSettingsCard.vue';
 import ThemePalettePicker from '@/components/settings/ThemePalettePicker.vue';
 import ContributorsSection from '@/components/settings/ContributorsSection.vue';

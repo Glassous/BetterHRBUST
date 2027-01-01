@@ -104,19 +104,23 @@ const (
 	desktopDefaultAIModel   = "deepseek-flash"
 )
 
-// DesktopAIFile 表示桌面端共享的 `{dataDir}/ai-config.json` 持久化结构（不含 api_key_env，与 Rust AiConfig 逐字段一致）。
+// DesktopAIFile 表示桌面端共享的 `{dataDir}/ai-config.json` 持久化结构（不含 api_key_env）。
+//
+// AutoFillCaptcha / SilentLogin 是登录辅助开关。验证码识别已改为本机内嵌模型，
+// 这两项在语义上不再属于 AI 配置，但为兼容用户磁盘上已有的文件仍放在这里。
+// AutoFillCaptcha 用指针区分"没写"（→ 默认开）与"显式写了 false"。
 type DesktopAIFile struct {
-	Enabled         bool    `json:"enabled"`
-	Consent         bool    `json:"consent"`
-	BaseURL         string  `json:"base_url"`
-	Model           string  `json:"model"`
-	APIKey          string  `json:"api_key"`
-	Temperature     float64 `json:"temperature"`
-	MaxToolRounds   int     `json:"max_tool_rounds"`
-	TimeoutSeconds  int     `json:"timeout_seconds"`
-	SendProfile     bool    `json:"send_profile"`
-	AutoFillCaptcha bool    `json:"auto_fill_captcha"`
-	SilentLogin     bool    `json:"silent_login"`
+	Enabled         bool     `json:"enabled"`
+	Consent         bool     `json:"consent"`
+	BaseURL         string   `json:"base_url"`
+	Model           string   `json:"model"`
+	APIKey          string   `json:"api_key"`
+	Temperature     float64  `json:"temperature"`
+	MaxToolRounds   int      `json:"max_tool_rounds"`
+	TimeoutSeconds  int      `json:"timeout_seconds"`
+	SendProfile     bool     `json:"send_profile"`
+	AutoFillCaptcha *bool    `json:"auto_fill_captcha,omitempty"`
+	SilentLogin     bool     `json:"silent_login"`
 }
 
 // DesktopAIPatch 表示对桌面端 AI 配置的局部更新载荷；未传入字段保持原值。
@@ -201,6 +205,16 @@ func (d DesktopAIFile) HasKey() bool {
 	return strings.TrimSpace(d.APIKey) != ""
 }
 
+// Assist 返回桌面端的登录辅助开关。AutoFillCaptcha 为 nil 表示旧文件没写这项，按默认（开）处理。
+func (d DesktopAIFile) Assist() LoginAssist {
+	a := DefaultLoginAssist()
+	if d.AutoFillCaptcha != nil {
+		a.AutoFillCaptcha = *d.AutoFillCaptcha
+	}
+	a.SilentLogin = d.SilentLogin
+	return a
+}
+
 // RedactDesktopAI 返回不包含明文 API Key 的脱敏配置视图。
 func RedactDesktopAI(cfg DesktopAIFile, configPath string) DesktopAIView {
 	norm := cfg.Normalized()
@@ -209,6 +223,7 @@ func RedactDesktopAI(cfg DesktopAIFile, configPath string) DesktopAIView {
 	if hasKey {
 		masked = "已设置（已隐藏）"
 	}
+	assist := norm.Assist()
 	return DesktopAIView{
 		Enabled:         norm.Enabled,
 		Consent:         norm.Consent,
@@ -218,8 +233,8 @@ func RedactDesktopAI(cfg DesktopAIFile, configPath string) DesktopAIView {
 		MaxToolRounds:   norm.MaxToolRounds,
 		TimeoutSeconds:  norm.TimeoutSeconds,
 		SendProfile:     norm.SendProfile,
-		AutoFillCaptcha: norm.AutoFillCaptcha,
-		SilentLogin:     norm.SilentLogin,
+		AutoFillCaptcha: assist.AutoFillCaptcha,
+		SilentLogin:     assist.SilentLogin,
 		HasKey:          hasKey,
 		APIKeyMasked:    masked,
 		Path:            configPath,
@@ -311,7 +326,7 @@ func ApplyDesktopAIPatch(dataDir string, patch DesktopAIPatch) (DesktopAIFile, e
 		cfg.SendProfile = *patch.SendProfile
 	}
 	if patch.AutoFillCaptcha != nil {
-		cfg.AutoFillCaptcha = *patch.AutoFillCaptcha
+		cfg.AutoFillCaptcha = patch.AutoFillCaptcha
 	}
 	if patch.SilentLogin != nil {
 		cfg.SilentLogin = *patch.SilentLogin

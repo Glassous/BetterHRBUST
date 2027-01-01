@@ -14,13 +14,16 @@ data class AiAssistantSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
     val model: String = DEFAULT_MODEL,
     val sendMaskedProfile: Boolean = true,
-    val autoFillCaptcha: Boolean = false,
+    // 验证码识别已改为本机内嵌模型，自动填充不再依赖 AI 配置，默认开启
+    val autoFillCaptcha: Boolean = true,
     val silentLogin: Boolean = false,
     val needsLegacyKeyReentry: Boolean = false
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://api.deepseek.com/chat/completions"
         const val DEFAULT_MODEL = "deepseek-flash"
+        /** 自动填充验证码的默认值：开。旧版默认关且要求配云端视觉模型。 */
+        const val DEFAULT_AUTO_FILL_CAPTCHA = true
     }
 
     val isDeepSeekOfficial: Boolean
@@ -34,6 +37,11 @@ class AiAssistantConfigStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 没写过就按默认（开）；用户显式写过就尊重用户的选择。 */
+    private fun autoFillPref(): Boolean =
+        if (prefs.contains(KEY_AUTO_FILL_CAPTCHA)) prefs.getBoolean(KEY_AUTO_FILL_CAPTCHA, false)
+        else AiAssistantSettings.DEFAULT_AUTO_FILL_CAPTCHA
+
     fun loadSettings(): AiAssistantSettings {
         val baseUrl = prefs.getString(KEY_BASE_URL, AiAssistantSettings.DEFAULT_BASE_URL)
             ?.trim().orEmpty().ifBlank { AiAssistantSettings.DEFAULT_BASE_URL }
@@ -45,7 +53,7 @@ class AiAssistantConfigStore(context: Context) {
             baseUrl = baseUrl,
             model = model,
             sendMaskedProfile = prefs.getBoolean(KEY_SEND_PROFILE, true),
-            autoFillCaptcha = prefs.getBoolean(KEY_AUTO_FILL_CAPTCHA, false),
+            autoFillCaptcha = autoFillPref(),
             silentLogin = prefs.getBoolean(KEY_SILENT_LOGIN, false),
             needsLegacyKeyReentry = runCatching {
                 NoticeKeyStore(appContext, baseUrl).needsLegacyReentry
@@ -76,7 +84,7 @@ class AiAssistantConfigStore(context: Context) {
         baseUrl: String,
         model: String,
         sendMaskedProfile: Boolean,
-        autoFillCaptcha: Boolean = prefs.getBoolean(KEY_AUTO_FILL_CAPTCHA, false),
+        autoFillCaptcha: Boolean = autoFillPref(),
         silentLogin: Boolean = prefs.getBoolean(KEY_SILENT_LOGIN, false)
     ): AiAssistantSettings {
         val normalizedUrl = normalizeChatEndpoint(baseUrl)

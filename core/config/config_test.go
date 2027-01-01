@@ -245,3 +245,42 @@ func TestMonetPreferencesRoundTripAndNormalization(t *testing.T) {
 		t.Fatalf("非法莫奈字段应回退默认空值，实际 %+v", norm.UI)
 	}
 }
+
+func TestLoginAssistDefaultsAndLegacyMigration(t *testing.T) {
+	// 1. 默认：自动填充开、静默登录关
+	def := Default()
+	if !def.Assist().AutoFillCaptcha || def.Assist().SilentLogin {
+		t.Fatalf("默认登录辅助开关不符：%+v", def.Assist())
+	}
+
+	// 2. 旧配置（含 llm.auto_fill_captcha=false 与 silent_login=true）升级迁移：
+	//    自动填充启用新默认（开），静默登录保留 true。
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	legacy := `{"llm":{"enabled":true,"auto_fill_captcha":false,"silent_login":true}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	migrated := Load(path)
+	if !migrated.Assist().AutoFillCaptcha || !migrated.Assist().SilentLogin {
+		t.Fatalf("旧配置迁移结果不符：%+v", migrated.Assist())
+	}
+
+	// 只设置静默登录时，自动填充仍使用默认值。
+	if err := os.WriteFile(path, []byte(`{"login_assist":{"silent_login":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(path).Assist(); !got.AutoFillCaptcha || !got.SilentLogin {
+		t.Fatalf("部分配置应保留缺省字段默认值：%+v", got)
+	}
+
+	// 3. 新键显式关闭自动填充后，往返保持 false
+	explicit := `{"login_assist":{"auto_fill_captcha":false,"silent_login":false}}`
+	if err := os.WriteFile(path, []byte(explicit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := Load(path)
+	if loaded.Assist().AutoFillCaptcha || loaded.Assist().SilentLogin {
+		t.Fatalf("显式关闭的 login_assist 不应被覆盖：%+v", loaded.Assist())
+	}
+}

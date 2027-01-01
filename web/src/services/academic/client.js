@@ -521,23 +521,9 @@ export function captchaUsesProxy() {
 }
 
 /**
- * 经同一请求通道抓取验证码图片并转成 Blob URL。
+ * 经同一请求通道抓取验证码图片，同时返回 Blob URL（供 <img> 展示）与原始字节（供本地识别）。
  *
- * 自定义地址下 `<img src>` 属于跨站请求：SameSite 会话 Cookie 不会随图片请求发送，
- * 表现为"验证码永远错误"。改用业务请求通道（油猴 GM 通道会自动携带真实会话），
- * 与登录、查成绩走同一条连接。调用方负责在替换时 URL.revokeObjectURL。
- */
-function arrayBufferToDataUrl(buffer, mimeType) {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return `data:${mimeType};base64,${btoa(binary)}`;
-}
-
-/**
- * 经同一请求通道抓取验证码图片，同时返回 Blob URL（供 <img> 展示）与 Base64 DataURL（供 AI 识别）。
+ * 识别在本机完成（services/captcha），不再把图片编码成 DataURL 送云端。
  */
 export async function loadCaptchaImageData() {
   const url = absoluteUrl(`getCaptcha.do?_t=${Date.now()}`);
@@ -547,12 +533,12 @@ export async function loadCaptchaImageData() {
   });
   if (!response.ok) throw new Error(`验证码加载失败（HTTP ${response.status}）`);
   const type = String(response.contentType || '').split(';')[0].trim() || 'image/jpeg';
-  const dataUrl = arrayBufferToDataUrl(response.buffer, type);
+  const buffer = response.buffer;
   const objectUrl =
     typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-      ? URL.createObjectURL(new Blob([response.buffer], { type }))
+      ? URL.createObjectURL(new Blob([buffer], { type }))
       : String(url);
-  return { objectUrl, dataUrl };
+  return { objectUrl, buffer };
 }
 
 export async function loadCaptchaImage() {
