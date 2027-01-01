@@ -1,7 +1,7 @@
 {
   "name": "better-hrbust-promo",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "description": "BetterHRBUST 竖屏产品宣传片制作工作流（HyperFrames + 归藏导演规范 + Remotion 动效规范）",
   "scripts": {

@@ -1,6 +1,6 @@
 ﻿param(
-    [string]$AppVersion = "2.3.0",
-    [string]$PackageVersion = "2.3.0",
+    [string]$AppVersion = "2.4.0",
+    [string]$PackageVersion = "2.4.0",
     [ValidateSet("amd64", "arm64")]
     [string]$Arch = "amd64",
     [string]$OutputDir = "",

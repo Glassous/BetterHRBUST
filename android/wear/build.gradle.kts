@@ -5,8 +5,8 @@ plugins {
 }
 
 // 与手机端保持完全一致的版本号，便于分发与 Wearable Data Layer 配对
-val appVersionCode = 17
-val appVersionName = "2.3.0"
+val appVersionCode = 18
+val appVersionName = "2.4.0"
 
 val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: findProperty("androidKeystorePath") as String?
 val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: findProperty("androidKeystorePassword") as String?
