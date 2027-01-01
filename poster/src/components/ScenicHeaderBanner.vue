@@ -132,7 +132,7 @@ watch([() => props.scenicHeight, () => props.width, () => props.nowIso], renderS
             <h1 class="text-[58px] font-black leading-[1.06] tracking-[-0.03em] text-white drop-shadow-[0_4px_16px_rgba(12,24,43,0.38)]">
               {{ title }}
             </h1>
-            <p class="mt-2 text-[17px] font-semibold leading-snug text-white/92 drop-shadow-[0_2px_8px_rgba(12,24,43,0.32)]">
+            <p v-if="subtitle" class="mt-2 text-[17px] font-semibold leading-snug text-white/92 drop-shadow-[0_2px_8px_rgba(12,24,43,0.32)]">
               {{ subtitle }}
             </p>
           </div>

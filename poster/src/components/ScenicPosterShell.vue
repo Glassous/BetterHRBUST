@@ -74,32 +74,36 @@ withDefaults(
             {{ plat }}
           </span>
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-[#475569]">
-          <div class="flex items-center gap-1.5">
-            <span class="font-bold text-[#0f172a]">项目官网：</span>
-            <code class="rounded bg-blue-900/[0.06] px-2 py-0.5 font-mono text-[12px] font-bold text-[#1d4ed8]">
-              https://betterhrbust.kamisato.top
-            </code>
+        <slot name="footer-links">
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-[#475569]">
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-[#0f172a]">项目官网：</span>
+              <code class="rounded bg-blue-900/[0.06] px-2 py-0.5 font-mono text-[12px] font-bold text-[#1d4ed8]">
+                https://betterhrbust.kamisato.top
+              </code>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-[#0f172a]">Releases：</span>
+              <code class="rounded bg-slate-900/[0.05] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#334155]">
+                github.com/Glassous/BetterHRBUST/releases
+              </code>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <span class="font-bold text-[#0f172a]">Releases：</span>
-            <code class="rounded bg-slate-900/[0.05] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#334155]">
-              github.com/Glassous/BetterHRBUST/releases
-            </code>
-          </div>
-        </div>
+        </slot>
       </div>
 
       <div class="flex shrink-0 items-center gap-3.5 border-l border-slate-900/[0.08] pl-5">
-        <div class="text-right">
-          <div class="text-[13.5px] font-extrabold text-[#0f172a]">扫码下载 Android 版</div>
-          <div class="mt-0.5 text-[11.5px] font-medium text-[#64748b]">{{ toVersion }} · 覆盖安装保留缓存</div>
-        </div>
-        <img
-          :src="qrUrl"
-          alt="Android 下载二维码"
-          class="h-[68px] w-[68px] rounded-[12px] border border-slate-900/[0.08] bg-white p-1"
-        />
+        <slot name="footer-qr">
+          <div class="text-right">
+            <div class="text-[13.5px] font-extrabold text-[#0f172a]">扫码下载 Android 版</div>
+            <div class="mt-0.5 text-[11.5px] font-medium text-[#64748b]">{{ toVersion }} · 覆盖安装保留缓存</div>
+          </div>
+          <img
+            :src="qrUrl"
+            alt="Android 下载二维码"
+            class="h-[68px] w-[68px] rounded-[12px] border border-slate-900/[0.08] bg-white p-1"
+          />
+        </slot>
       </div>
     </footer>
   </div>
