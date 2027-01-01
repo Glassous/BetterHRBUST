@@ -1,6 +1,5 @@
 package com.glassous.betterhrbust.feature.settings
 
-import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,11 +50,6 @@ internal fun LanguageScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val surfaceCardColor = defaultTonalCardColor()
-
-    val detectedTag = remember {
-        AppLocale.resolveLocale(AppLocale.PREF_SYSTEM, Resources.getSystem().configuration.locales)
-    }
-    val detectedLabel = if (detectedTag == AppLocale.EN) "English" else "简体中文"
 
     PageBackdropBox(
         modifier = Modifier.fillMaxSize(),
@@ -108,29 +102,12 @@ internal fun LanguageScreen(onBack: () -> Unit) {
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) colors.onSecondaryContainer else colors.onSurface
                                 )
-                                if (language == AppLanguage.SYSTEM) {
-                                    Text(
-                                        text = L("当前检测为：$detectedLabel", "Detected: $detectedLabel"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
-                                    )
-                                }
                             }
                             RadioButton(selected = active, onClick = null)
                         }
                     }
                 }
             }
-
-            Text(
-                text = L(
-                    "切换后将立即生效，并同步更新桌面小组件、上课提醒与手表端。",
-                    "Changes apply immediately and sync to widgets, class alerts, and Wear OS."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
         }
     }
 }

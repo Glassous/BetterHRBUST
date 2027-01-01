@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +37,8 @@ import com.glassous.betterhrbust.core.i18n.isEnglish
 import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.model.ScoreResult
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
+import com.glassous.betterhrbust.core.ui.bringIntoViewOnFocus
+import com.glassous.betterhrbust.core.ui.clearFocusOnTapOutside
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.betterhrbust.core.ui.components.AppPullToRefreshBox
@@ -43,6 +46,7 @@ import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
 import com.glassous.glescompose.sheet.LocalFloatingSheetMetrics
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.betterhrbust.core.ui.components.PageHeaderTitle
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.registerInputField
@@ -102,8 +106,14 @@ fun ScoresScreen(
     var selectedPassStatus by rememberSaveable(account, loginAt) { mutableStateOf(ScorePresentation.ALL) }
     // Only retain a course identity, never a detached record from an old login.
     var selectedCourseKey by rememberSaveable(account, loginAt) { mutableStateOf<String?>(null) }
-    var showAlgorithmsDetail by remember(account, loginAt) { mutableStateOf(false) }
+    var showStatsSheet by remember(account, loginAt) { mutableStateOf(false) }
     var showFilterSheet by remember(account, loginAt) { mutableStateOf(false) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeVisible = imeBottomPx > 0
+    val imeBottomDp = with(density) { imeBottomPx.toDp() }
 
     fun clearFilters() {
         searchQuery = ""
@@ -166,7 +176,9 @@ fun ScoresScreen(
     }
 
     // 学期筛选项：各学期按时间先后倒序（最新在前），排序口径与 Web 端 semesterSortKey 一致
-    val scoreItems = remember(dedupedScores) { dedupedScores.map { it.item } }
+    val scoreItems = remember(dedupedScores) {
+        ScorePresentation.sortDescending(dedupedScores.map { it.item })
+    }
     val semesterOptions = remember(scoreItems) {
         scoreItems
             .distinctBy { GpaCalculator.semesterLabel(it.year, it.term) }
@@ -189,10 +201,19 @@ fun ScoresScreen(
     val activeFilters = listOf(selectedSemester, selectedProperty, selectedPassStatus)
         .filter { it != ScorePresentation.ALL }
     val hasFilters = activeFilters.isNotEmpty() || searchQuery.isNotBlank()
+    val searchBarItemIndex = remember(embedded, scoreItems.isNotEmpty(), emptyReason.isNotBlank()) {
+        if (scoreItems.isEmpty()) -1
+        else (if (!embedded) 1 else 0) + (if (emptyReason.isNotBlank()) 1 else 0) + 2
+    }
+    LaunchedEffect(isSearchFocused, imeVisible, searchBarItemIndex) {
+        if (isSearchFocused && imeVisible && searchBarItemIndex >= 0) {
+            gridState.animateScrollToItem(searchBarItemIndex)
+        }
+    }
 
     AdaptiveDetailLayout(
         selection = selectedItem,
-        modifier = modifier,
+        modifier = modifier.clearFocusOnTapOutside(),
         minMain = 500.dp,
         detail = { item, inPane ->
             DetailSurface(
@@ -211,30 +232,31 @@ fun ScoresScreen(
             AppPullToRefreshBox(
                 isRefreshing = isRefreshing || isSyncing,
                 onRefresh = { refreshAll() },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 // 嵌入学业页时指示器需落在悬浮页头下方；独立页面则穿透状态栏不被裁切
                 indicatorTopPadding = if (embedded) embeddedTopPadding else LocalTopContentInset.current,
                 clipIndicatorAtTopPadding = embedded
             ) {
+                val baseBottomPadding = LocalBottomContentInset.current + 24.dp
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(400.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(
                         top = if (embedded) embeddedTopPadding else LocalTopContentInset.current + 32.dp,
-                        bottom = LocalBottomContentInset.current + 24.dp
+                        bottom = (baseBottomPadding - imeBottomDp).coerceAtLeast(16.dp)
                     )
                 ) {
                     if (!embedded) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PageHeaderTitle(L("成绩单", "Grades"), emphasized = true) }
-                    }
-                    item(key = "grade-forecast", span = { GridItemSpan(maxLineSpan) }) {
-                        GradeForecastCard()
+                        item(key = "header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
+                            PageHeaderTitle(L("成绩单", "Grades"), emphasized = true)
+                        }
                     }
 
                     if (scoreItems.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "empty-state", contentType = "state", span = { GridItemSpan(maxLineSpan) }) {
                             ScoreStateCard(
                                 title = ScorePresentation.emptyTitle(
                                     accountPresent = !account.isNullOrBlank(),
@@ -250,26 +272,37 @@ fun ScoresScreen(
                                 modifier = Modifier.guideHighlight(GuidePage.SCORES)
                             )
                         }
+                        item(key = "grade-forecast", contentType = "forecast", span = { GridItemSpan(maxLineSpan) }) {
+                            GradeForecastCard()
+                        }
                     } else {
                         if (emptyReason.isNotBlank()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "cache-warning", contentType = "state", span = { GridItemSpan(maxLineSpan) }) {
                                 ScoreStateCard(L("显示本机成绩", "Showing cached grades"), emptyReason, refreshing,
                                     if (refreshing) null else L("重试同步", "Retry Sync"), { refreshAll() })
                             }
                         }
 
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "overview", contentType = "overview", span = { GridItemSpan(maxLineSpan) }) {
                             ScoreOverviewCard(
                                 overview = overview,
                                 stats = stats,
-                                expanded = showAlgorithmsDetail,
-                                onToggle = { showAlgorithmsDetail = !showAlgorithmsDetail },
+                                onOpenStats = { showStatsSheet = true },
                                 modifier = Modifier.guideHighlight(GuidePage.SCORES)
                             )
                         }
 
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item(key = "grade-forecast", contentType = "forecast", span = { GridItemSpan(maxLineSpan) }) {
+                            GradeForecastCard()
+                        }
+
+                        item(key = "search-bar", contentType = "search", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(extraBottomPadding = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Box(Modifier.fillMaxWidth()) {
                                     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
                                         OutlinedTextField(
@@ -287,7 +320,9 @@ fun ScoresScreen(
                                                 focusedContainerColor = defaultTonalCardColor(),
                                                 unfocusedContainerColor = defaultTonalCardColor()
                                             ),
-                                            modifier = fieldModifier.registerInputField(),
+                                            modifier = fieldModifier
+                                                .onFocusChanged { isSearchFocused = it.isFocused }
+                                                .registerInputField(),
                                             shape = AppTextFieldShape
                                         )
                                     }
@@ -365,7 +400,7 @@ fun ScoresScreen(
                         }
 
                         if (filteredScores.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "filtered-empty", contentType = "state", span = { GridItemSpan(maxLineSpan) }) {
                                 ScoreStateCard(
                                     title = ScorePresentation.emptyTitle(true, true, false, false, filtered = true),
                                     detail = null, busy = false, action = L("清除筛选", "Clear Filters"),
@@ -373,11 +408,14 @@ fun ScoresScreen(
                                 )
                             }
                         } else {
-                            items(items = filteredScores, key = { ScorePresentation.key(it) }) { item ->
+                            items(
+                                items = filteredScores,
+                                key = { ScorePresentation.key(it) },
+                                contentType = { "score-card" }
+                            ) { item ->
                                 ScoreCourseCard(
                                     item,
                                     recordCountMap[ScorePresentation.key(item)] ?: 1,
-                                    modifier = Modifier.animateItem(),
                                     onClick = { selectedCourseKey = ScorePresentation.key(item) }
                                 )
                             }
@@ -388,6 +426,43 @@ fun ScoresScreen(
             }
         }
     )
+
+    if (showStatsSheet && scoreItems.isNotEmpty()) {
+        FloatingBottomSheet(
+            onDismissRequest = { showStatsSheet = false },
+            sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = defaultTonalCardColor()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = handleTopInset, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = L("统计与自检", "Stats & Checks"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = { dismiss() }) {
+                        Text(L("关闭", "Close"))
+                    }
+                }
+                ScoreStatsSheetContent(
+                    overview = overview,
+                    stats = stats,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
 
     if (showFilterSheet && scoreItems.isNotEmpty()) {
         FloatingBottomSheet(

@@ -28,6 +28,12 @@ internal object ScorePresentation {
 
     fun key(item: ScoreItem): String = item.courseId.trim().ifEmpty { item.courseName }
 
+    fun sortDescending(scores: List<ScoreItem>): List<ScoreItem> =
+        scores.sortedWith(
+            compareByDescending<ScoreItem> { GpaCalculator.semesterSortKey(it.year, it.term) }
+                .thenBy { key(it) }
+        )
+
     fun phase(item: ScoreItem): ScorePhase = when {
         item.pending -> ScorePhase.PENDING
         item.passed -> ScorePhase.PASSED

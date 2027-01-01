@@ -244,7 +244,8 @@ fun AiAssistantScreen(
     // 固定底部内容留白（仅依赖导航栏高度，不随软键盘 ime 与输入栏形态变化而变动），
     // 确保进入/退出输入与流式输出期间欢迎页和对话列表位置固定、不弹跳、不自动跟随。
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val contentBottomInset = navBottom + 104.dp
+    val composerVisible = vm.settings.apiKeyConfigured
+    val contentBottomInset = if (composerVisible) navBottom + 104.dp else navBottom + 24.dp
 
     val aiContentBackdrop = rememberLayerBackdrop()
 
@@ -296,9 +297,19 @@ fun AiAssistantScreen(
                         }
                     },
                     onPickImage = {
-                        imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        if (!vm.settings.apiKeyConfigured) {
+                            openSettings()
+                        } else {
+                            imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
                     },
-                    onStartVoice = triggerVoiceInput,
+                    onStartVoice = {
+                        if (!vm.settings.apiKeyConfigured) {
+                            openSettings()
+                        } else {
+                            triggerVoiceInput()
+                        }
+                    },
                     topContentPadding = topPadding,
                     bottomContentPadding = contentBottomInset,
                     modifier = Modifier.widthIn(max = 760.dp).fillMaxSize()
@@ -340,40 +351,43 @@ fun AiAssistantScreen(
         }
 
         CompositionLocalProvider(LocalPageContentBackdrop provides aiContentBackdrop) {
-            // 悬浮多模态输入区（参考 Whitz 双形态设计，严格对齐 ime ∪ navigationBars）
-            AiComposerDock(
-                modifier = Modifier.align(Alignment.BottomCenter),
-                panelActive = panelActive,
-                inputText = vm.inputText,
-                onInputChange = {
-                    vm.inputText = it
-                    if (voiceNoticeTip.isNotBlank() && it.isNotEmpty()) voiceNoticeTip = ""
-                },
-                inputFocusRequester = inputFocusRequester,
-                isResponding = vm.isResponding,
-                isDecodingImage = vm.isDecodingImage,
-                pendingBitmap = vm.pendingBitmap,
-                hasCrop = vm.pendingCropRange.start > 0.01f || vm.pendingCropRange.endInclusive < 0.99f,
-                voiceController = voiceController,
-                voiceNoticeTip = voiceNoticeTip,
-                onDismissVoiceTip = { voiceNoticeTip = "" },
-                onTriggerVoice = triggerVoiceInput,
-                onCancelVoice = {
-                    voiceNoticeTip = ""
-                    voiceController.cancelListening()
-                },
-                onPickImage = {
-                    imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onOpenCrop = { showCropSheet = true },
-                onClearImage = { vm.clearPendingImage() },
-                onSend = {
-                    voiceNoticeTip = ""
-                    stopVoiceInput()
-                    vm.sendMessage()
-                },
-                onStop = { vm.stopGeneration() }
-            )
+            // 未配置 API 时隐藏整个输入栏区域
+            if (composerVisible) {
+                // 悬浮多模态输入区（参考 Whitz 双形态设计，严格对齐 ime ∪ navigationBars）
+                AiComposerDock(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    panelActive = panelActive,
+                    inputText = vm.inputText,
+                    onInputChange = {
+                        vm.inputText = it
+                        if (voiceNoticeTip.isNotBlank() && it.isNotEmpty()) voiceNoticeTip = ""
+                    },
+                    inputFocusRequester = inputFocusRequester,
+                    isResponding = vm.isResponding,
+                    isDecodingImage = vm.isDecodingImage,
+                    pendingBitmap = vm.pendingBitmap,
+                    hasCrop = vm.pendingCropRange.start > 0.01f || vm.pendingCropRange.endInclusive < 0.99f,
+                    voiceController = voiceController,
+                    voiceNoticeTip = voiceNoticeTip,
+                    onDismissVoiceTip = { voiceNoticeTip = "" },
+                    onTriggerVoice = triggerVoiceInput,
+                    onCancelVoice = {
+                        voiceNoticeTip = ""
+                        voiceController.cancelListening()
+                    },
+                    onPickImage = {
+                        imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onOpenCrop = { showCropSheet = true },
+                    onClearImage = { vm.clearPendingImage() },
+                    onSend = {
+                        voiceNoticeTip = ""
+                        stopVoiceInput()
+                        vm.sendMessage()
+                    },
+                    onStop = { vm.stopGeneration() }
+                )
+            }
 
             if (context.packageName.endsWith(".widgetpreview")) {
                 LaunchedEffect(vm.historySessions.size) {

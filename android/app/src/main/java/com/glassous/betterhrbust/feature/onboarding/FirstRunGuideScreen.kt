@@ -53,7 +53,7 @@ import java.time.format.DateTimeFormatter
 
 private val GuidePage.hint: String get() = when (this) {
     GuidePage.TIMETABLE -> "点周次查看当前学期，右侧切换周／日视图，下拉可同步。"
-    GuidePage.WIDGET -> "点「添加到桌面」，然后在桌面启动器中确认。"
+    GuidePage.WIDGET -> "长按桌面空白处，添加 BetterHRBUST 课表小组件。"
     GuidePage.WIDGET_UPDATE -> "允许「闹钟和提醒」，桌面课表可在下课和午夜准点刷新。"
     GuidePage.SCORES -> "下方可按学期筛选成绩，点课程看详情。"
     GuidePage.EXAMS -> "查看待考安排，卡片上有考试时间、地点和倒计时。"
@@ -77,7 +77,7 @@ private val GuidePage.title: String get() = when (this) {
 
 private fun GuidePage.localizedHint(english: Boolean): String = if (english) when (this) {
     GuidePage.TIMETABLE -> "Tap the week label to browse the semester, toggle Week/Day view on the right, or pull to refresh."
-    GuidePage.WIDGET -> "Tap \"Add to Home Screen\", then confirm in your launcher."
+    GuidePage.WIDGET -> "Long-press your home screen to add the BetterHRBUST schedule widget."
     GuidePage.WIDGET_UPDATE -> "Allow \"Alarms & reminders\" so desktop widgets refresh right after class and at midnight."
     GuidePage.SCORES -> "Filter grades by semester below and tap any course for details."
     GuidePage.EXAMS -> "Check upcoming exams with date, location, and countdown."

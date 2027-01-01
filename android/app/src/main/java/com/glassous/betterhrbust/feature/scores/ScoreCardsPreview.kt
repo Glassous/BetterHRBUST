@@ -29,7 +29,7 @@ private fun ScoreCardsPreview() {
     BetterHRBUSTTheme {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ScoreOverviewCard(overview,stats,false,{})
+            ScoreOverviewCard(overview,stats,{})
             deduped.forEach { ScoreCourseCard(it.item,it.recordCount,onClick={}) }
             ScoreStateCard("尚无本机成绩","连接教务后同步成绩",false,"重试同步",{})
         }

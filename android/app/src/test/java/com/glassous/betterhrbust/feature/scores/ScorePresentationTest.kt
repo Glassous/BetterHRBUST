@@ -114,4 +114,17 @@ class ScorePresentationTest {
         assertNull(overview.recommendQualified)
         assertNull(overview.degreeQualified)
     }
+
+    @Test fun sortDescendingPlacesNewestSemesterFirst() {
+        val rows = listOf(
+            item("B", year = "2024", term = "秋"),
+            item("C", year = "2025", term = "春"),
+            item("A", year = "2025", term = "春"),
+            item("D", year = "2026", term = "春")
+        )
+        assertEquals(
+            listOf("D", "A", "C", "B"),
+            ScorePresentation.sortDescending(rows).map { it.courseId }
+        )
+    }
 }

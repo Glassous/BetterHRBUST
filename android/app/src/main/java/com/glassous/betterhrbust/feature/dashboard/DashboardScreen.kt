@@ -217,6 +217,7 @@ fun DashboardScreen(
     var curriculumPlan by remember(examAccount, examLoginAt) { mutableStateOf<CurriculumPlanResult?>(null) }
     var notices by remember { mutableStateOf<List<NoticeItem>>(emptyList()) }
     var activeNotice by remember { mutableStateOf<NoticeItem?>(null) }
+    var initialCacheLoaded by remember(examAccount, examLoginAt, academicYear, academicTerm) { mutableStateOf(false) }
     var cacheReload by remember(examAccount, examLoginAt, academicYear, academicTerm) { mutableIntStateOf(0) }
     val examSyncReport by syncManager.report.collectAsState()
     val currentExamReport = examSyncReport?.takeIf { it.loginAt == examLoginAt }
@@ -261,6 +262,8 @@ fun DashboardScreen(
             }
         } catch (_: AccountSwitchedException) {
             // Effect and remembered data are scoped to this login.
+        } finally {
+            initialCacheLoaded = true
         }
     }
 
@@ -1028,7 +1031,7 @@ fun DashboardScreen(
                 )
             ) {
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) {
-                    Column(Modifier.animateItem()) {
+                    Column {
                         DashboardScenicHeader(
                             clock = visualTime, festival = activeFestival, greeting = greeting,
                             gridState = gridState, isSelected = isSelected, spec = scene,
@@ -1082,31 +1085,33 @@ fun DashboardScreen(
                     }
                 }
 
-                items(
-                    items = visibleCards,
-                    key = { it.key }
-                ) { cardId ->
-                    DashboardReorderableCard(
-                        cardKey = cardId.key,
-                        isCustomizing = isCustomizing,
-                        dragEnabled = editor == null && !libraryDragState.isDragging,
-                        onEnterCustomize = enterCustomizeMode,
-                        reorderState = reorderState,
-                        isRemoving = cardId.key in removingCardKeys,
-                        hideVisuals = libraryDragState.hiddenGridCardKey == cardId.key,
-                        onRemove = { removeCardWithAnimation(cardId) },
-                        onSlotPlaced = { key, pos, _ -> slotPositionsInRoot[key] = pos },
-                        modifier = if (isCustomizing || animateCancelReturn) {
-                            Modifier.animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
-                                fadeOutSpec = tween(160)
-                            )
-                        } else {
-                            Modifier.animateItem()
+                if (initialCacheLoaded) {
+                    items(
+                        items = visibleCards,
+                        key = { it.key }
+                    ) { cardId ->
+                        DashboardReorderableCard(
+                            cardKey = cardId.key,
+                            isCustomizing = isCustomizing,
+                            dragEnabled = editor == null && !libraryDragState.isDragging,
+                            onEnterCustomize = enterCustomizeMode,
+                            reorderState = reorderState,
+                            isRemoving = cardId.key in removingCardKeys,
+                            hideVisuals = libraryDragState.hiddenGridCardKey == cardId.key,
+                            onRemove = { removeCardWithAnimation(cardId) },
+                            onSlotPlaced = { key, pos, _ -> slotPositionsInRoot[key] = pos },
+                            modifier = if (isCustomizing || animateCancelReturn) {
+                                Modifier.animateItem(
+                                    fadeInSpec = tween(220),
+                                    placementSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+                                    fadeOutSpec = tween(160)
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ) {
+                            renderBentoCard(cardId, true)
                         }
-                    ) {
-                        renderBentoCard(cardId, true)
                     }
                 }
             }

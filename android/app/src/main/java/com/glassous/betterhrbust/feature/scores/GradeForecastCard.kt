@@ -1,7 +1,11 @@
 package com.glassous.betterhrbust.feature.scores
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +22,9 @@ import com.glassous.betterhrbust.core.model.ScoreItem
 import com.glassous.betterhrbust.core.ui.components.defaultTonalCardColor
 import com.glassous.betterhrbust.core.ui.theme.AppShapes
 import com.glassous.betterhrbust.core.util.GradeForecast
+import com.glassous.glescompose.motion.pressClickable
+import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
@@ -26,19 +33,21 @@ private fun forecastCourseLabel(course:CurrentCourseItem)=course.courseName+" ·
 
 /** Uses owner-scoped read-only caches; hypothetical scores stay in this screen. */
 @Composable
-fun GradeForecastCard() {
+fun GradeForecastCard(
+    modifier: Modifier = Modifier
+) {
     val app=remember{BetterHrbustApp.instance}
     val prefs by app.preferencesManager.preferencesFlow.collectAsState(initial=null)
     val syncing by app.syncManager.isSyncing.collectAsState()
     val owner=prefs?.studentId.orEmpty()
     val loginAt=prefs?.lastLoginAt
-    var expanded by remember(owner,loginAt){mutableStateOf(false)}
+    var showSheet by remember(owner,loginAt){mutableStateOf(false)}
     var courses by remember(owner,loginAt){mutableStateOf<List<CurrentCourseItem>?>(null)}
     var scores by remember(owner,loginAt){mutableStateOf<List<ScoreItem>?>(null)}
     var reading by remember(owner,loginAt){mutableStateOf(false)}
     var retry by remember(owner,loginAt){mutableIntStateOf(0)}
-    LaunchedEffect(expanded,owner,loginAt,prefs?.lastFullSyncDate,syncing,retry){
-        if(!expanded||owner.isBlank()||syncing)return@LaunchedEffect
+    LaunchedEffect(showSheet,owner,loginAt,prefs?.lastFullSyncDate,syncing,retry){
+        if(!showSheet||owner.isBlank()||syncing)return@LaunchedEffect
         reading=true
         try{
             try{courses=app.academicRepository.getCachedCurrentCoursesOnce(owner)}
@@ -51,18 +60,53 @@ fun GradeForecastCard() {
     }
 
     Card(
-        modifier=Modifier.fillMaxWidth(),shape=AppShapes.BentoCard,
+        modifier=modifier.fillMaxWidth().pressClickable(pressedScale = 0.985f, onClick = { showSheet = true }),
+        shape=AppShapes.BentoCard,
         colors=CardDefaults.cardColors(containerColor=defaultTonalCardColor())
     ){
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    Text(L("成绩试算", "Grade Forecast"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                    Text(L("期末要考多少？", "What do I need on the final?"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick={expanded=!expanded}){Text(if(expanded) L("收起", "Hide") else L("打开", "Open"))}
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment=Alignment.CenterVertically
+        ){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(L("成绩试算", "Grade Forecast"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                Text(L("期末要考多少？", "What do I need on the final?"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if(expanded){
+            TextButton(onClick={showSheet=true}){
+                Text(L("打开", "Open"))
+                Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+
+    if (showSheet) {
+        FloatingBottomSheet(
+            onDismissRequest = { showSheet = false },
+            sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = defaultTonalCardColor()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = handleTopInset, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        L("成绩试算", "Grade Forecast"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = { dismiss() }) {
+                        Text(L("关闭", "Close"))
+                    }
+                }
                 if(reading||syncing){
                     Text(L("正在读取当前账号的课程和成绩…", "Loading courses and grades…"),style=MaterialTheme.typography.bodySmall)
                 }else if(owner.isBlank()||courses==null){
