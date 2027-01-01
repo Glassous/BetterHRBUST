@@ -81,8 +81,9 @@ verify("calendar-teaching-week"){ i in
 verify("calendar-day-date"){ i in
     let date=formatter.date(from:string(i,"today"))!
     let w=Int(numeric(i,"selectedWeek")), day=Int(numeric(i,"day")), current=Int(numeric(i,"currentWeek"))
-    let display=TimetableLogic.dayDateLabel(week:w,day:day,currentWeek:current,now:date)
-    return ["label":display.isEmpty ? "" : label.string(from:TimetableLogic.dateFor(week:w,day:day,currentWeek:current,now:date))]
+    guard (1...26).contains(current) else { return ["label":""] }
+    let calendar = TeachingCalendar(year:"", term:"", referenceWeek:current, referenceDate:date, now:date)
+    return ["label":calendar.date(week:w, day:day).map { label.string(from:$0) } ?? ""]
 }
 verify("calendar-course-weeks"){ i in
     let expr=string(i,"expression")
@@ -128,7 +129,18 @@ check(TimetableLogic.currentSlotHighlight(mode:.combine,now:bell)?.ongoing,false
 let staleWeekDate=formatter.date(from:"2026-12-30")!
 check(SchoolCalendar.resolvedCurrentWeek(cached:17,date:staleWeekDate),18,"cold start uses current school calendar week not stale cache")
 check(SchoolCalendar.resolvedCurrentWeek(cached:2,date:holiday),19,"holiday keeps last teaching week for offline review")
-check(label.string(from:TimetableLogic.dateFor(week:18, day:3, currentWeek:17, now:staleWeekDate)), "12/30","date header does not shift from stale cached current week")
+let autumn = TeachingCalendar(year:"46", term:"2", referenceWeek:17, referenceDate:staleWeekDate, now:staleWeekDate)
+check(autumn.date(week:18,day:3).map { label.string(from:$0) }, "12/30","stale reference cannot shift the calendar")
+check(autumn.week(on:holiday), NSNull(), "no active week after teaching ends")
+check(autumn.week(on:formatter.date(from:"2027-03-01")!), NSNull(), "old term cannot borrow the new week")
+let sunday = formatter.date(from:"2028-01-02")!
+let fallback = TeachingCalendar(year:"47", term:"2", referenceWeek:17, referenceDate:sunday, now:sunday)
+check(fallback.week(on:formatter.date(from:"2028-01-03")!),18,"dated reference advances on Monday")
+check(TeachingCalendar(year:"47",term:"2",referenceWeek:17,referenceDate:nil,now:sunday).date(week:17,day:3),NSNull(),"no guessed dates")
+check(ReleaseVersion.newer("2.3.0",than:"v2.3.0"),false,"same release")
+check(ReleaseVersion.newer("v2.3.0+5",than:"2.3"),false,"trailing zeros and build")
+check(ReleaseVersion.newer("v2.10.0",than:"2.9.0"),true,"numeric comparison")
+check(ReleaseVersion.newer("v2.3.0-beta",than:"2.3.0"),false,"prerelease")
 check(TimetableLogic.minutes(from:"25:00"),NSNull(),"invalid hours not valid timetable time")
 print("cases=\(cases) checks=\(checks) failures=\(failures)")
 exit(failures == 0 ? 0 : 1)

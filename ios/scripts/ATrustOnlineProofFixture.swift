@@ -37,6 +37,25 @@ private final class GatewayMock: URLProtocol {
 
 @main struct ATrustOnlineProofFixture {
     static func main() async {
+        let original = AcademicHttpClient()
+        let url = URL(string: AcademicHttpClient.officialBase)!
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Set-Cookie": "JSESSIONID=synthetic; Path=/academic/; HttpOnly"])!
+        original.sessionCookies.store(from: response, url: url)
+        original.persistSession(owner: "a")
+        let restored = AcademicHttpClient()
+        restored.restoreSession(owner: "a")
+        precondition(restored.sessionCookies.header(for: url).contains("JSESSIONID=synthetic"))
+        let other = AcademicHttpClient()
+        other.restoreSession(owner: "b")
+        precondition(other.sessionCookies.header(for: url).isEmpty)
+        let remote = AcademicHttpClient(baseUrl: "https://fixture.invalid/academic/")
+        remote.restoreSession(owner: "a")
+        precondition(remote.sessionCookies.snapshot().isEmpty)
+        restored.forgetSession()
+        other.restoreSession(owner: "a")
+        precondition(other.sessionCookies.snapshot().isEmpty)
+        print("PASS academic session restore, isolation and logout")
         struct Case {
             var name: String
             var portal: Bool

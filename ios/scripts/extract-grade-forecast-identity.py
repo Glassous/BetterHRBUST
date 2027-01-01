@@ -7,6 +7,8 @@ store=Path(sys.argv[2]).read_text()
 template=Path(sys.argv[3]).read_text()
 parts=[]
 for start,end in (
+    ("    func refreshExamTimes(", "    var aiKeyConfigured:"),
+    ("    private var timetableRealm:", "    func effectiveCells(week:"),
     ("    func applyConnectionMode(", "    #if DEBUG\n    func enterDemo"),
     ("    func login(username:", "    private func showSyncBanner"),
 ):
@@ -15,4 +17,8 @@ for start,end in (
 a=store.index("enum CacheStore {")
 b=store.index("    static func save<T: Encodable>",a)
 cache='enum CacheStore {\n    static var folder: URL = URL(fileURLWithPath: "/unused")\n'+store[b:]
+# Use a portable, reversible key for synthetic fixture IDs on Linux without CryptoKit.
+a = cache.index('        return "academic-" + SHA256')
+cache = cache[:a] + '        return "academic-" + Data(input.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")' + cache[cache.index("\n", a):]
+parts = [part.replace("@Published private(set) var", "var") for part in parts]
 Path(sys.argv[4]).write_text(template.replace("// __CACHE__",cache).replace("// __METHODS__","\n".join(parts)))

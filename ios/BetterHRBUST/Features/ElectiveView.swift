@@ -85,7 +85,7 @@ struct ElectiveView: View {
                                     .foregroundStyle(.secondary)
                             }
                             if let memo = overview?.messages.ruleMemo, !memo.isEmpty {
-                                Text(memo).font(.caption).foregroundStyle(AppTheme.brand)
+                                Text(memo).font(.caption).foregroundStyle(.primary)
                             }
                         }
                     case .sessionExpired:
@@ -97,7 +97,7 @@ struct ElectiveView: View {
                         .foregroundStyle(.secondary)
                 }
                 if !banner.isEmpty {
-                    Text(banner).font(.caption).foregroundStyle(AppTheme.brand)
+                    Text(banner).font(.caption).foregroundStyle(.primary)
                 }
                 if !error.isEmpty {
                     Text(error).font(.caption).foregroundStyle(.red)

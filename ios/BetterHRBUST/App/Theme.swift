@@ -53,13 +53,8 @@ struct GlassCard<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                if app.powerSaving {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
-                } else {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground))
-                }
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
             }
     }
 }
@@ -144,7 +139,7 @@ struct AppStatusBannerBar: View {
     var compactPadding: Bool = false
 
     private var hasAnyBanner: Bool {
-        app.showsDemoBanner || app.showSessionBanner
+        app.showsDemoBanner
     }
 
     var body: some View {
@@ -155,8 +150,6 @@ struct AppStatusBannerBar: View {
                     DemoBanner()
                 }
                 #endif
-                SessionBanner()
-                    .frame(maxWidth: 680)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, compactPadding ? 0 : 8)

@@ -97,14 +97,8 @@ struct DashboardView: View {
     ) -> some View {
         let now = Date()
         let festival = FestivalTheme.current(date: now)
-        let vacation = festival == nil ? FestivalTheme.vacation(date: now, currentWeek: app.currentWeek, totalWeeks: app.semesterTotalWeeks) : nil
-        let plan = TimetableLogic.resolveUpcoming(
-            cells: app.timetable.cells,
-            overrides: app.overrides,
-            currentWeek: app.currentWeek,
-            totalWeeks: app.semesterTotalWeeks,
-            now: now
-        )
+        let vacation = festival == nil && isBreak ? FestivalTheme.vacation(date: now, currentWeek: app.currentWeek, totalWeeks: app.semesterTotalWeeks) : nil
+        let plan = app.nextAgenda(now: now)
         let mascotClearance: CGFloat = {
             if isWideHero { return 22 }
             guard let plan else { return 118 }
@@ -146,11 +140,6 @@ struct DashboardView: View {
                         }
                         .padding(.top, topPadding)
 
-                        if app.showSessionBanner {
-                            SessionBanner()
-                                .frame(maxWidth: 680)
-                        }
-
                         Spacer(minLength: 16)
 
                         HStack(alignment: .bottom, spacing: foldGap) {
@@ -177,7 +166,7 @@ struct DashboardView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
-                        if app.showsDemoBanner || app.showSessionBanner {
+                        if app.showsDemoBanner {
                             AppStatusBannerBar(compactPadding: true)
                         }
 
@@ -309,9 +298,18 @@ struct DashboardView: View {
 
     // MARK: - Upcoming Course Preview
 
+    private var isBreak: Bool {
+        app.activeWeek == nil && app.upcomingExams.isEmpty && SchoolCalendar.currentSemester() != nil &&
+            SchoolCalendar.weekOn() == nil
+    }
+
     private func upcomingCoursePreview(plan: UpcomingPlan?) -> some View {
         Button {
-            if let plan {
+            if plan?.entries.first?.isExam == true {
+                app.academicInitializedForStudent = app.studentId.isEmpty ? "default" : app.studentId
+                app.academicSegment = 1
+                app.selectedTab = .academic
+            } else if let plan {
                 app.openTimetable(week: plan.targetWeek, day: plan.targetDay)
             } else {
                 app.openTimetable()
@@ -321,7 +319,7 @@ struct DashboardView: View {
                 if let plan, let first = plan.entries.first {
                     let timeRange = TimetableLogic.slotTimeRange(for: first)
                     HStack {
-                        Text("\(plan.headerPrefix) · \(timeRange.start)-\(timeRange.end)")
+                        Text("\(plan.headerPrefix) · " + (first.isExam && first.customStartTime.isEmpty ? L10n.t("时间待定", "Time TBD") : "\(timeRange.start)-\(timeRange.end)"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.white.opacity(0.86))
                         Spacer()
@@ -373,7 +371,7 @@ struct DashboardView: View {
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.white.opacity(0.78))
                                     .frame(width: 42, alignment: .leading)
-                                Text(item.courseName)
+                                Text((item.isExam ? L10n.t("考试 · ", "Exam · ") : "") + item.courseName)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(.white.opacity(0.95))
                                     .lineLimit(1)
@@ -393,10 +391,10 @@ struct DashboardView: View {
                 } else {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(app.timetable.cells.isEmpty && app.isSyncing ? L10n.t("正在加载今日课程…", "Loading today's classes…") : (app.currentWeek > app.semesterTotalWeeks ? L10n.t("假期快乐", "Happy Break") : L10n.t("今日课程已全部结束", "All Done for Today")))
+                            Text(app.timetable.cells.isEmpty && app.isSyncing ? L10n.t("正在加载今日课程…", "Loading today's classes…") : (isBreak ? L10n.t("假期快乐", "Happy Break") : L10n.t("今日课程已全部结束", "All Done for Today")))
                                 .font(.headline)
                                 .foregroundStyle(.white)
-                            Text(app.currentWeek > app.semesterTotalWeeks ? L10n.t("本学期课程已全部结束，祝你假期快乐！", "All classes for this term have ended. Enjoy your break!") : L10n.t("放松一下，或提前浏览本周课表", "Take a break, or preview this week's schedule."))
+                            Text(isBreak ? L10n.t("本学期课程已全部结束，祝你假期快乐！", "All classes for this term have ended. Enjoy your break!") : L10n.t("放松一下，或提前浏览本周课表", "Take a break, or preview this week's schedule."))
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.82))
                         }
@@ -551,7 +549,7 @@ struct DashboardView: View {
                     Label(L10n.t("学期进度", "Semester Progress"), systemImage: "calendar")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(app.currentWeek <= total ? L10n.weekLabel(app.currentWeek) : L10n.t("假期中", "Break"))
+                    Text(app.activeWeek.map { L10n.weekLabel($0) } ?? (isBreak ? L10n.t("假期中", "Break") : L10n.t("非教学周或周次未知", "No confirmed teaching week")))
                         .font(.title2.bold())
                         .foregroundStyle(.primary)
                     Text(L10n.isEnglish ? "\(total) Teaching Weeks · \(percent)%" : "共 \(total) 教学周 · \(percent)%")

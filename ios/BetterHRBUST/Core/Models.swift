@@ -1063,3 +1063,26 @@ struct TimetableAcademicScope: Codable, Equatable, Hashable {
         return scope
     }
 }
+
+enum ReleaseVersion {
+    static func newer(_ remote: String, than installed: String) -> Bool? {
+        func parse(_ raw: String) -> ([Int], String)? {
+            var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if value.hasPrefix("v") { value.removeFirst() }
+            let tag = value.prefix { $0 != "+" }.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let core = tag.first, !core.isEmpty else { return nil }
+            let parts = core.split(separator: ".", omittingEmptySubsequences: false)
+            let numbers = parts.compactMap { Int($0) }
+            guard numbers.count == parts.count else { return nil }
+            return (numbers, tag.count == 2 ? String(tag[1]) : "")
+        }
+        guard let (a, pre) = parse(remote), let (b, old) = parse(installed) else { return nil }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0
+            let y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        if pre.isEmpty || old.isEmpty { return pre.isEmpty && !old.isEmpty }
+        return pre.compare(old, options: .numeric) == .orderedDescending
+    }
+}

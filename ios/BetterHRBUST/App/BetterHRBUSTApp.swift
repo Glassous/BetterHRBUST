@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @main
@@ -11,7 +12,7 @@ struct BetterHRBUSTApp: App {
                 .environmentObject(app.atrust)
                 .environment(\.locale, app.effectiveSwiftLocale)
                 .preferredColorScheme(colorScheme)
-                .tint(app.monetEnabled ? app.coverSeed : AppTheme.brand)
+                .tint(Color.primary)
         }
         .commands {
             CommandMenu(L10n.t("导航", "Navigate")) {
@@ -80,6 +81,15 @@ struct RootView: View {
             if app.showGuide && app.isLoggedIn {
                 GuideOverlay()
             }
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now in
+            if app.isLoggedIn { app.refreshExamTimes(now: now) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            if app.isLoggedIn { app.refreshWeek() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if app.isLoggedIn { app.refreshWeek() }
         }
         .task {
             await app.verifyATrustOnStartup()

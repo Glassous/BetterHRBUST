@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -11,7 +12,9 @@ enum KeychainStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
-        SecItemDelete(query as CFDictionary)
+        let changes = [kSecValueData as String: data]
+        let status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+        guard status == errSecItemNotFound else { return }
         var add = query
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -89,7 +92,16 @@ enum CacheStore {
         try JSONEncoder().encode(archive).write(to: url, options: .atomic)
     }
 
-    static func clearAcademic(keepLegacyOverrides: Bool = false) {
+    static func accountPrefix(realm: String, account: String) -> String {
+        let input = TimetableAcademicScope.key([realm, account])
+        return "academic-" + SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined() + "-"
+    }
+
+    static func clearAcademic(prefix: String, keepLegacyOverrides: Bool = false) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for url in files where !prefix.isEmpty && url.lastPathComponent.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: url)
+        }
         var names = ["timetable.json", "timetable-base-v1.json", "scores.json", "exams.json", "exam-history.json", "profile.json", "courses.json", "curriculum.json", "notices.json"]
         if !keepLegacyOverrides { names.append("overrides.json") }
         for name in names {

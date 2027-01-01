@@ -41,13 +41,56 @@ final class CookieBox {
         lock.unlock()
     }
 
+    struct SavedCookie: Codable {
+        let name, value, domain, path: String
+        let secure, httpOnly: Bool
+        let expires: Date?
+
+        init(_ cookie: HTTPCookie) {
+            name = cookie.name
+            value = cookie.value
+            domain = cookie.domain
+            path = cookie.path
+            secure = cookie.isSecure
+            httpOnly = cookie.isHTTPOnly
+            expires = cookie.expiresDate
+        }
+
+        func restore() -> HTTPCookie? {
+            var properties: [HTTPCookiePropertyKey: Any] = [
+                .name: name, .value: value, .domain: domain, .path: path
+            ]
+            if secure { properties[.secure] = "TRUE" }
+            if httpOnly { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
+            if let expires {
+                guard expires > Date() else { return nil }
+                properties[.expires] = expires
+            }
+            return HTTPCookie(properties: properties)
+        }
+    }
+
+    func snapshot() -> [SavedCookie] {
+        lock.lock()
+        defer { lock.unlock() }
+        return cookies.map(SavedCookie.init)
+    }
+
+    func restore(_ saved: [SavedCookie]) {
+        lock.lock()
+        defer { lock.unlock() }
+        cookies = saved.compactMap { $0.restore() }
+    }
+
     func matchingCookies(for url: URL) -> [HTTPCookie] {
         lock.lock()
         defer { lock.unlock() }
         let now = Date()
         let host = (url.host ?? "").lowercased()
         let isHttps = url.scheme?.lowercased() == "https"
-        let reqPath = url.path.isEmpty ? "/" : url.path
+        // URL.path strips a trailing slash, which changes the cookie path match.
+        let path = URLComponents(url: url, resolvingAgainstBaseURL: true)?.percentEncodedPath ?? url.path
+        let reqPath = path.isEmpty ? "/" : path
         return cookies.filter { cookie in
             if let expires = cookie.expiresDate, expires <= now { return false }
             if cookie.isSecure && !isHttps { return false }
@@ -174,7 +217,74 @@ final class AcademicHttpClient {
         return comps.string
     }
 
+    private struct SavedSession: Codable {
+        let owner, endpoint: String
+        let deadline: Date
+        let cookies: [CookieBox.SavedCookie]
+    }
+
+    private let sessionLock = NSLock()
+    private var sessionOwner: String?
+    private var deadline = Date.distantPast
+    private var generation = 0
+    private static let sessionKey = "academic.session.v1"
+
+    func restoreSession(owner: String) {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        guard let raw = KeychainStore.get(Self.sessionKey),
+              let saved = try? JSONDecoder().decode(SavedSession.self, from: Data(raw.utf8)),
+              saved.owner == owner, saved.endpoint == baseUrl else { return }
+        deadline = saved.deadline
+        sessionOwner = owner
+        sessionCookies.restore(saved.cookies.filter { ($0.expires ?? deadline) > Date() })
+    }
+
+    func persistSession(owner: String) {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        sessionOwner = owner
+        // Match Android's upper bound for cookies with no explicit lifetime.
+        deadline = Date().addingTimeInterval(7 * 86400)
+        saveSessionLocked()
+    }
+
+    private func saveSessionLocked() {
+        guard let owner = sessionOwner else { return }
+        let snapshot = SavedSession(owner: owner, endpoint: baseUrl, deadline: deadline, cookies: sessionCookies.snapshot())
+        if let data = try? JSONEncoder().encode(snapshot) {
+            KeychainStore.set(String(decoding: data, as: UTF8.self), account: Self.sessionKey)
+        }
+    }
+
+    @discardableResult
+    func forgetSession(clearCookies: Bool = true, expectedGeneration: Int? = nil) -> Bool {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        if let expectedGeneration, expectedGeneration != generation { return false }
+        generation += 1
+        sessionOwner = nil
+        KeychainStore.delete(Self.sessionKey)
+        if clearCookies { sessionCookies.clear() }
+        return true
+    }
+
+    private func requestGeneration() -> Int {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        return generation
+    }
+
+    private func accept(_ response: HTTPURLResponse, url: URL, proxy: Bool, epoch: Int) throws {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        guard epoch == generation else { throw CancellationError() }
+        storeCookies(from: response, url: url, aTrustContext: proxy)
+        if response.value(forHTTPHeaderField: "Set-Cookie") != nil { saveSessionLocked() }
+    }
+
     func setBaseUrl(_ raw: String) {
+        if baseUrl != AcademicHttpClient.normalizeBaseUrl(raw) { forgetSession() }
         baseUrl = AcademicHttpClient.normalizeBaseUrl(raw.isEmpty ? AcademicHttpClient.officialBase : raw)
     }
 
@@ -225,11 +335,12 @@ final class AcademicHttpClient {
     }
 
     func logout() async {
+        let epoch = requestGeneration()
         let baseSnapshot = baseUrl
         if let url = try? resolveRequestUrl("logout_security_check", baseSnapshot: baseSnapshot) {
             _ = try? await request(url: url, method: "GET", body: nil, contentType: nil, referer: nil, sessionSensitive: false, preferred: .utf8, baseSnapshot: baseSnapshot)
         }
-        sessionCookies.clear()
+        if epoch == requestGeneration() { sessionCookies.clear() }
     }
 
     func get(_ path: String, preferred: String.Encoding, sessionSensitive: Bool = true) async throws -> String {
@@ -492,6 +603,7 @@ final class AcademicHttpClient {
         baseSnapshot: String
     ) async throws -> (Data, HTTPURLResponse) {
         let aTrustContext = AcademicHttpClient.isATrustBase(baseSnapshot)
+        let epoch = requestGeneration()
         var current = url
         var currentMethod = method
         var currentBody = body
@@ -510,10 +622,11 @@ final class AcademicHttpClient {
                 req.setValue(currentReferer, forHTTPHeaderField: "Referer")
             }
             let cookie = cookieHeader(for: current, aTrustContext: aTrustContext)
+            guard epoch == requestGeneration() else { throw CancellationError() }
             if !cookie.isEmpty { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else { throw AcademicError.message(L10n.t("无效响应", "Invalid response")) }
-            storeCookies(from: http, url: current, aTrustContext: aTrustContext)
+            try accept(http, url: current, proxy: aTrustContext, epoch: epoch)
             if [301, 302, 303, 307, 308].contains(http.statusCode) {
                 let location = http.value(forHTTPHeaderField: "Location")
                 let target = location.flatMap { URL(string: $0, relativeTo: current)?.absoluteURL }
@@ -558,6 +671,9 @@ final class AcademicHttpClient {
                 onVpnExpired?()
                 throw AcademicError.vpnExpired(L10n.t("校外 aTrust 会话已过期，请重新连接 aTrust", "Off-Campus aTrust VPN session expired. Please reconnect aTrust."))
             }
+            if http.statusCode >= 500 {
+                throw AcademicError.message(L10n.t("教务服务暂时不可用", "Academic service unavailable"))
+            }
             let respContentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
             let isImageResponse = respContentType.hasPrefix("image/")
             if !isImageResponse {
@@ -585,6 +701,7 @@ final class AcademicHttpClient {
                         return (data, http)
                     }
                     if http.statusCode == 401 || AcademicParsers.isLoginPage(html) || current.absoluteString.lowercased().contains("login") {
+                        guard forgetSession(expectedGeneration: epoch) else { throw CancellationError() }
                         onSessionExpired?()
                         throw AcademicError.sessionExpired
                     }
