@@ -70,9 +70,8 @@ func (s *State) onBrowserAcademicCookiesCaptured(cookies []campus.StoredCookie) 
 }
 
 func (s *State) handleAcademicBrowserSessionExpired() {
-	if s.silentLoginReady() {
+	if s.TrySilentLogin() {
 		s.Toast("教务会话已过期，正在静默登录后再打开教务源站…")
-		s.TrySilentLogin()
 	} else {
 		s.Toast("教务会话已过期，请在源站重新登录")
 	}

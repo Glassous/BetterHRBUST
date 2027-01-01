@@ -1290,9 +1290,8 @@ func (s *State) TriggerSync() {
 					return
 				}
 				if res.Expired || errors.Is(err, campus.ErrNoSession) {
-					if s.silentLoginReady() {
+					if s.TrySilentLogin() {
 						s.Toast("教务会话已过期，正在尝试静默登录…")
-						s.TrySilentLogin()
 					} else {
 						if s.Config.UsingATrust() && s.ATrust.Connected {
 							s.Toast("aTrust 已连接，但教务登录已过期，请在弹窗中输入验证码重新登录教务")

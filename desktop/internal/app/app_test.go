@@ -191,9 +191,7 @@ func TestResolveVersionPrecedence(t *testing.T) {
 	}
 }
 
-// 静默登录只看用户是否打开了这个开关：验证码由内嵌模型在本机识别，
-// 不需要 AI 对话配置、API Key 或视觉模型。
-func TestSilentLoginReadyOnlyNeedsTheSwitch(t *testing.T) {
+func TestSilentLoginRequiresSavedCredentialsWithoutAI(t *testing.T) {
 	tmp := t.TempDir()
 	s := New(Options{
 		DataDir:    filepath.Join(tmp, "data"),
@@ -206,20 +204,26 @@ func TestSilentLoginReadyOnlyNeedsTheSwitch(t *testing.T) {
 	s.Config.LLM.BaseURL = ""
 	s.Config.LLM.Model = ""
 	s.Config.LLM.APIKey = ""
-	if s.silentLoginReady() {
+	if _, _, ok := s.silentLoginCredentials(); ok {
 		t.Fatal("silent login must be off by default")
 	}
-	// 打开开关即可用，与 AI 配置无关
+	// 缺少凭据时应回退到手动登录
 	assist := s.Config.Assist()
 	assist.SilentLogin = true
 	s.Config.LoginAssist = &assist
-	if !s.silentLoginReady() {
-		t.Fatal("silent login should only need the switch, no AI config")
+	if _, _, ok := s.silentLoginCredentials(); ok {
+		t.Fatal("missing credentials must allow manual login")
+	}
+	s.Snapshot = model.NewFromPairs(tmp, map[string]string{
+		model.KeySavedCredential: `{"username":"user","password":"YQ=="}`,
+	})
+	if _, _, ok := s.silentLoginCredentials(); !ok {
+		t.Fatal("silent login should work with saved credentials and no AI config")
 	}
 	// 关回去
 	assist.SilentLogin = false
 	s.Config.LoginAssist = &assist
-	if s.silentLoginReady() {
+	if _, _, ok := s.silentLoginCredentials(); ok {
 		t.Fatal("silent login should be off when the switch is off")
 	}
 }

@@ -266,6 +266,14 @@ func TestLoginAssistDefaultsAndLegacyMigration(t *testing.T) {
 		t.Fatalf("旧配置迁移结果不符：%+v", migrated.Assist())
 	}
 
+	// 只设置静默登录时，自动填充仍使用默认值。
+	if err := os.WriteFile(path, []byte(`{"login_assist":{"silent_login":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(path).Assist(); !got.AutoFillCaptcha || !got.SilentLogin {
+		t.Fatalf("部分配置应保留缺省字段默认值：%+v", got)
+	}
+
 	// 3. 新键显式关闭自动填充后，往返保持 false
 	explicit := `{"login_assist":{"auto_fill_captcha":false,"silent_login":false}}`
 	if err := os.WriteFile(path, []byte(explicit), 0o600); err != nil {

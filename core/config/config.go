@@ -122,6 +122,17 @@ type Config struct {
 	LoadWarning string `json:"-"`
 }
 
+// UnmarshalJSON 只覆盖显式提供的字段，保留缺省开关的默认值。
+func (a *LoginAssist) UnmarshalJSON(data []byte) error {
+	type fields LoginAssist
+	v := fields(DefaultLoginAssist())
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*a = LoginAssist(v)
+	return nil
+}
+
 // Assist 返回生效的登录辅助开关（永不返回零值）。
 func (c Config) Assist() LoginAssist {
 	if c.LoginAssist != nil {
@@ -146,16 +157,16 @@ func Default() Config {
 			Sidebar:  true,
 		},
 		LLM: LLMSettings{
-			Enabled:         false,
-			Consent:         false,
-			BaseURL:         "https://api.deepseek.com/v1",
-			Model:           "deepseek-flash",
-			APIKey:          "",
-			APIKeyEnv:       "BETTERHRBUST_LLM_KEY",
-			Temperature:     0.3,
-			MaxToolRounds:   8,
-			TimeoutSecond:   120,
-			SendProfile:     false,
+			Enabled:       false,
+			Consent:       false,
+			BaseURL:       "https://api.deepseek.com/v1",
+			Model:         "deepseek-flash",
+			APIKey:        "",
+			APIKeyEnv:     "BETTERHRBUST_LLM_KEY",
+			Temperature:   0.3,
+			MaxToolRounds: 8,
+			TimeoutSecond: 120,
+			SendProfile:   false,
 		},
 		LoginAssist: &LoginAssist{AutoFillCaptcha: true, SilentLogin: false},
 		// 留空 = 官方教务在线；只有用户在设置页显式填写后才会落盘

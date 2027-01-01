@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/Glassous/BetterHRBUST/core/campus"
-	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/captcha"
+	"github.com/Glassous/BetterHRBUST/core/config"
 	"github.com/Glassous/BetterHRBUST/core/llm"
 	"github.com/Glassous/BetterHRBUST/core/query"
 	"github.com/egoist/mygo/ui"
@@ -711,28 +711,29 @@ func (s *State) SolveLoginCaptcha() {
 	})
 }
 
-// silentLoginReady 判断静默登录是否可用：只看用户是否打开了这个开关。
-// 验证码由内嵌模型在本机识别，不需要 AI 对话配置、API Key 或出网同意。
-func (s *State) silentLoginReady() bool {
-	return s.Config.Assist().SilentLogin
-}
-
-// TrySilentLogin 在启动或会话失效时按需静默重新登录：
-// 仅当开启静默登录、存在已保存账号密码且当前会话不可用时触发。
-// 验证码由内嵌模型在本机识别；最多尝试 5 次，失败不弹窗打扰用户；成功后自动全量同步并刷新界面。
-func (s *State) TrySilentLogin() {
-	if s.DisableIO || !s.Config.Assist().SilentLogin || s.ConnectionChangeLocked() || s.NavID == "login" || s.QuickLoginOpen || !s.LoginTransportReady() {
-		return
+// silentLoginCredentials 不依赖 AI 配置，只有已启用且本机有可用凭据时才允许静默登录。
+func (s *State) silentLoginCredentials() (string, string, bool) {
+	if !s.Config.Assist().SilentLogin || s.Campus == nil {
+		return "", "", false
 	}
 	username, password, ok := s.Campus.SavedCredential(s.Snapshot)
-	if !ok || username == "" || password == "" {
-		return
+	return username, password, ok && username != "" && password != ""
+}
+
+// TrySilentLogin 返回是否已启动或正在进行静默登录，供会话过期时决定是否提示手动登录。
+func (s *State) TrySilentLogin() bool {
+	if s.silentLoginRunning.Load() {
+		return true
 	}
-	if !s.silentLoginReady() {
-		return
+	if s.DisableIO || s.ConnectionChangeLocked() || s.NavID == "login" || s.QuickLoginOpen || !s.LoginTransportReady() {
+		return false
+	}
+	username, password, ok := s.silentLoginCredentials()
+	if !ok {
+		return false
 	}
 	if !s.silentLoginRunning.CompareAndSwap(false, true) {
-		return
+		return true
 	}
 	go func() {
 		defer s.silentLoginRunning.Store(false)
@@ -824,6 +825,7 @@ func (s *State) TrySilentLogin() {
 			return
 		}
 	}()
+	return true
 }
 
 // refreshCurrentPageAfterLogin 在登录/静默登录成功后刷新当前页面依赖的数据与错误状态。
