@@ -11,6 +11,10 @@ enum AppMetrics {
 }
 
 enum AppTheme {
+    // A foreground label becomes white in dark mode. Filled controls need their own tint.
+    static let controlTint = Color(red: 0.385, green: 0.455, blue: 0.505)
+    static let switchTint = Color(red: 0.12, green: 0.51, blue: 0.43)
+
     static let brand = Color(red: 0.388, green: 0.400, blue: 0.945)
     static let rose = Color(red: 0.96, green: 0.35, blue: 0.45)
     static let amber = Color(red: 0.96, green: 0.62, blue: 0.18)

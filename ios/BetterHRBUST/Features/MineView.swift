@@ -44,8 +44,10 @@ struct MineView: View {
                                 Text(app.realName.isEmpty ? L10n.t("查看学籍档案", "View Enrollment Record") : app.realName)
                                     .font(.headline)
                                     .foregroundStyle(.primary)
-                                if !app.profile.grade.isEmpty {
-                                    StatusPill(text: L10n.isEnglish ? "Class of \(app.profile.grade)" : "\(app.profile.grade)级", color: AppTheme.brand)
+                                let grade = app.profile.grade.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !grade.isEmpty {
+                                    let year = grade.trimmingCharacters(in: CharacterSet(charactersIn: "级"))
+                                    StatusPill(text: L10n.isEnglish ? "Class of \(year)" : grade, color: AppTheme.brand)
                                 }
                             }
                             Text(profileSubtitle)

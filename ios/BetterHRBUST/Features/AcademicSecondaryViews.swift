@@ -592,6 +592,7 @@ struct ClassroomsView: View {
 
     private var classroomOnlyFreeToggle: some View {
         Toggle(L10n.t("只看符合条件", "Matching Only"), isOn: $onlyFree)
+            .tint(AppTheme.switchTint)
             .toggleStyle(.button)
             .controlSize(.mini)
             .fixedSize()
