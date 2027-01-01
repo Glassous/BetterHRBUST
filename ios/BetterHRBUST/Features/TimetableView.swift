@@ -153,6 +153,7 @@ struct TimetableView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(app.timetableViewMode == .lesson ? L10n.t("课表", "Schedule") : L10n.weekLabel(app.selectedWeek))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(app.timetableViewMode == .lesson ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             if app.timetableViewMode != .lesson {
                 ToolbarItem(placement: .principal) {
@@ -198,20 +199,6 @@ struct TimetableView: View {
                         Image(systemName: "slider.horizontal.3")
                     }
                     .accessibilityLabel(L10n.t("课表显示与工具", "Schedule Options"))
-                }
-            } else {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !lessonEntries.isEmpty && effectiveLessonIndex != lessonInitialIndex {
-                        Button {
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-                                lessonIndex = lessonInitialIndex
-                                lessonUserBrowsed = false
-                            }
-                        } label: {
-                            Text(L10n.t("回到本节", "Current"))
-                                .font(.subheadline.weight(.semibold))
-                        }
-                    }
                 }
             }
         }
@@ -1018,28 +1005,22 @@ struct TimetableView: View {
         }
     }
 
-    // MARK: - Redesigned Unified All-Weeks + Exams Lesson Deck View (Aligned with Android)
+    // MARK: - Redesigned Unified All-Weeks + Exams Lesson Deck View (Full-Bleed Immersive, Aligned with Android)
 
     private var lessonDeckContent: some View {
         let entries = lessonEntries
         let initialIdx = lessonInitialIndex
         let currentIdx = effectiveLessonIndex
+        let showBackToCurrent = !entries.isEmpty && currentIdx != initialIdx
 
         return GeometryReader { geo in
             let reserved = geo.adaptiveReservedMetrics()
             let useSplit = (isRegularWidth && geo.size.width >= 740) || reserved.hasActiveDivision
+            let topTabBarFloor: CGFloat = (tabBarPlacement == .topBar) ? 76 : 12
+            let topSafeInset = max(geo.safeAreaInsets.top, reserved.topOcclusionInset, topTabBarFloor) + 52
+            let bottomSafeInset = max(geo.safeAreaInsets.bottom, hasBottomTabBar ? 88 : 20)
 
-            VStack(spacing: 6) {
-                Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
-                    ForEach(TimetableViewMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: isRegularWidth ? 280 : 220)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-
+            ZStack(alignment: .topTrailing) {
                 if entries.isEmpty {
                     ContentUnavailableView(
                         L10n.t("本学期暂无排课", "No Classes This Term"),
@@ -1059,7 +1040,8 @@ struct TimetableView: View {
                             currentIndex: currentIdx,
                             currentWeek: app.currentWeek,
                             isDark: colorScheme == .dark,
-                            bottomSafePadding: hasBottomTabBar ? 96 : 24,
+                            topSafeInset: topSafeInset,
+                            bottomSafeInset: bottomSafeInset,
                             onIndexChange: { next in
                                 lessonIndex = next
                                 lessonUserBrowsed = (next != initialIdx)
@@ -1067,22 +1049,70 @@ struct TimetableView: View {
                         )
                     } secondary: {
                         lessonTimelineQueuePane(entries: entries, currentIndex: currentIdx, initialIndex: initialIdx)
+                            .padding(.top, topSafeInset)
                     }
                     .padding(.horizontal, 16)
+                    .ignoresSafeArea()
                 } else {
                     LessonDeckStackView(
                         entries: entries,
                         currentIndex: currentIdx,
                         currentWeek: app.currentWeek,
                         isDark: colorScheme == .dark,
-                        bottomSafePadding: hasBottomTabBar ? 96 : 24,
+                        topSafeInset: topSafeInset,
+                        bottomSafeInset: bottomSafeInset,
                         onIndexChange: { next in
                             lessonIndex = next
                             lessonUserBrowsed = (next != initialIdx)
                         }
                     )
+                    .ignoresSafeArea()
                 }
+
+                // 沉浸式右上角悬浮玻璃控制区（不占位、不裁切下方堆叠卡片）
+                VStack(alignment: .trailing, spacing: 8) {
+                    Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
+                        ForEach(TimetableViewMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: isRegularWidth ? 196 : 156)
+                    .padding(3)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.10), radius: 8, y: 2)
+
+                    if showBackToCurrent {
+                        Button {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                                lessonIndex = initialIdx
+                                lessonUserBrowsed = false
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.caption.weight(.bold))
+                                Text(L10n.t("回到本节", "Current"))
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.8))
+                            .shadow(color: .black.opacity(0.10), radius: 8, y: 2)
+                        }
+                        .buttonStyle(.plain)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
+                    }
+                }
+                .padding(.top, max(geo.safeAreaInsets.top, reserved.topOcclusionInset, topTabBarFloor) + 6)
+                .padding(.trailing, max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset) + 14)
+                .ignoresSafeArea(edges: .top)
+                .animation(.spring(response: 0.30, dampingFraction: 0.82), value: showBackToCurrent)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -1414,7 +1444,8 @@ private struct LessonDeckStackView: View {
     let currentIndex: Int
     let currentWeek: Int
     let isDark: Bool
-    let bottomSafePadding: CGFloat
+    let topSafeInset: CGFloat
+    let bottomSafeInset: CGFloat
     let onIndexChange: (Int) -> Void
 
     @State private var dragProgress: CGFloat = 0
@@ -1444,13 +1475,14 @@ private struct LessonDeckStackView: View {
     var body: some View {
         GeometryReader { geo in
             let availW = geo.size.width
-            let availH = max(320, geo.size.height - bottomSafePadding)
-            let cardWidth = min(500, max(260, availW - 24))
-            let cardHeight = min(560, max(320, availH * 0.72))
+            let safeH = max(320, geo.size.height - topSafeInset - bottomSafeInset)
+            let centerOffsetY = (topSafeInset - bottomSafeInset) * 0.5
+            let cardWidth = min(500, max(260, availW - 22))
+            let cardHeight = min(560, max(320, safeH * 0.78))
             let dragUnit = max(165, cardHeight * 0.54)
-            let stepOffsetY = cardHeight * 0.52 + 14
+            let stepOffsetY = cardHeight * 0.52 + 16
             let layerGapY: CGFloat = 14
-            let departLift = cardHeight * 0.30
+            let departLift = cardHeight * 0.32
 
             let minVisible = max(0, safeIndex - 3)
             let maxVisible = min(entries.count - 1, safeIndex + 3)
@@ -1480,7 +1512,7 @@ private struct LessonDeckStackView: View {
                         .shadow(color: .black.opacity(zIndexVal >= 18 ? 0.18 : 0.09), radius: zIndexVal >= 18 ? 18 : 8, y: zIndexVal >= 18 ? 8 : 4)
                         .scaleEffect(pose.scale)
                         .rotationEffect(.degrees(pose.rotation))
-                        .offset(x: pose.tx, y: pose.ty + departArc)
+                        .offset(x: pose.tx, y: centerOffsetY + pose.ty + departArc)
                         .opacity(pose.opacity)
                         .zIndex(zIndexVal)
                         .onTapGesture {
@@ -1491,9 +1523,7 @@ private struct LessonDeckStackView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, bottomSafePadding)
             .contentShape(Rectangle())
-            .clipped()
             .gesture(
                 DragGesture(minimumDistance: 8)
                     .onChanged { value in
