@@ -1,0 +1,5 @@
+# 合成样本与训练产物（可由 README 的命令完整复现）
+build/
+# jcaptcha jar 与字体由 scripts/fetch-libs.sh 按需拉取，不进仓库
+lib/*.jar
+fonts/

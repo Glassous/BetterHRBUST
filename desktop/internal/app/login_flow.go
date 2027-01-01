@@ -119,7 +119,8 @@ func (s *State) RefreshCaptcha() {
 			}
 			s.Login.CaptchaBytes, s.Login.CaptchaBitmap, s.Login.CaptchaBase = raw, bmp, base
 			s.Login.CaptchaError = ""
-			if s.Config.LLM.AutoFillCaptcha && s.CanUseAI() {
+			// 自动填充默认开启；验证码由内嵌模型在本机识别，不依赖 AI 配置
+			if s.Config.Assist().AutoFillCaptcha {
 				s.SolveLoginCaptcha()
 			}
 		})

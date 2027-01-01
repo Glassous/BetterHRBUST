@@ -81,10 +81,19 @@ type LLMSettings struct {
 	TimeoutSecond int     `json:"timeout_seconds"`
 	// SendProfile 控制是否把（已打码的）学籍放进上下文。
 	SendProfile bool `json:"send_profile"`
-	// AutoFillCaptcha 控制是否在手动进入登录页时自动用 AI 识别并填充验证码。
+
+	// 以下两个字段只用于读取旧配置：验证码识别改为本机内嵌模型后，开关搬到了
+	// 顶层 LoginAssist。读取时迁移过去，写入时不再输出（omitempty + false）。
+	LegacyAutoFillCaptcha *bool `json:"auto_fill_captcha,omitempty"`
+	LegacySilentLogin     *bool `json:"silent_login,omitempty"`
+}
+
+// LoginAssist 是登录辅助开关，独立于 AI 设置。
+// 验证码识别在本机由内嵌模型完成，不需要 API Key、不出网，所以自动填充默认开启；
+// 静默登录会用已保存的密码自动提交，仍默认关闭。
+type LoginAssist struct {
 	AutoFillCaptcha bool `json:"auto_fill_captcha"`
-	// SilentLogin 控制是否在每次进入终端且登录已过期时自动静默登录。
-	SilentLogin bool `json:"silent_login"`
+	SilentLogin     bool `json:"silent_login"`
 }
 
 // AcademicSettings 是教务在线地址配置。
@@ -104,10 +113,26 @@ type Config struct {
 	UI       UISettings       `json:"ui"`
 	LLM      LLMSettings      `json:"llm"`
 	Academic AcademicSettings `json:"academic"`
+	// LoginAssist 是登录辅助开关。指针用于区分"配置文件里没写"与"显式写了 false"：
+	// 没写时用默认值（自动填充开、静默登录关），显式写了才覆盖。
+	LoginAssist *LoginAssist `json:"login_assist,omitempty"`
 	// Path 是配置文件的绝对路径，不写入文件。
 	Path string `json:"-"`
 	// LoadWarning 记录加载时的问题（损坏、字段非法），供设置页展示。
 	LoadWarning string `json:"-"`
+}
+
+// Assist 返回生效的登录辅助开关（永不返回零值）。
+func (c Config) Assist() LoginAssist {
+	if c.LoginAssist != nil {
+		return *c.LoginAssist
+	}
+	return DefaultLoginAssist()
+}
+
+// DefaultLoginAssist 返回登录辅助的默认值。
+func DefaultLoginAssist() LoginAssist {
+	return LoginAssist{AutoFillCaptcha: true, SilentLogin: false}
 }
 
 // Default 返回内置默认值。
@@ -131,9 +156,8 @@ func Default() Config {
 			MaxToolRounds:   8,
 			TimeoutSecond:   120,
 			SendProfile:     false,
-			AutoFillCaptcha: false,
-			SilentLogin:     false,
 		},
+		LoginAssist: &LoginAssist{AutoFillCaptcha: true, SilentLogin: false},
 		// 留空 = 官方教务在线；只有用户在设置页显式填写后才会落盘
 		Academic: AcademicSettings{BaseURL: ""},
 	}
@@ -215,9 +239,19 @@ func merge(base, loaded Config) Config {
 	base.LLM.Enabled = llm.Enabled
 	base.LLM.Consent = llm.Consent
 	base.LLM.SendProfile = llm.SendProfile
-	base.LLM.AutoFillCaptcha = llm.AutoFillCaptcha
-	base.LLM.SilentLogin = llm.SilentLogin
 	base.LLM.APIKey = llm.APIKey
+
+	// 登录辅助开关：新键优先；没有新键时从旧位置（llm.*）迁移，再退回默认值。
+	// 迁移语义（与 Web loginAssist.js 一致）：旧版 llm.auto_fill_captcha 总是序列化为 false，
+	// 无法区分“用户显式关闭”与“旧版默认关闭”，因此升级后自动填充统一启用默认值（开）；
+	// 静默登录原样保留用户曾显式开启过的选择。
+	assist := DefaultLoginAssist()
+	if loaded.LoginAssist != nil {
+		assist = *loaded.LoginAssist
+	} else if llm.LegacySilentLogin != nil {
+		assist.SilentLogin = *llm.LegacySilentLogin
+	}
+	base.LoginAssist = &assist
 
 	// 教务地址：留空即"跟随官方默认"，因此只在非空时覆盖
 	if academic := strings.TrimSpace(loaded.Academic.BaseURL); academic != "" {
@@ -286,15 +320,6 @@ func (c Config) UsingATrust() bool {
 // AcademicBaseIsCustom 表示当前是否指向非官方地址（设置页展示用）。
 func (c Config) AcademicBaseIsCustom() bool {
 	return strings.TrimSpace(c.Academic.BaseURLOverride) != "" || strings.TrimSpace(c.Academic.BaseURL) != ""
-}
-
-// SupportsVision 判断当前配置的模型是否支持图片上传（视觉识别）。
-// DeepSeek 官方仅 deepseek-flash 支持，其他 OpenAI 兼容端点默认视为支持。
-func (c Config) SupportsVision() bool {
-	if !strings.Contains(strings.ToLower(c.LLM.BaseURL), "api.deepseek.com") {
-		return true
-	}
-	return strings.Contains(strings.ToLower(c.LLM.Model), "flash")
 }
 
 // Validate 修正非法取值并返回提示文本。

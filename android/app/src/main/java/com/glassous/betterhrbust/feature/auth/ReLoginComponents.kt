@@ -351,27 +351,24 @@ fun ReLoginOverlay(
         if (isLoading) return@LaunchedEffect
         val firstChallenge = firstChallengePending
         firstChallengePending = false
+        // 验证码由内嵌模型在本机识别，不依赖 AI 配置或 API Key；只看用户是否开着这个开关
         val aiSettings = runCatching { AiAssistantConfigStore(context).loadSettings() }.getOrNull()
-        val canAutoFill = aiSettings != null &&
-            aiSettings.autoFillCaptcha &&
-            aiSettings.apiKeyConfigured &&
-            aiSettings.supportsVision
+        val canAutoFill = aiSettings != null && aiSettings.autoFillCaptcha
         if (!firstChallenge || !canAutoFill || userInteracted) {
             refreshCaptcha(fromUser = false)
         } else {
             val aiGen = ++captchaGeneration
             isCaptchaLoading = true
-            autoFillHint = "正在调用 AI 自动识别验证码…"
+            autoFillHint = "正在自动识别验证码…"
             try {
-                // The first real image is also the reachability check; an unreachable route
-                // must not cause five AI retry requests before showing connection recovery.
+                // 首张真实图片同时是可达性检查；路由不可达时应直接展示连接恢复，而不是先重试 5 次。
                 var firstBytes: ByteArray? = authRepo.getCaptcha().also { bytes ->
                     if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
                         throw java.io.IOException("验证码图片无效")
                     }
                 }
                 if (aiGen != captchaGeneration || currentRouteTicket() != expectedTicket) return@LaunchedEffect
-                val outcome = CaptchaAiSolver.solveWithRetry(
+                val outcome = CaptchaRecognizer.solveWithRetry(
                     context = context,
                     fetchCaptcha = { firstBytes?.also { firstBytes = null } ?: authRepo.getCaptcha() },
                     verifyCaptcha = { authRepo.checkCaptcha(it) },
@@ -389,9 +386,9 @@ fun ReLoginOverlay(
                 isCaptchaLoading = false
                 if (outcome.code != null && captcha.isEmpty() && !userInteracted) {
                     captcha = outcome.code
-                    autoFillHint = "已通过 AI 自动填充验证码"
+                    autoFillHint = "已自动填充验证码，请核对后登录"
                 } else if (outcome.code == null && captcha.isEmpty() && !userInteracted) {
-                    autoFillHint = "AI 自动识别失败（已尝试 5 次），请手动输入"
+                    autoFillHint = "自动识别失败（已尝试 ${CaptchaRecognizer.MAX_ATTEMPTS} 次），请手动输入"
                     if (outcome.lastBytes == null) refreshCaptcha(fromUser = false)
                 } else {
                     autoFillHint = null

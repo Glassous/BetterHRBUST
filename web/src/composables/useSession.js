@@ -5,8 +5,7 @@ import { academicApi } from '@/services/academic/api.js';
 import { clearRegisteredDataCaches } from '@/composables/dataCacheBridge.js';
 import { storageGetItem, storageSetItem, storageRemoveItem } from '@/services/storage.js';
 import { saveCredential, clearCredential, readSavedCredential } from '@/services/savedCredential.js';
-import { aiReadiness, loadAiConfig, supportsVision } from '@/services/ai/config.js';
-import { MAX_CAPTCHA_ATTEMPTS, recognizeCaptchaFromDataUrl } from '@/services/ai/captchaSolver.js';
+import { loadLoginAssist } from '@/services/loginAssist.js';
 import {
   DEFAULT_TAB,
   isValidTab,
@@ -430,28 +429,24 @@ function closeLoginModal() {
 const NON_RETRYABLE_LOGIN_ERROR = /学号|密码|账号|不存在|锁定|不一致/;
 
 /**
- * 静默自动登录：仅在开启静默登录、AI 就绪且支持视觉、存在已保存账号密码时触发；
- * 最多尝试 3 次，失败 3 次即静默放弃（不弹窗提示）。
+ * 静默自动登录：仅在用户开启静默登录、且存在已保存账号密码时触发。
+ * 验证码由内嵌模型在本机识别；最多尝试 MAX_CAPTCHA_ATTEMPTS 次，失败即静默放弃。
  */
 async function trySilentLogin() {
   if (isLoggingIn.value || isPreparingAccount.value) return false;
   const saved = readSavedCredential();
   if (!saved?.username || !saved?.password) return false;
+  if (!loadLoginAssist().silentLogin) return false;
 
-  let view;
-  try {
-    view = await loadAiConfig();
-  } catch {
-    return false;
-  }
-  if (!view?.config?.silent_login || !aiReadiness(view).ready || !supportsVision(view.config)) {
-    return false;
-  }
-
+  // 识别器与模型按需加载，不进首屏主包
+  const { MAX_CAPTCHA_ATTEMPTS, recognizeCaptcha } = await import('@/services/captcha/recognizer.js');
   for (let attempt = 1; attempt <= MAX_CAPTCHA_ATTEMPTS; attempt += 1) {
+    let objectUrl = '';
     try {
-      const { dataUrl } = await academicApi.loadCaptchaImageData();
-      const captcha = await recognizeCaptchaFromDataUrl(dataUrl, { view });
+      const data = await academicApi.loadCaptchaImageData();
+      objectUrl = data?.objectUrl || '';
+      const { code: captcha } = await recognizeCaptcha(data?.buffer);
+      if (!captcha) continue;
       const validCaptcha = await academicApi.checkCaptcha(captcha);
       if (!validCaptcha) continue;
       const res = await login({
@@ -467,7 +462,11 @@ async function trySilentLogin() {
         break;
       }
     } catch {
-      // 网络或识别异常计入失败次数，最多 3 次
+      // 网络或识别异常计入失败次数，到达上限即放弃
+    } finally {
+      if (objectUrl && String(objectUrl).startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(objectUrl);
+      }
     }
   }
   loginError.value = '';

@@ -690,14 +690,14 @@ func buildSettingsAIDialog(c *ui.Context, s *app.State) {
 				}
 				prevAutoCaptcha := s.Settings.AutoFillCaptcha
 				md3e.Checkbox(c.Key("settings-ai-captcha"), &s.Settings.AutoFillCaptcha, md3e.CheckboxOptions{
-					Label: "登录页加载验证码后自动调用视觉模型识码",
+					Label: "登录页加载验证码后由内嵌模型在本机自动识别并填入（不出网）",
 				})
 				if s.Settings.AutoFillCaptcha != prevAutoCaptcha {
 					_ = s.SaveSettingsQuiet()
 				}
 				prevSilent := s.Settings.AISilentLogin
 				md3e.Checkbox(c.Key("settings-ai-silent-login"), &s.Settings.AISilentLogin, md3e.CheckboxOptions{
-					Label: "静默登录：启动时若登录失效，自动用已记住的账号密码与 AI 识码重新登录",
+					Label: "静默登录：启动时若登录失效，自动用已记住的账号密码与本机识码重新登录",
 				})
 				if s.Settings.AISilentLogin != prevSilent {
 					_ = s.SaveSettingsQuiet()

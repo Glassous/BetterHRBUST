@@ -1732,9 +1732,6 @@ internal fun AiSettingsForm(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var credentialDraftRevision by remember { mutableStateOf(0) }
-    val visionSupported = remember(baseUrlInput, settings.model) {
-        settings.copy(baseUrl = baseUrlInput).supportsVision
-    }
 
     Column(
         modifier = Modifier
@@ -1831,7 +1828,7 @@ internal fun AiSettingsForm(
             }
         }
 
-        if (showLoginAssist && aiEnabled) {
+        if (showLoginAssist) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1845,17 +1842,10 @@ internal fun AiSettingsForm(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("登录辅助", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "两项开关相互独立；仅支持图片上传（视觉识别）的 API 可用，DeepSeek 官方支持。",
+                            "验证码由内嵌模型在本机识别，图片不出网、不需要 API Key；两项开关相互独立。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (!visionSupported) {
-                            Text(
-                                "当前模型（${settings.model}）可能不支持图片上传，请使用支持视觉识别的模型或接口。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
                     }
 
                     Row(
@@ -1866,7 +1856,7 @@ internal fun AiSettingsForm(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("自动填充验证码", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "仅在手动进入登录或重新登录时自动识别并填入（最多 5 次）",
+                                "验证码由内嵌模型在本机识别，图片不出网、不需要 API Key；进入登录页时自动填入（最多 5 次）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1935,7 +1925,7 @@ internal fun AiSettingsForm(
         }
 
         Text(
-            "测试连接会向当前接口发送 API Key 和一条测试消息。聊天、调课通知识别及开启后的验证码识别会发送对应输入。",
+            "测试连接会向当前接口发送 API Key 和一条测试消息。聊天及调课通知识别会发送对应输入；登录验证码在本机识别，不会出网。",
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedButton(
@@ -2030,7 +2020,7 @@ internal fun AiSettingsForm(
             title = { Text("确认开启静默登录？") },
             text = {
                 Text(
-                    "开启静默登录后，每次进入 App 若检测到上次登录已过期（且本机已记住学号和密码），将自动在后台拉取验证码并调用 AI 识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。"
+                    "开启静默登录后，每次进入 App 若检测到上次登录已过期（且本机已记住学号和密码），将自动在后台拉取验证码并在本机识别完成登录，全程无需弹窗或手动操作；若连续失败 5 次将自动放弃。验证码图片不会出网。"
                 )
             },
             confirmButton = {

@@ -127,60 +127,6 @@
         </div>
       </div>
 
-      <!-- 登录辅助（仅对已启用 AI 的用户展示） -->
-      <div v-if="form.enabled" class="pt-3 border-t border-[var(--app-color-outline-hairline)] space-y-3.5">
-        <div>
-          <div class="text-[13.5px] font-semibold text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.loginAssistTitle') }}</div>
-          <p class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-            {{ t('aiSettings.loginAssistDesc') }}
-          </p>
-          <p v-if="!visionSupported" class="text-[12px] text-[var(--app-color-warning)] mt-1 leading-relaxed">
-            {{ t('aiSettings.visionWarning', { model: form.model }) }}
-          </p>
-        </div>
-
-        <div class="flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <div id="ai-auto-captcha-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.autoFillCaptcha') }}</div>
-            <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-              {{ t('aiSettings.autoFillCaptchaDesc') }}
-            </div>
-          </div>
-          <UiSwitch
-            :modelValue="form.auto_fill_captcha"
-            aria-labelledby="ai-auto-captcha-label"
-            @update:modelValue="save({ auto_fill_captcha: $event })"
-          />
-        </div>
-
-        <div class="flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <div id="ai-silent-login-label" class="text-[13.5px] font-medium text-[var(--md-sys-color-on-surface)]">{{ t('aiSettings.silentLogin') }}</div>
-            <div class="text-[12px] text-[var(--app-color-on-surface-muted)] mt-0.5 leading-relaxed">
-              {{ t('aiSettings.silentLoginDesc') }}
-            </div>
-          </div>
-          <UiSwitch
-            :modelValue="form.silent_login"
-            aria-labelledby="ai-silent-login-label"
-            @update:modelValue="requestToggleSilentLogin"
-          />
-        </div>
-
-        <div
-          v-if="silentLoginConfirmOpen"
-          class="rounded-[var(--md-sys-shape-corner-large)] border border-[var(--app-color-warning)]/45 bg-[var(--app-color-warning)]/8 p-3.5 space-y-2.5"
-        >
-          <p class="text-[13px] leading-relaxed text-[var(--md-sys-color-on-surface)]">
-            <strong>{{ t('aiSettings.silentLoginConfirmTitle') }}</strong>{{ t('aiSettings.silentLoginConfirmBody') }}
-          </p>
-          <div class="flex items-center gap-2">
-            <UiButton variant="primary" size="sm" @click="confirmEnableSilentLogin">{{ t('aiSettings.confirmEnable') }}</UiButton>
-            <UiButton variant="ghost" size="sm" @click="silentLoginConfirmOpen = false">{{ t('common.cancel') }}</UiButton>
-          </div>
-        </div>
-      </div>
-
       <!-- 状态与操作 -->
       <div class="pt-1 border-t border-[var(--app-color-outline-hairline)] space-y-3">
         <p v-if="!ready" class="text-[12.5px] text-[var(--app-color-on-surface-muted)]">{{ readiness.reason }}</p>
@@ -217,7 +163,7 @@ import UiInput from '@/components/ui/UiInput.vue';
 import UiTabs from '@/components/ui/UiTabs.vue';
 import UiButton from '@/components/ui/UiButton.vue';
 import { useAiChat } from '@/composables/useAiChat.js';
-import { DEFAULT_AI_CONFIG, TEMPERATURE_OPTIONS, TIMEOUT_OPTIONS, TOOL_ROUND_OPTIONS, supportsVision } from '@/services/ai/config.js';
+import { DEFAULT_AI_CONFIG, TEMPERATURE_OPTIONS, TIMEOUT_OPTIONS, TOOL_ROUND_OPTIONS } from '@/services/ai/config.js';
 import { useI18n } from '@/composables/useI18n.js';
 
 const { t } = useI18n();
@@ -231,7 +177,6 @@ const apiKeyId = useId();
 const saving = ref(false);
 const errorMessage = ref('');
 const confirmOpen = ref(false);
-const silentLoginConfirmOpen = ref(false);
 
 const form = reactive({
   enabled: false,
@@ -242,12 +187,8 @@ const form = reactive({
   temperature: DEFAULT_AI_CONFIG.temperature,
   max_tool_rounds: DEFAULT_AI_CONFIG.max_tool_rounds,
   timeout_seconds: DEFAULT_AI_CONFIG.timeout_seconds,
-  send_profile: false,
-  auto_fill_captcha: false,
-  silent_login: false
+  send_profile: false
 });
-
-const visionSupported = computed(() => supportsVision(form));
 
 const temperatureItems = TEMPERATURE_OPTIONS.map(value => ({ label: String(value), value }));
 const roundItems = TOOL_ROUND_OPTIONS.map(value => ({ label: String(value), value }));
@@ -266,8 +207,6 @@ function syncForm(source) {
   form.max_tool_rounds = config.max_tool_rounds;
   form.timeout_seconds = config.timeout_seconds;
   form.send_profile = !!config.send_profile;
-  form.auto_fill_captcha = !!config.auto_fill_captcha;
-  form.silent_login = !!config.silent_login;
 }
 
 watch(view, value => syncForm(value), { immediate: true });
@@ -310,20 +249,6 @@ function requestToggleEnabled(next) {
 function confirmEnable() {
   confirmOpen.value = false;
   save({ enabled: true, consent: true });
-}
-
-function requestToggleSilentLogin(next) {
-  if (!next) {
-    silentLoginConfirmOpen.value = false;
-    save({ silent_login: false });
-    return;
-  }
-  silentLoginConfirmOpen.value = true;
-}
-
-function confirmEnableSilentLogin() {
-  silentLoginConfirmOpen.value = false;
-  save({ silent_login: true });
 }
 
 function clearKey() {
