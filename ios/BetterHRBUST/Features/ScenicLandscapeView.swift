@@ -326,3 +326,293 @@ struct ScenicLandscapeView: View {
         )
     }
 }
+
+/// 1:1 对齐 Android `LandscapeArt.kt` 的矢量风景画布：
+/// 用于概览页预设风景主题与「风景主题」面板缩略图。
+struct LandscapeArtView: View {
+    let style: LandscapeTheme
+    var date: Date = Date()
+    var darknessOverride: Double? = nil
+    var dayOverride: Double? = nil
+
+    private var hourFloat: Double {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+    }
+
+    private var darkness: Double {
+        if let darknessOverride { return max(0, min(1, darknessOverride)) }
+        let h = hourFloat
+        if h >= 8.0 && h <= 16.5 { return 0.0 }
+        if h >= 20.0 || h <= 4.5 { return 1.0 }
+        if h > 4.5 && h < 8.0 { return 1.0 - (h - 4.5) / 3.5 }
+        return (h - 16.5) / 3.5
+    }
+
+    private var dayFactor: Double {
+        if let dayOverride { return max(0, min(1, dayOverride)) }
+        return max(0, min(1, 1.0 - darkness))
+    }
+
+    var body: some View {
+        let night = darkness
+        let day = dayFactor
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            guard w > 1, h > 1 else { return }
+
+            let seed = Self.rgb(style.seedHex ?? 0x5274A6)
+            let isStars = style == .stars
+            let shade: Double = {
+                switch style {
+                case .stars: return 0.58 + 0.42 * night
+                case .aurora: return 0.25 + 0.75 * night
+                default: return night
+                }
+            }()
+            let sky = Self.lerp(seed, Self.rgb(0x0D1435), t: shade)
+            let horizonBase = Self.lerp(Self.rgb(0xFFAD83), Self.rgb(0xBFE5FA), t: day)
+            let horizon = Self.lerp(horizonBase, Self.rgb(0x45366D), t: isStars ? (0.56 + 0.44 * night) : shade)
+            let far = Self.lerp(sky, horizon, t: 0.40)
+            let ridge = Self.lerp(sky, Self.rgb(0x0F2032), t: 0.42)
+            let near = Self.lerp(ridge, Self.rgb(0x091628), t: 0.45)
+
+            // Sky vertical gradient
+            ctx.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: [sky, horizon, ridge]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: h * 1.25)
+                )
+            )
+
+            func pt(_ x: Double, _ y: Double) -> CGPoint {
+                CGPoint(x: w * x, y: h * y)
+            }
+
+            func fillPoly(_ color: Color, _ coords: [Double]) {
+                guard coords.count >= 6 else { return }
+                var path = Path()
+                path.move(to: pt(coords[0], coords[1]))
+                var idx = 2
+                while idx + 1 < coords.count {
+                    path.addLine(to: pt(coords[idx], coords[idx + 1]))
+                    idx += 2
+                }
+                path.closeSubpath()
+                ctx.fill(path, with: .color(color))
+            }
+
+            // Stars
+            if isStars || night > 0.35 {
+                let count = isStars ? 140 : 46
+                for i in 0..<count {
+                    let alpha = (0.4 + Double(i % 5) * 0.1) * (isStars ? 1.0 : night)
+                    let r = h * (0.002 + Double(i % 4) * 0.0013)
+                    let cx = Double((i * 73) % 157) / 157.0
+                    let cy = Double((i * i * 37) % 109) / 150.0
+                    let c = pt(cx, cy)
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                        with: .color(.white.opacity(alpha))
+                    )
+                }
+            }
+
+            // Sun / Moon orb + glow
+            let sun = pt(0.73, 0.43 - day * 0.11)
+            let light = Self.lerp(Self.rgb(0xFFEFC4), Self.rgb(0xE0EDFF), t: night)
+            let glowR = h * 0.38
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: sun.x - glowR, y: sun.y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [light.opacity(0.60), .clear]),
+                    center: sun,
+                    startRadius: 0,
+                    endRadius: glowR
+                )
+            )
+            let orbR = h * 0.086
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: sun.x - orbR, y: sun.y - orbR, width: orbR * 2, height: orbR * 2)),
+                with: .color(light)
+            )
+
+            switch style {
+            case .aurora:
+                let auroraColors = [Self.rgb(0x79EDB4), Self.rgb(0x3EB6DC), Self.rgb(0xC8ADFA)]
+                let layers: [(offset: Double, width: Double, alpha: Double)] = [
+                    (0.0, 0.105, 0.045),
+                    (0.016, 0.069, 0.090),
+                    (0.030, 0.034, 0.180)
+                ]
+                for (j, color) in auroraColors.enumerated() {
+                    func yAt(_ x: Double) -> Double {
+                        0.15 + Double(j) * 0.042 + 0.076 * sin(x * 8.0 - 2.0 + Double(j) * 0.54) - 0.09 * x
+                    }
+                    for layer in layers {
+                        var coords: [Double] = []
+                        coords.reserveCapacity(66 * 2)
+                        for i in 0...32 {
+                            let u = Double(i) / 32.0
+                            let x = 0.28 + 0.72 * u
+                            coords.append(x)
+                            coords.append(yAt(x) + layer.offset)
+                        }
+                        for i in stride(from: 32, through: 0, by: -1) {
+                            let u = Double(i) / 32.0
+                            let x = 0.28 + 0.72 * u
+                            coords.append(x)
+                            coords.append(yAt(x) + layer.offset + layer.width * sin(u * .pi))
+                        }
+                        fillPoly(color.opacity(layer.alpha * (0.22 + 0.78 * night)), coords)
+                    }
+                }
+                fillPoly(far, [0, 0.66, 0.14, 0.60, 0.30, 0.64, 0.49, 0.54, 0.62, 0.61, 0.78, 0.48, 1, 0.63, 1, 1, 0, 1])
+                fillPoly(light.opacity(0.68), [0.72, 0.555, 0.78, 0.48, 0.85, 0.554, 0.79, 0.53, 0.77, 0.55])
+                fillPoly(ridge, [0, 0.68, 0.26, 0.73, 0.53, 0.62, 0.83, 0.72, 1, 0.64, 1, 1, 0, 1])
+                fillPoly(near, [0, 0.84, 0.31, 0.79, 0.60, 0.86, 1, 0.76, 1, 1, 0, 1])
+
+            case .meadow:
+                fillPoly(Self.lerp(far, Self.rgb(0xD8B26B), t: 0.48 * (1 - night)),
+                         [0, 0.54, 0.17, 0.51, 0.36, 0.56, 0.57, 0.49, 0.79, 0.54, 1, 0.47, 1, 1, 0, 1])
+                fillPoly(Self.lerp(ridge, Self.rgb(0x987039), t: 0.48 * (1 - night)),
+                         [0, 0.67, 0.19, 0.60, 0.39, 0.67, 0.58, 0.59, 0.81, 0.65, 1, 0.60, 1, 1, 0, 1])
+                fillPoly(Self.lerp(near, Self.rgb(0x755E32), t: 0.40 * (1 - night)),
+                         [0, 0.80, 0.21, 0.72, 0.50, 0.79, 0.76, 0.71, 1, 0.77, 1, 1, 0, 1])
+                for i in 0..<13 {
+                    let start = 0.46 + Double(i) * 0.045
+                    let end = start + 0.04
+                    fillPoly(light.opacity(0.07 + 0.05 * (1 - night)),
+                             [start, 0.81, end, 0.82, end + 0.095, 1, start + 0.055, 1])
+                }
+
+            case .coast:
+                let seaRect = CGRect(x: 0, y: h * 0.58, width: w, height: h * 0.42)
+                ctx.fill(
+                    Path(seaRect),
+                    with: .linearGradient(
+                        Gradient(colors: [far, ridge]),
+                        startPoint: CGPoint(x: 0, y: h * 0.58),
+                        endPoint: CGPoint(x: 0, y: h)
+                    )
+                )
+                for i in 0..<23 {
+                    let x = 0.73 + 0.07 * sin(Double(i) * 7.0)
+                    let y = 0.59 + 0.015 * Double(i)
+                    var line = Path()
+                    line.move(to: pt(x - 0.04, y))
+                    line.addLine(to: pt(x + 0.04, y))
+                    ctx.stroke(line, with: .color(light.opacity(0.56)), lineWidth: h * 0.005)
+                }
+                fillPoly(light, [0.53, 0.69, 0.58, 0.44, 0.58, 0.69])
+                fillPoly(far, [0.59, 0.69, 0.59, 0.51, 0.63, 0.69])
+                fillPoly(near, [0.51, 0.71, 0.64, 0.71, 0.61, 0.745, 0.54, 0.745])
+                fillPoly(ridge, [0, 0.46, 0.16, 0.53, 0.40, 0.78, 0, 0.82])
+                fillPoly(near, [0, 0.68, 0.34, 0.84, 0.70, 1, 0, 1])
+
+            case .city:
+                for layer in 0..<2 {
+                    for i in 0..<22 {
+                        let x = Double(i) / 21.0
+                        let y = 0.73 + Double(layer) * 0.11 - Double((i * 13 + layer * 11) % 19) * 0.019
+                        let rect = CGRect(x: w * x, y: h * y, width: w * 0.043, height: h * (1.0 - y))
+                        ctx.fill(Path(rect), with: .color(layer == 0 ? far : ridge))
+                        if layer == 1 {
+                            for j in 0..<5 where (i + j) % 3 != 0 {
+                                let win = CGRect(
+                                    x: w * (x + 0.009),
+                                    y: h * (y + 0.04 + Double(j) * 0.036),
+                                    width: w * 0.02,
+                                    height: h * 0.011
+                                )
+                                ctx.fill(Path(win), with: .color(light.opacity(0.32 + 0.64 * night)))
+                            }
+                        }
+                    }
+                }
+                fillPoly(near, [0.816, 0.95, 0.846, 0.50, 0.856, 0.17, 0.87, 0.50, 0.90, 0.95])
+                let towerCenter = pt(0.857, 0.48)
+                let towerR = h * 0.046
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: towerCenter.x - towerR, y: towerCenter.y - towerR, width: towerR * 2, height: towerR * 2)),
+                    with: .color(near)
+                )
+                ctx.fill(Path(CGRect(x: 0, y: h * 0.94, width: w, height: h * 0.06)), with: .color(near))
+
+            default:
+                fillPoly(far, [0, 0.60, 0.22, 0.42, 0.37, 0.55, 0.56, 0.32, 0.76, 0.63, 0.92, 0.40, 1, 0.48, 1, 1, 0, 1])
+                if style == .mountain {
+                    fillPoly(light.opacity(0.85), [0.45, 0.454, 0.56, 0.32, 0.65, 0.46, 0.57, 0.41, 0.55, 0.45, 0.53, 0.40])
+                    fillPoly(light.opacity(0.76), [0.85, 0.50, 0.92, 0.40, 1, 0.48, 0.93, 0.45, 0.92, 0.47, 0.90, 0.45])
+                }
+                fillPoly(ridge, [0, 0.42, 0.28, 0.68, 0.46, 0.55, 0.64, 0.74, 0.89, 0.52, 1, 0.63, 1, 1, 0, 1])
+                fillPoly(near, [0, 0.66, 0.32, 0.83, 0.65, 0.77, 1, 0.58, 1, 1, 0, 1])
+                if style == .forest {
+                    for i in 0..<38 {
+                        let x = Double(i) / 37.0
+                        let y = 0.35 + 0.25 * sin(x * 3.14) + Double((i * 7) % 11) * 0.022
+                        for k in 0..<3 {
+                            let dx = 0.03 + Double(k) * 0.009
+                            let ky = Double(k) * 0.11
+                            fillPoly(near, [x, y + ky, x - dx, y + 0.24 + ky, x + dx, y + 0.24 + ky])
+                        }
+                    }
+                }
+                if isStars {
+                    for i in 0..<3 {
+                        var meteor = Path()
+                        meteor.move(to: pt(0.44 + Double(i) * 0.21, 0.36 - Double(i) * 0.06))
+                        meteor.addLine(to: pt(0.54 + Double(i) * 0.21, 0.25 - Double(i) * 0.06))
+                        ctx.stroke(meteor, with: .color(light.opacity(0.66)), lineWidth: h * 0.005)
+                    }
+                }
+            }
+
+            // Readability scrims (left + bottom)
+            ctx.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: [Self.rgb(0x102039).opacity(0.60), .clear]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: w * 0.80, y: 0)
+                )
+            )
+            ctx.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: [.clear, Self.rgb(0x101C33)]),
+                    startPoint: CGPoint(x: 0, y: h * 0.80),
+                    endPoint: CGPoint(x: 0, y: h)
+                )
+            )
+        }
+        .clipped()
+    }
+
+    private static func rgb(_ hex: UInt32) -> Color {
+        Color(
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0
+        )
+    }
+
+    private static func lerp(_ a: Color, _ b: Color, t: Double) -> Color {
+        let clamped = max(0, min(1, t))
+        let uiA = UIColor(a)
+        let uiB = UIColor(b)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        uiA.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        uiB.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        return Color(
+            red: Double(r1 + (r2 - r1) * clamped),
+            green: Double(g1 + (g2 - g1) * clamped),
+            blue: Double(b1 + (b2 - b1) * clamped),
+            opacity: Double(a1 + (a2 - a1) * clamped)
+        )
+    }
+}

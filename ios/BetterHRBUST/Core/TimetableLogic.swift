@@ -417,6 +417,26 @@ struct TeachingCalendar {
         return week <= total ? week : nil
     }
 
+    /// 校历范围内判断（包含考试周与本学期内补考/缓考）。
+    func containsSemesterDate(_ instant: Date) -> Bool {
+        guard let semester,
+              let start = SchoolCalendar.parseDate(semester.startDate),
+              let periodEnd = SchoolCalendar.parseDate(semester.periodEndDate) else {
+            return true
+        }
+        let day = calendar.startOfDay(for: instant)
+        return day >= start && day <= periodEnd
+    }
+
+    /// 估算任意日期所在周次（超出教学周的考试周也会返回 `total + 1` 等周次）。
+    func estimatedWeek(on instant: Date) -> Int? {
+        if let teaching = week(on: instant) { return teaching }
+        let day = calendar.startOfDay(for: instant)
+        guard let start = date(week: 1, day: 1), day >= start else { return nil }
+        guard let days = calendar.dateComponents([.day], from: start, to: day).day else { return nil }
+        return days / 7 + 1
+    }
+
     func status(for cell: TimetableCell, week: Int, now: Date = Date()) -> (label: String, isOngoing: Bool, isFinished: Bool) {
         guard let date = date(week: week, day: cell.day) else {
             return (L10n.t("日期待确认", "Date unconfirmed"), false, false)
@@ -833,5 +853,294 @@ enum BundleJSON {
     static func string(_ name: String) -> String? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "json") else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
+    }
+}
+
+// MARK: - Exam Projection into Timetable (Aligned with Android TimetableOverrides.buildExamTimetableCells)
+
+extension TimetableLogic {
+    static func filterExamsForSemester(_ exams: [ExamItem], calendar: TeachingCalendar) -> [ExamItem] {
+        guard !exams.isEmpty else { return [] }
+        return exams.filter { exam in
+            guard let date = AcademicParsers.parseExamDate(exam.time) else { return false }
+            return calendar.containsSemesterDate(date)
+        }
+    }
+
+    static func buildExamCells(exams: [ExamItem], week: Int, calendar: TeachingCalendar) -> [TimetableCell] {
+        let scoped = filterExamsForSemester(exams, calendar: calendar)
+        guard !scoped.isEmpty else { return [] }
+        var result: [TimetableCell] = []
+        for (index, exam) in scoped.enumerated() {
+            guard let date = AcademicParsers.parseExamDate(exam.time),
+                  let examWeek = calendar.week(on: date),
+                  examWeek == week else { continue }
+            let times = AcademicParsers.examHours(exam.time)
+            let startStr = times?.start ?? ""
+            let endStr = times?.end ?? ""
+            let section = startStr.isEmpty ? 1 : nearestCombineSection(for: startStr)
+            let timeText = (times != nil) ? "\(startStr) - \(endStr)" : L10n.t("时间待定", "Time TBD")
+            let day = todayDayOfWeek(date: date)
+            let keyBase = exam.courseId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? exam.courseName
+                : exam.courseId
+            result.append(
+                TimetableCell(
+                    id: "exam_\(keyBase)_\(Int(date.timeIntervalSince1970))_\(index)",
+                    courseId: exam.courseId,
+                    day: day,
+                    sectionIndex: section,
+                    sectionLabel: times != nil ? L10n.blockLabel(section) : L10n.t("时间待定", "Time TBD"),
+                    courseName: exam.courseName,
+                    courseSeq: "",
+                    location: exam.location.ifEmpty(L10n.t("考场待定", "Room TBD")),
+                    teacher: exam.property.ifEmpty(L10n.t("考试", "Exam")),
+                    weeks: L10n.weekLabel(week),
+                    hoursType: "考试",
+                    rawLines: [],
+                    customTimeText: timeText,
+                    customStartTime: startStr,
+                    customEndTime: endStr,
+                    note: exam.property.ifEmpty(L10n.t("正常考试", "Regular Exam")),
+                    isExam: true,
+                    examProperty: exam.property,
+                    examTimeText: exam.time
+                )
+            )
+        }
+        return result
+    }
+}
+
+// MARK: - Unified All-Weeks + Exams Lesson Timeline (Aligned with Android LessonTimelineBuilder)
+
+enum LessonTemporalState: Equatable {
+    case past
+    case ongoing
+    case upcoming
+}
+
+enum LessonTimelineEntry: Identifiable, Equatable {
+    case lesson(LessonEntry)
+    case holiday(HolidayEntry)
+
+    struct LessonEntry: Equatable {
+        let stableKey: String
+        let cell: TimetableCell
+        let week: Int
+        let date: Date?
+        let startMinutes: Int?
+        let endMinutes: Int?
+
+        var displayTimeRange: String {
+            if cell.isExam && cell.customStartTime.isEmpty {
+                return L10n.t("时间待定", "Time TBD")
+            }
+            let range = TimetableLogic.slotTimeRange(for: cell)
+            return "\(range.start) - \(range.end)"
+        }
+    }
+
+    struct HolidayEntry: Equatable {
+        let stableKey: String
+        let isWinterHoliday: Bool
+        let totalLessons: Int
+        let totalExams: Int
+    }
+
+    var id: String {
+        switch self {
+        case .lesson(let l): return l.stableKey
+        case .holiday(let h): return h.stableKey
+        }
+    }
+}
+
+enum LessonTimelineBuilder {
+    static func build(
+        rawCells: [TimetableCell],
+        overrides: TimetableOverridesPayload,
+        exams: [ExamItem],
+        calendar: TeachingCalendar,
+        now: Date = Date()
+    ) -> [LessonTimelineEntry] {
+        let maxWeeks = max(1, calendar.total)
+        var lessons: [LessonTimelineEntry.LessonEntry] = []
+        var includedExamKeys = Set<String>()
+        let scopedExams = TimetableLogic.filterExamsForSemester(exams, calendar: calendar)
+
+        for week in 1...maxWeeks {
+            let courseCells = TimetableLogic.applyOverrides(cells: rawCells, overrides: overrides, week: week)
+            let examCells = TimetableLogic.buildExamCells(exams: scopedExams, week: week, calendar: calendar)
+            let combined = courseCells + examCells
+
+            for cell in combined {
+                if cell.isMovedOut || cell.isCancelled { continue }
+                let active = cell.isExam || cell.isCustomCourse || cell.isRescheduled ||
+                    TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: week)
+                if !active { continue }
+
+                let range = resolveMinutesRange(cell)
+                let date = calendar.date(week: week, day: cell.day)
+                if cell.isExam {
+                    includedExamKeys.insert(examDedupKey(courseId: cell.courseId, courseName: cell.courseName, examTime: cell.examTimeText))
+                }
+                lessons.append(
+                    LessonTimelineEntry.LessonEntry(
+                        stableKey: "w\(week)_d\(cell.day)_s\(cell.sectionIndex)_\(cell.id)_\(cell.courseName)",
+                        cell: cell,
+                        week: week,
+                        date: date,
+                        startMinutes: range?.start,
+                        endMinutes: range?.end
+                    )
+                )
+            }
+        }
+
+        // 兜底纳入超出 1...maxWeeks 或未能映射到教学周的本学期考试（如考试周考试）
+        for (index, exam) in scopedExams.enumerated() {
+            let dedup = examDedupKey(courseId: exam.courseId, courseName: exam.courseName, examTime: exam.time)
+            if includedExamKeys.contains(dedup) { continue }
+            guard let date = AcademicParsers.parseExamDate(exam.time) else { continue }
+
+            let times = AcademicParsers.examHours(exam.time)
+            let startStr = times?.start ?? ""
+            let endStr = times?.end ?? ""
+            let startMin = TimetableLogic.minutes(from: startStr)
+            let endMin = TimetableLogic.minutes(from: endStr)
+            let section = startStr.isEmpty ? 1 : TimetableLogic.nearestCombineSection(for: startStr)
+            let estimatedWeek = max(1, calendar.estimatedWeek(on: date) ?? (maxWeeks + 1))
+            let day = TimetableLogic.todayDayOfWeek(date: date)
+
+            let examCell = TimetableCell(
+                id: "exam_extra_\(exam.courseId.ifEmpty(exam.courseName))_\(Int(date.timeIntervalSince1970))_\(index)",
+                courseId: exam.courseId,
+                day: day,
+                sectionIndex: section,
+                sectionLabel: times != nil ? L10n.blockLabel(section) : L10n.t("时间待定", "Time TBD"),
+                courseName: exam.courseName,
+                courseSeq: "",
+                location: exam.location.ifEmpty(L10n.t("考场待定", "Room TBD")),
+                teacher: exam.property.ifEmpty(L10n.t("考试", "Exam")),
+                weeks: estimatedWeek <= maxWeeks ? L10n.weekLabel(estimatedWeek) : L10n.t("考试周", "Exam Week"),
+                hoursType: "考试",
+                rawLines: [],
+                customTimeText: times != nil ? "\(startStr) - \(endStr)" : L10n.t("时间待定", "Time TBD"),
+                customStartTime: startStr,
+                customEndTime: endStr,
+                note: exam.property.ifEmpty(L10n.t("正常考试", "Regular Exam")),
+                isExam: true,
+                examProperty: exam.property,
+                examTimeText: exam.time
+            )
+            includedExamKeys.insert(dedup)
+            lessons.append(
+                LessonTimelineEntry.LessonEntry(
+                    stableKey: "exam_extra_\(Int(date.timeIntervalSince1970))_\(startStr)_\(exam.courseName)_\(index)",
+                    cell: examCell,
+                    week: estimatedWeek,
+                    date: date,
+                    startMinutes: startMin,
+                    endMinutes: endMin
+                )
+            )
+        }
+
+        lessons.sort { a, b in
+            let aDay = a.date.map { Int($0.timeIntervalSince1970 / 86400) } ?? (a.week * 10 + a.cell.day)
+            let bDay = b.date.map { Int($0.timeIntervalSince1970 / 86400) } ?? (b.week * 10 + b.cell.day)
+            if aDay != bDay { return aDay < bDay }
+            let aStart = a.startMinutes ?? Int.max
+            let bStart = b.startMinutes ?? Int.max
+            if aStart != bStart { return aStart < bStart }
+            if a.cell.sectionIndex != b.cell.sectionIndex { return a.cell.sectionIndex < b.cell.sectionIndex }
+            if a.cell.isExam != b.cell.isExam { return a.cell.isExam }
+            return a.cell.courseName < b.cell.courseName
+        }
+
+        let month = Calendar.current.component(.month, from: now)
+        let isWinter = !(month >= 5 && month <= 9)
+        let examCount = lessons.filter(\.cell.isExam).count
+        let courseCount = lessons.count - examCount
+
+        var entries = lessons.map { LessonTimelineEntry.lesson($0) }
+        entries.append(
+            .holiday(
+                LessonTimelineEntry.HolidayEntry(
+                    stableKey: "semester_holiday_card",
+                    isWinterHoliday: isWinter,
+                    totalLessons: courseCount,
+                    totalExams: examCount
+                )
+            )
+        )
+        return entries
+    }
+
+    static func temporalState(
+        of lesson: LessonTimelineEntry.LessonEntry,
+        now: Date = Date(),
+        currentWeekFallback: Int = 1
+    ) -> LessonTemporalState {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: now)
+        let comps = cal.dateComponents([.hour, .minute], from: now)
+        let nowMin = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+
+        if let date = lesson.date {
+            let lessonDay = cal.startOfDay(for: date)
+            if lessonDay < todayStart { return .past }
+            if lessonDay > todayStart { return .upcoming }
+            guard let start = lesson.startMinutes, let end = lesson.endMinutes else { return .upcoming }
+            if nowMin >= end { return .past }
+            if nowMin >= start { return .ongoing }
+            return .upcoming
+        }
+
+        let todayDay = TimetableLogic.todayDayOfWeek(date: now)
+        if lesson.week < currentWeekFallback { return .past }
+        if lesson.week > currentWeekFallback { return .upcoming }
+        if lesson.cell.day < todayDay { return .past }
+        if lesson.cell.day > todayDay { return .upcoming }
+        guard let start = lesson.startMinutes, let end = lesson.endMinutes else { return .upcoming }
+        if nowMin >= end { return .past }
+        if nowMin >= start { return .ongoing }
+        return .upcoming
+    }
+
+    static func resolveInitialIndex(
+        entries: [LessonTimelineEntry],
+        now: Date = Date(),
+        currentWeekFallback: Int = 1,
+        forceHoliday: Bool = false
+    ) -> Int {
+        guard !entries.isEmpty else { return 0 }
+        if forceHoliday { return entries.count - 1 }
+        if let idx = entries.firstIndex(where: { entry in
+            guard case .lesson(let lesson) = entry else { return false }
+            let state = temporalState(of: lesson, now: now, currentWeekFallback: currentWeekFallback)
+            return state == .ongoing || state == .upcoming
+        }) {
+            return idx
+        }
+        return entries.count - 1
+    }
+
+    private static func resolveMinutesRange(_ cell: TimetableCell) -> (start: Int, end: Int)? {
+        if cell.isExam {
+            guard !cell.customStartTime.isEmpty, !cell.customEndTime.isEmpty,
+                  let s = TimetableLogic.minutes(from: cell.customStartTime),
+                  let e = TimetableLogic.minutes(from: cell.customEndTime) else { return nil }
+            return (s, e)
+        }
+        let range = TimetableLogic.slotTimeRange(for: cell)
+        guard let s = TimetableLogic.minutes(from: range.start),
+              let e = TimetableLogic.minutes(from: range.end) else { return nil }
+        return (s, e)
+    }
+
+    private static func examDedupKey(courseId: String, courseName: String, examTime: String) -> String {
+        "\(courseId.trimmingCharacters(in: .whitespacesAndNewlines))|\(courseName.trimmingCharacters(in: .whitespacesAndNewlines))|\(examTime.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 }

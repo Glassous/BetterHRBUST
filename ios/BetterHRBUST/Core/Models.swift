@@ -781,6 +781,57 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
+enum LandscapeTheme: String, CaseIterable, Identifiable {
+    case auto = "AUTO"
+    case coast = "COAST"
+    case mountain = "MOUNTAIN"
+    case forest = "FOREST"
+    case city = "CITY"
+    case stars = "STARS"
+    case aurora = "AURORA"
+    case meadow = "MEADOW"
+    case custom = "CUSTOM"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .auto: return L10n.t("自动", "Auto")
+        case .coast: return L10n.t("海滨", "Coast")
+        case .mountain: return L10n.t("群山", "Mountain")
+        case .forest: return L10n.t("森林", "Forest")
+        case .city: return L10n.t("城市", "City")
+        case .stars: return L10n.t("星空", "Stars")
+        case .aurora: return L10n.t("北境极光", "Aurora")
+        case .meadow: return L10n.t("金色原野", "Meadow")
+        case .custom: return L10n.t("自定义封面", "Custom Cover")
+        }
+    }
+
+    /// 预设风景主题的 RGB 十六进制种子色；`auto` 与 `custom` 为 `nil`。
+    var seedHex: UInt32? {
+        switch self {
+        case .coast: return 0x058DAA
+        case .mountain: return 0x5474AE
+        case .forest: return 0x27856A
+        case .city: return 0x9C5973
+        case .stars: return 0x6956C5
+        case .aurora: return 0x218A82
+        case .meadow: return 0xA97936
+        case .auto, .custom: return nil
+        }
+    }
+
+    static let presets: [LandscapeTheme] = [
+        .auto, .coast, .mountain, .forest, .city, .stars, .aurora, .meadow
+    ]
+
+    static func resolve(saved: String?, hasCover: Bool) -> LandscapeTheme {
+        let parsed = saved.flatMap { LandscapeTheme(rawValue: $0) } ?? (hasCover ? .custom : .auto)
+        return (parsed == .custom && !hasCover) ? .auto : parsed
+    }
+}
+
 enum AppTab: Int, CaseIterable, Identifiable {
     case ai = 0
     case dashboard = 1

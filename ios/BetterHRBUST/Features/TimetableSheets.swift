@@ -59,9 +59,17 @@ struct CourseDetailContent: View {
                 .padding(.vertical, 4)
             }
 
-            Section(L10n.t("课程安排", "Schedule")) {
-                LabeledContent(L10n.t("上课周次", "Weeks"), value: cell.weeks.ifEmpty(L10n.t("全周", "All Weeks")))
-                LabeledContent(L10n.t("节次时间", "Time & Block"), value: "\(L10n.weekdayShort(cell.day)) \(L10n.blockLabel(cell.sectionIndex)) · \(range.start)–\(range.end)")
+            Section(cell.isExam ? L10n.t("考试安排", "Exam Details") : L10n.t("课程安排", "Schedule")) {
+                if cell.isExam {
+                    LabeledContent(L10n.t("考试时间", "Exam Time"), value: cell.examTimeText.ifEmpty(cell.customStartTime.isEmpty ? L10n.t("时间待定", "Time TBD") : "\(range.start)–\(range.end)"))
+                    if !cell.examProperty.isEmpty {
+                        LabeledContent(L10n.t("考试性质", "Exam Type"), value: cell.examProperty)
+                    }
+                    LabeledContent(L10n.t("所在周次", "Week"), value: cell.weeks.ifEmpty(L10n.weekLabel(week)))
+                } else {
+                    LabeledContent(L10n.t("上课周次", "Weeks"), value: cell.weeks.ifEmpty(L10n.t("全周", "All Weeks")))
+                    LabeledContent(L10n.t("节次时间", "Time & Block"), value: "\(L10n.weekdayShort(cell.day)) \(L10n.blockLabel(cell.sectionIndex)) · \(range.start)–\(range.end)")
+                }
                 if let credit = cell.credit, !cell.isCustomCourse {
                     LabeledContent(L10n.t("学分", "Credits"), value: formatCleanNumber(credit))
                 }

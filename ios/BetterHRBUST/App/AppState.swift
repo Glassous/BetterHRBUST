@@ -38,6 +38,10 @@ final class AppState: ObservableObject {
     @Published var monetEnabled = true
     @Published var coverImage: UIImage?
     @Published var coverSeed: Color = AppTheme.brand
+    @Published var landscapeTheme: LandscapeTheme = .auto
+    @Published var dashboardCardOrder: [DashboardCardId] = DashboardCardId.defaultOrder
+    @Published var dashboardHiddenItems: Set<String> = []
+    @Published var dashboardHeaderExtraHeight: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
     @Published var rememberPassword = false
     @Published var username = ""
     @Published var realName = ""
@@ -340,6 +344,14 @@ final class AppState: ObservableObject {
         if let data = PreferenceStore.defaults.data(forKey: "cover_image_data"), let img = UIImage(data: data) {
             coverImage = img
         }
+        let savedLandscape = PreferenceStore.string("landscape_theme")
+        landscapeTheme = LandscapeTheme.resolve(
+            saved: savedLandscape.isEmpty ? nil : savedLandscape,
+            hasCover: coverImage != nil
+        )
+        dashboardCardOrder = DashboardCardId.parseOrder(PreferenceStore.string("dashboard_card_order"))
+        dashboardHiddenItems = DashboardHiddenItems.parse(PreferenceStore.string("dashboard_hidden_items"))
+        dashboardHeaderExtraHeight = CGFloat(PreferenceStore.defaults.double(forKey: "dashboard_header_extra_height"))
         isLoggedIn = !username.isEmpty && !studentId.isEmpty && PreferenceStore.bool("logged_in")
         #if DEBUG
         isDemoMode = PreferenceStore.bool("demo_mode")
@@ -371,6 +383,25 @@ final class AppState: ObservableObject {
         PreferenceStore.set(isDemoMode, key: "demo_mode")
         #endif
         PreferenceStore.set(resolvedBaseUrl(), key: "academic_base_url")
+        PreferenceStore.set(landscapeTheme.rawValue, key: "landscape_theme")
+        PreferenceStore.set(DashboardCardId.serializeOrder(dashboardCardOrder), key: "dashboard_card_order")
+        PreferenceStore.set(DashboardHiddenItems.serialize(dashboardHiddenItems), key: "dashboard_hidden_items")
+        PreferenceStore.defaults.set(Double(dashboardHeaderExtraHeight), forKey: "dashboard_header_extra_height")
+    }
+
+    func setLandscapeTheme(_ theme: LandscapeTheme) {
+        let resolved = (theme == .custom && coverImage == nil) ? .auto : theme
+        landscapeTheme = resolved
+        PreferenceStore.set(resolved.rawValue, key: "landscape_theme")
+    }
+
+    func saveDashboardCustomization(order: [DashboardCardId], hidden: Set<String>, headerExtraHeight: CGFloat) {
+        dashboardCardOrder = order
+        dashboardHiddenItems = hidden
+        dashboardHeaderExtraHeight = headerExtraHeight
+        PreferenceStore.set(DashboardCardId.serializeOrder(order), key: "dashboard_card_order")
+        PreferenceStore.set(DashboardHiddenItems.serialize(hidden), key: "dashboard_hidden_items")
+        PreferenceStore.defaults.set(Double(headerExtraHeight), forKey: "dashboard_header_extra_height")
     }
 
     func setCoverImage(_ image: UIImage?, seed: Color? = nil) {
@@ -378,9 +409,15 @@ final class AppState: ObservableObject {
         if let seed { coverSeed = seed }
         if let image, let jpeg = image.jpegData(compressionQuality: 0.78) {
             PreferenceStore.defaults.set(jpeg, forKey: "cover_image_data")
+            landscapeTheme = .custom
+            PreferenceStore.set(LandscapeTheme.custom.rawValue, key: "landscape_theme")
         } else {
             PreferenceStore.defaults.removeObject(forKey: "cover_image_data")
             coverSeed = AppTheme.brand
+            if landscapeTheme == .custom {
+                landscapeTheme = .auto
+                PreferenceStore.set(LandscapeTheme.auto.rawValue, key: "landscape_theme")
+            }
         }
     }
 
@@ -1668,7 +1705,7 @@ final class AppState: ObservableObject {
     }
 
     func effectiveCells(week: Int) -> [TimetableCell] {
-        TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
+        let courseCells = TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
             .filter { cell in
                 if cell.isCustomCourse || cell.isRescheduled { return true }
                 if onlyThisWeek {
@@ -1676,10 +1713,23 @@ final class AppState: ObservableObject {
                 }
                 return true
             }
+        let examCells = TimetableLogic.buildExamCells(exams: exams, week: week, calendar: teachingCalendar)
+        return courseCells + examCells
+    }
+
+    func lessonTimeline(now: Date = Date()) -> [LessonTimelineEntry] {
+        LessonTimelineBuilder.build(
+            rawCells: timetable.cells,
+            overrides: overrides,
+            exams: exams,
+            calendar: teachingCalendar,
+            now: now
+        )
     }
 
     func allCellsForWeek(week: Int) -> [TimetableCell] {
-        TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week)
+        TimetableLogic.applyOverrides(cells: timetable.cells, overrides: overrides, week: week) +
+            TimetableLogic.buildExamCells(exams: exams, week: week, calendar: teachingCalendar)
     }
 
     var savedPassword: String { KeychainStore.get("saved_password") ?? "" }

@@ -13,13 +13,13 @@ struct MainShellView: View {
         UIDevice.current.userInterfaceIdiom == .pad
     }
 
-    /// On phones the assistant is a separate action, not a selected page.
+    /// Selection binding that always keeps only the 5 core tabs in `TabView`.
     /// Tapping an already-selected primary tab pops any secondary page back to that tab's root view.
     private var tabSelectionBinding: Binding<AppTab> {
         Binding(
             get: { app.selectedTab },
             set: { newTab in
-                if newTab == .ai && !(isPadDevice && isRegularWidth) {
+                if newTab == .ai && !isRegularWidth {
                     app.showAIAssistant = true
                     return
                 }
@@ -50,7 +50,6 @@ struct MainShellView: View {
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             app.isRegularWidth = (newSizeClass == .regular)
             if newSizeClass == .regular {
-                guard isPadDevice else { return }
                 if app.showAIAssistant {
                     app.showAIAssistant = false
                     app.selectedTab = .ai
@@ -71,7 +70,7 @@ struct MainShellView: View {
         .onChange(of: app.pendingOpenAI) { _, pending in
             guard pending else { return }
             app.pendingOpenAI = false
-            if isPadDevice && isRegularWidth {
+            if isRegularWidth {
                 app.showAIAssistant = false
                 app.selectedTab = .ai
                 app.tabPaths[.ai] = []
@@ -80,7 +79,7 @@ struct MainShellView: View {
             }
         }
         .fullScreenCover(isPresented: Binding(
-            get: { !(isPadDevice && isRegularWidth) && app.showAIAssistant },
+            get: { !isRegularWidth && app.showAIAssistant },
             set: { if !$0 { app.showAIAssistant = false } }
         )) {
             NavigationStack {
@@ -88,7 +87,7 @@ struct MainShellView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { isPadDevice && isRegularWidth && app.showAIAssistant },
+            get: { isRegularWidth && app.showAIAssistant },
             set: { if !$0 { app.showAIAssistant = false } }
         )) {
             NavigationStack {
@@ -151,60 +150,12 @@ struct MainShellView: View {
 
     private var phoneTabView: some View {
         TabView(selection: tabSelectionBinding) {
+            aiTab
             dashboardTab
             timetableTab
             academicTab
             mineTab
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            phoneNavigation
-        }
-    }
-
-    private var phoneNavigation: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 0) {
-                ForEach([AppTab.dashboard, .timetable, .academic, .mine]) { tab in
-                    let selected = app.selectedTab == tab
-                    Button {
-                        tabSelectionBinding.wrappedValue = tab
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 19, weight: .medium))
-                                .frame(height: 22)
-                            Text(tab.title)
-                                .font(.caption2.weight(selected ? .semibold : .regular))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                        }
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(selected ? Color.primary.opacity(0.12) : .clear, in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            .padding(4)
-            .glassEffect(.regular, in: Capsule())
-
-            Button { app.requestAIAssistant() } label: {
-                Image("Assistant")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 46, height: 46)
-                    .frame(width: 56, height: 56)
-                    .contentShape(Circle())
-            }
-            .glassEffect(.regular.interactive(), in: Circle())
-            .accessibilityLabel(L10n.t("AI 教务助手", "AI Assistant"))
-            .accessibilityIdentifier("ai-entry")
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: 530)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 4)
     }
 
     /// Registers strictly the 5 primary tabs so iPadOS's collapsed floating top tab bar
@@ -277,18 +228,38 @@ struct MainShellView: View {
         }
     }
 
+    private static let aiTabIconImage: UIImage? = {
+        guard let source = UIImage(named: "Assistant") else { return nil }
+        let side: CGFloat = 24
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+        let rendered = renderer.image { _ in
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).addClip()
+            source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return rendered.withRenderingMode(.original)
+    }()
+
     @MainActor
     private var aiTab: some TabContent<AppTab> {
-        Tab(AppTab.ai.title, systemImage: AppTab.ai.icon, value: AppTab.ai) {
+        Tab(value: AppTab.ai) {
             NavigationStack(path: app.tabPathBinding(for: .ai)) {
                 AIAssistantView(showsCloseButton: false)
                     .navigationDestination(for: SecondaryPage.self) { nextPage in
                         SecondaryHostView(page: nextPage)
                     }
             }
-            .toolbar(isPadDevice ? .automatic : .hidden, for: .tabBar)
             .modifier(TabBarPlacementReporter())
             .accessibilityIdentifier("ai-entry")
+        } label: {
+            if let icon = Self.aiTabIconImage {
+                Label {
+                    Text(AppTab.ai.title)
+                } icon: {
+                    Image(uiImage: icon)
+                }
+            } else {
+                Label(AppTab.ai.title, systemImage: AppTab.ai.icon)
+            }
         }
     }
 
@@ -301,7 +272,6 @@ struct MainShellView: View {
                         SecondaryHostView(page: nextPage)
                     }
             }
-            .toolbar(isPadDevice ? .automatic : .hidden, for: .tabBar)
             .modifier(TabBarPlacementReporter())
         }
     }
@@ -315,7 +285,6 @@ struct MainShellView: View {
                         SecondaryHostView(page: nextPage)
                     }
             }
-            .toolbar(isPadDevice ? .automatic : .hidden, for: .tabBar)
             .modifier(TabBarPlacementReporter())
         }
     }
@@ -329,7 +298,6 @@ struct MainShellView: View {
                         SecondaryHostView(page: nextPage)
                     }
             }
-            .toolbar(isPadDevice ? .automatic : .hidden, for: .tabBar)
             .modifier(TabBarPlacementReporter())
         }
     }
@@ -343,7 +311,6 @@ struct MainShellView: View {
                         SecondaryHostView(page: nextPage)
                     }
             }
-            .toolbar(isPadDevice ? .automatic : .hidden, for: .tabBar)
             .modifier(TabBarPlacementReporter())
         }
     }

@@ -8,17 +8,121 @@ struct DashboardView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.tabBarPlacement) private var tabBarPlacement
     @Environment(\.colorScheme) private var colorScheme
+
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
+    @State private var showLandscapeThemes = false
     @State private var showGpaHelp = false
     @State private var selectedNotice: NoticeItem?
 
-    private static let headerDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日  EEEE"
-        return formatter
-    }()
+    // MARK: - Dashboard Customization State (Aligned with Android DashboardScreen)
+    @State private var isCustomizing = false
+    @State private var draftCardOrder: [DashboardCardId] = DashboardCardId.defaultOrder
+    @State private var draftHiddenItems: Set<String> = []
+    @State private var draftHeaderExtraHeight: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
+    @State private var rawHeaderDragExtra: CGFloat = DashboardHeaderHeightDefaults.defaultExtra
+    @State private var isHeaderResizing = false
+    @State private var draggingCard: DashboardCardId?
+    @State private var showComponentLibrary = false
+    @State private var showDiscardCustomizeAlert = false
+
+    private var activeCardOrder: [DashboardCardId] {
+        isCustomizing ? draftCardOrder : app.dashboardCardOrder
+    }
+
+    private var activeHiddenItems: Set<String> {
+        isCustomizing ? draftHiddenItems : app.dashboardHiddenItems
+    }
+
+    private var showHeaderGreeting: Bool {
+        DashboardHiddenItems.isHeaderGreetingVisible(activeHiddenItems)
+    }
+
+    private var showHeaderCourses: Bool {
+        DashboardHiddenItems.isHeaderCoursesVisible(activeHiddenItems)
+    }
+
+    private var removedLibraryItems: [DashboardLibraryItem] {
+        DashboardHiddenItems.removedLibraryItems(activeHiddenItems, hasLatestNotice: app.notices.first != nil)
+    }
+
+    private var hasUnsavedCustomizationChanges: Bool {
+        draftCardOrder != app.dashboardCardOrder ||
+            draftHiddenItems != app.dashboardHiddenItems ||
+            abs(draftHeaderExtraHeight - app.dashboardHeaderExtraHeight) > 0.5
+    }
+
+    private func enterCustomizeMode(minExtra: CGFloat, maxExtra: CGFloat) {
+        draftCardOrder = app.dashboardCardOrder
+        draftHiddenItems = app.dashboardHiddenItems
+        let clamped = DashboardHeaderHeightDefaults.clamp(app.dashboardHeaderExtraHeight, minExtra: minExtra, maxExtra: maxExtra)
+        draftHeaderExtraHeight = clamped
+        rawHeaderDragExtra = clamped
+        isHeaderResizing = false
+        draggingCard = nil
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+            isCustomizing = true
+        }
+    }
+
+    private func saveCustomization(minExtra: CGFloat, maxExtra: CGFloat) {
+        let clamped = DashboardHeaderHeightDefaults.clamp(draftHeaderExtraHeight, minExtra: minExtra, maxExtra: maxExtra)
+        app.saveDashboardCustomization(order: draftCardOrder, hidden: draftHiddenItems, headerExtraHeight: clamped)
+        showComponentLibrary = false
+        draggingCard = nil
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+            isCustomizing = false
+        }
+    }
+
+    private func resetCustomizationDraft() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+            draftCardOrder = DashboardCardId.defaultOrder
+            draftHiddenItems = []
+            draftHeaderExtraHeight = DashboardHeaderHeightDefaults.defaultExtra
+            rawHeaderDragExtra = DashboardHeaderHeightDefaults.defaultExtra
+        }
+    }
+
+    private func requestCancelCustomization() {
+        if hasUnsavedCustomizationChanges {
+            showDiscardCustomizeAlert = true
+        } else {
+            discardCustomization()
+        }
+    }
+
+    private func discardCustomization() {
+        showComponentLibrary = false
+        draggingCard = nil
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+            isCustomizing = false
+        }
+    }
+
+    private func removeHeaderItem(_ item: DashboardHeaderItemId) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+            draftHiddenItems.insert(item.key)
+        }
+    }
+
+    private func removeCard(_ card: DashboardCardId) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+            draftHiddenItems.insert(card.key)
+        }
+    }
+
+    private func restoreLibraryItem(_ item: DashboardLibraryItem) {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+            draftHiddenItems.remove(item.key)
+            if case .card(let cardId) = item {
+                draftCardOrder = DashboardCardId.moveToEnd(draftCardOrder, card: cardId)
+            }
+        }
+        if removedLibraryItems.isEmpty {
+            showComponentLibrary = false
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -26,42 +130,135 @@ struct DashboardView: View {
             let isRegular = horizontalSizeClass == .regular
             let isLandscapeCompact = verticalSizeClass == .compact
             let isWideHero = geo.size.width >= 640 || isLandscapeCompact || reserved.hasActiveDivision
-            let targetHeaderHeight: CGFloat = {
-                if isLandscapeCompact {
-                    return max(240, min(300, geo.size.height * 0.68))
+            let fullScreenHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let baseHeaderHeight = DashboardHeaderHeightDefaults.baseHeight(
+                screenHeight: fullScreenHeight,
+                wide: isRegular,
+                landscapeCompact: isLandscapeCompact
+            )
+            let minExtra = DashboardHeaderHeightDefaults.minExtraForScreen(
+                screenHeight: fullScreenHeight,
+                wide: isRegular,
+                landscapeCompact: isLandscapeCompact
+            )
+            let maxExtra = DashboardHeaderHeightDefaults.maxExtraForScreen(screenHeight: fullScreenHeight)
+            let effectiveExtra: CGFloat = {
+                if isCustomizing {
+                    return isHeaderResizing
+                        ? DashboardHeaderHeightDefaults.withRubberBand(rawHeaderDragExtra, minExtra: minExtra, maxExtra: maxExtra)
+                        : DashboardHeaderHeightDefaults.clamp(draftHeaderExtraHeight, minExtra: minExtra, maxExtra: maxExtra)
                 }
-                if isRegular {
-                    return max(300, min(380, geo.size.height * 0.36))
-                }
-                return max(460, geo.size.height * 0.60)
+                return DashboardHeaderHeightDefaults.clamp(app.dashboardHeaderExtraHeight, minExtra: minExtra, maxExtra: maxExtra)
             }()
+            let targetHeaderHeight = baseHeaderHeight + effectiveExtra
+
             let topTabBarFloor: CGFloat = (tabBarPlacement == .topBar) ? 84 : (isLandscapeCompact ? 16 : 44)
             let topSafe = max(geo.safeAreaInsets.top, reserved.topOcclusionInset, topTabBarFloor)
             let leadingSafe = max(geo.safeAreaInsets.leading, reserved.leadingOcclusionInset)
             let trailingSafe = max(geo.safeAreaInsets.trailing, reserved.trailingOcclusionInset)
 
-            ScrollView {
-                VStack(spacing: isRegular ? 16 : 14) {
-                    heroHeader(
-                        containerWidth: geo.size.width,
-                        targetHeight: targetHeaderHeight,
-                        topPadding: topSafe + (isLandscapeCompact ? 10 : 14),
-                        leadingPadding: (isRegular ? 28 : 20) + leadingSafe,
-                        trailingPadding: (isRegular ? 28 : 20) + trailingSafe,
-                        isWideHero: isWideHero,
-                        division: reserved.division
+            ZStack(alignment: .bottom) {
+                ScrollView {
+                    VStack(spacing: isRegular ? 16 : 14) {
+                        VStack(spacing: 0) {
+                            heroHeader(
+                                containerWidth: geo.size.width,
+                                targetHeight: targetHeaderHeight,
+                                topPadding: topSafe + (isLandscapeCompact ? 10 : 14),
+                                leadingPadding: (isRegular ? 28 : 20) + leadingSafe,
+                                trailingPadding: (isRegular ? 28 : 20) + trailingSafe,
+                                isWideHero: isWideHero,
+                                division: reserved.division,
+                                onEnterCustomize: { enterCustomizeMode(minExtra: minExtra, maxExtra: maxExtra) }
+                            )
+
+                            if isCustomizing {
+                                DashboardHeaderResizeHandleView(
+                                    atMinBound: rawHeaderDragExtra <= minExtra + 0.5,
+                                    atMaxBound: rawHeaderDragExtra >= maxExtra - 0.5,
+                                    isDragging: $isHeaderResizing,
+                                    onDragStart: {
+                                        rawHeaderDragExtra = draftHeaderExtraHeight
+                                    },
+                                    onDragDelta: { deltaY in
+                                        rawHeaderDragExtra += deltaY
+                                    },
+                                    onDragEnd: {
+                                        let clamped = DashboardHeaderHeightDefaults.clamp(
+                                            rawHeaderDragExtra,
+                                            minExtra: minExtra,
+                                            maxExtra: maxExtra
+                                        )
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                                            draftHeaderExtraHeight = clamped
+                                            rawHeaderDragExtra = clamped
+                                        }
+                                    }
+                                )
+                                .padding(.top, 4)
+                                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                            }
+                        }
+
+                        waterfallGrid(availableWidth: geo.size.width)
+                            .padding(.leading, (isRegular ? 20 : 12) + leadingSafe)
+                            .padding(.trailing, (isRegular ? 20 : 12) + trailingSafe)
+                    }
+                    .adaptiveScrollBottomPadding(
+                        compact: isCustomizing && !removedLibraryItems.isEmpty ? 184 : 124,
+                        regular: isCustomizing && !removedLibraryItems.isEmpty ? 116 : 36
                     )
-                    waterfallGrid(availableWidth: geo.size.width)
-                        .padding(.leading, (isRegular ? 20 : 12) + leadingSafe)
-                        .padding(.trailing, (isRegular ? 20 : 12) + trailingSafe)
                 }
-                .adaptiveScrollBottomPadding(compact: 124, regular: 36)
-            }
-            .background(Color(.systemGroupedBackground))
-            .ignoresSafeArea(edges: .top)
-            .refreshable {
-                await app.syncAll(manual: true)
-                await app.loadPortal()
+                .background(Color(.systemGroupedBackground))
+                .ignoresSafeArea(edges: .top)
+                .refreshable {
+                    guard !isCustomizing else { return }
+                    await app.syncAll(manual: true)
+                    await app.loadPortal()
+                }
+
+                // Floating Customize Mode Top-Right Action Cluster (Aligned with Android DashboardCoverActions)
+                if isCustomizing {
+                    VStack(alignment: .trailing, spacing: 10) {
+                        Button {
+                            saveCustomization(minExtra: minExtra, maxExtra: maxExtra)
+                        } label: {
+                            Image(systemName: "checkmark")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 46, height: 46)
+                                .background(AppTheme.brand, in: Circle())
+                                .shadow(color: AppTheme.brand.opacity(0.32), radius: 8, y: 3)
+                        }
+                        .accessibilityLabel(L10n.t("保存主页自定义", "Save Home Layout"))
+
+                        customizeCapsuleButton(L10n.t("风景主题", "Themes")) {
+                            showLandscapeThemes = true
+                        }
+
+                        customizeCapsuleButton(L10n.t("重置预设", "Reset")) {
+                            resetCustomizationDraft()
+                        }
+
+                        customizeCapsuleButton(L10n.t("取消", "Cancel")) {
+                            requestCancelCustomization()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, topSafe + 10)
+                    .padding(.trailing, (isRegular ? 24 : 16) + trailingSafe)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
+                }
+
+                // Floating Component Library Bar when items have been removed
+                if isCustomizing && !removedLibraryItems.isEmpty {
+                    componentLibraryFloatingBar
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -74,6 +271,27 @@ struct DashboardView: View {
                 }
             }
         }
+        .sheet(isPresented: $showLandscapeThemes) {
+            LandscapeThemeSheet(
+                onPickCover: {
+                    showLandscapeThemes = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        showPhotoPicker = true
+                    }
+                }
+            )
+        }
+        .sheet(isPresented: $showComponentLibrary) {
+            componentLibrarySheet
+        }
+        .alert(L10n.t("放弃本次主页修改？", "Discard Home Layout Changes?"), isPresented: $showDiscardCustomizeAlert) {
+            Button(L10n.t("继续编辑", "Keep Editing"), role: .cancel) {}
+            Button(L10n.t("放弃修改", "Discard"), role: .destructive) {
+                discardCustomization()
+            }
+        } message: {
+            Text(L10n.t("未保存的卡片排序、隐藏项与封面高度将还原为上次保存的设置。", "Unsaved card order, hidden items, and header height will revert to your last saved layout."))
+        }
         .alert(L10n.t("GPA 计算说明", "About GPA Calculation"), isPresented: $showGpaHelp) {
             Button(L10n.t("知道了", "Got It"), role: .cancel) {}
         } message: {
@@ -84,7 +302,20 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Adaptive Top Header (Scenic Landscape + Holiday Mascots + Fold/Occlusion Awareness)
+    private func customizeCapsuleButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
+        }
+    }
+
+    // MARK: - Adaptive Top Header (Scenic Landscape + Themes + Height Alignment + Component Controls)
 
     private func heroHeader(
         containerWidth: CGFloat,
@@ -93,18 +324,19 @@ struct DashboardView: View {
         leadingPadding: CGFloat,
         trailingPadding: CGFloat,
         isWideHero: Bool,
-        division: AdaptiveDivisionState
+        division: AdaptiveDivisionState,
+        onEnterCustomize: @escaping () -> Void
     ) -> some View {
         let now = Date()
         let festival = FestivalTheme.current(date: now)
         let vacation = festival == nil && isBreak ? FestivalTheme.vacation(date: now, currentWeek: app.currentWeek, totalWeeks: app.semesterTotalWeeks) : nil
         let plan = app.nextAgenda(now: now)
         let mascotClearance: CGFloat = {
-            if isWideHero { return 22 }
-            guard let plan else { return 118 }
-            if plan.entries.count > 2 { return 212 }
-            if plan.entries.count > 1 { return 188 }
-            return 146
+            if isWideHero || !showHeaderCourses { return 24 }
+            guard let plan else { return 126 }
+            if plan.entries.count > 2 { return 216 }
+            if plan.entries.count > 1 { return 190 }
+            return 150
         }()
         let mascotTrailing: CGFloat = isWideHero ? min(containerWidth * 0.44, 448) : 18
         let greetingSub = festival.map {
@@ -116,6 +348,8 @@ struct DashboardView: View {
             }
             return 24
         }()
+        // Align upper scenic height with Android: (target - 116).coerceAtLeast(160)
+        let upperScenicMinHeight = max(160, targetHeight - 116)
 
         return ZStack(alignment: .top) {
             headerBackground(
@@ -136,65 +370,66 @@ struct DashboardView: View {
                             }
                             #endif
                             Spacer()
-                            headerActions
+                            if !isCustomizing {
+                                headerActions(onEnterCustomize: onEnterCustomize)
+                            } else {
+                                Color.clear.frame(width: 96, height: 40)
+                            }
                         }
                         .padding(.top, topPadding)
 
                         Spacer(minLength: 16)
 
                         HStack(alignment: .bottom, spacing: foldGap) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(greetingSub)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.88))
-                                    .lineLimit(2)
-                                Text(festival?.label ?? L10n.t("概览", "Overview"))
-                                    .font(.system(size: 40, weight: .bold))
-                                    .foregroundStyle(.white)
-                                Text(L10n.headerDate(now))
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.86))
+                            if showHeaderGreeting {
+                                headerGreetingBlock(greetingSub: greetingSub, festival: festival, now: now, titleSize: 40)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Spacer(minLength: 0)
                             }
-                            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                            upcomingCoursePreview(plan: plan)
-                                .frame(maxWidth: min(420, containerWidth * 0.48))
+                            if showHeaderCourses {
+                                headerCourseBlock(plan: plan)
+                                    .frame(maxWidth: min(420, containerWidth * 0.48))
+                            }
                         }
                     }
                     .frame(maxWidth: 1240)
                     .frame(maxWidth: .infinity)
+                    .frame(minHeight: targetHeight, alignment: .top)
                 } else {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if app.showsDemoBanner {
-                            AppStatusBannerBar(compactPadding: true)
-                        }
-
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(greetingSub)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.88))
-                                    .lineLimit(2)
-                                Text(festival?.label ?? L10n.t("概览", "Overview"))
-                                    .font(.system(size: 38, weight: .bold))
-                                    .foregroundStyle(.white)
-                                Text(L10n.headerDate(now))
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.86))
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Top Scenic + Greeting section (matches Android's upper Box minHeight = target - 116)
+                        VStack(alignment: .leading, spacing: 14) {
+                            if app.showsDemoBanner {
+                                AppStatusBannerBar(compactPadding: true)
                             }
-                            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
 
-                            Spacer()
+                            HStack(alignment: .top, spacing: 8) {
+                                if showHeaderGreeting {
+                                    headerGreetingBlock(greetingSub: greetingSub, festival: festival, now: now, titleSize: 38)
+                                } else {
+                                    Spacer(minLength: 0)
+                                }
 
-                            headerActions
+                                Spacer(minLength: 8)
+
+                                if !isCustomizing {
+                                    headerActions(onEnterCustomize: onEnterCustomize)
+                                } else {
+                                    Color.clear.frame(width: 92, height: 40)
+                                }
+                            }
+
+                            Spacer(minLength: 24)
                         }
+                        .padding(.top, topPadding)
+                        .frame(minHeight: showHeaderCourses ? upperScenicMinHeight : targetHeight, alignment: .top)
 
-                        Spacer(minLength: 88)
-
-                        upcomingCoursePreview(plan: plan)
+                        if showHeaderCourses {
+                            headerCourseBlock(plan: plan)
+                        }
                     }
-                    .padding(.top, topPadding)
                 }
             }
             .padding(.leading, leadingPadding)
@@ -213,6 +448,76 @@ struct DashboardView: View {
         )
     }
 
+    private func headerGreetingBlock(greetingSub: String, festival: FestivalInfo?, now: Date, titleSize: CGFloat) -> some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(greetingSub)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(2)
+                Text(festival?.label ?? L10n.t("概览", "Overview"))
+                    .font(.system(size: titleSize, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(L10n.headerDate(now))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.86))
+            }
+            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+            .padding(isCustomizing ? 10 : 0)
+            .background {
+                if isCustomizing {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.black.opacity(0.16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(.white.opacity(0.36), lineWidth: 1)
+                        )
+                }
+            }
+
+            if isCustomizing {
+                removeBadgeButton(label: L10n.t("移除顶部概览文字", "Remove Overview Header")) {
+                    removeHeaderItem(.greeting)
+                }
+                .offset(x: 8, y: -8)
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+    }
+
+    private func headerCourseBlock(plan: UpcomingPlan?) -> some View {
+        ZStack(alignment: .topTrailing) {
+            upcomingCoursePreview(plan: plan)
+                .allowsHitTesting(!isCustomizing)
+                .overlay {
+                    if isCustomizing {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(.white.opacity(0.42), lineWidth: 1.2)
+                    }
+                }
+
+            if isCustomizing {
+                removeBadgeButton(label: L10n.t("移除课程表预告", "Remove Schedule Preview")) {
+                    removeHeaderItem(.courses)
+                }
+                .offset(x: 8, y: -8)
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+    }
+
+    private func removeBadgeButton(label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Color.red.opacity(0.92))
+                .shadow(color: .black.opacity(0.24), radius: 4, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
     @ViewBuilder
     private func headerBackground(
         now: Date,
@@ -221,7 +526,7 @@ struct DashboardView: View {
         mascotClearance: CGFloat,
         mascotTrailing: CGFloat
     ) -> some View {
-        if let cover = app.coverImage {
+        if app.landscapeTheme == .custom, let cover = app.coverImage {
             ZStack {
                 Image(uiImage: cover)
                     .resizable()
@@ -232,6 +537,8 @@ struct DashboardView: View {
                     endPoint: .bottom
                 )
             }
+        } else if festival == nil && vacation == nil && app.landscapeTheme.seedHex != nil {
+            LandscapeArtView(style: app.landscapeTheme, date: now)
         } else {
             ScenicLandscapeView(
                 date: now,
@@ -244,7 +551,7 @@ struct DashboardView: View {
         }
     }
 
-    private var headerActions: some View {
+    private func headerActions(onEnterCustomize: @escaping () -> Void) -> some View {
         HStack(spacing: 4) {
             Button {
                 Task {
@@ -268,11 +575,18 @@ struct DashboardView: View {
 
             Menu {
                 Button {
+                    showLandscapeThemes = true
+                } label: {
+                    Label(L10n.t("风景主题", "Scenic Themes"), systemImage: "mountain.2")
+                }
+
+                Button {
                     showPhotoPicker = true
                 } label: {
                     Label(app.coverImage == nil ? L10n.t("设置封面", "Set Cover") : L10n.t("更换封面", "Change Cover"), systemImage: "photo")
                 }
-                if app.coverImage != nil {
+
+                if app.coverImage != nil && app.landscapeTheme == .custom {
                     Toggle(isOn: $app.monetEnabled) {
                         Label(L10n.t("莫奈取色", "Dynamic Color"), systemImage: "paintpalette")
                     }
@@ -281,6 +595,14 @@ struct DashboardView: View {
                     } label: {
                         Label(L10n.t("恢复默认背景", "Reset Background"), systemImage: "arrow.counterclockwise")
                     }
+                }
+
+                Divider()
+
+                Button {
+                    onEnterCustomize()
+                } label: {
+                    Label(L10n.t("自定义主页", "Customize Home"), systemImage: "square.grid.2x2")
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -414,7 +736,7 @@ struct DashboardView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.black.opacity(app.coverImage == nil ? 0.16 : 0.30), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(.black.opacity(app.landscapeTheme == .custom && app.coverImage != nil ? 0.30 : 0.16), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -428,65 +750,205 @@ struct DashboardView: View {
             .background(.white.opacity(0.24), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
-    // MARK: - Adaptive Multi-Column Waterfall Bento Grid
+    // MARK: - Dynamic Customizable Waterfall Bento Grid
 
     private func waterfallGrid(availableWidth: CGFloat) -> some View {
-        let isThreeColumn = availableWidth >= 960
+        let columnCount = availableWidth >= 960 ? 3 : 2
         let spacing: CGFloat = horizontalSizeClass == .regular ? 14 : 12
-
-        return Group {
-            if isThreeColumn {
-                HStack(alignment: .top, spacing: spacing) {
-                    VStack(spacing: spacing) {
-                        gpaCard
-                        classroomCard
-                        scoresCard
-                        if let notice = app.notices.first { noticeCard(notice) }
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    VStack(spacing: spacing) {
-                        weekCard
-                        creditsCard
-                        moreToolsCard
-                        nekoHubCard
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    VStack(spacing: spacing) {
-                        examCard
-                        portalCard
-                        teachingProcessCard
-                        campusServicesCard
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .adaptiveReadableWidth(1240)
-            } else {
-                HStack(alignment: .top, spacing: spacing) {
-                    VStack(spacing: spacing) {
-                        gpaCard
-                        examCard
-                        classroomCard
-                        teachingProcessCard
-                        scoresCard
-                        if let notice = app.notices.first { noticeCard(notice) }
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    VStack(spacing: spacing) {
-                        weekCard
-                        portalCard
-                        creditsCard
-                        moreToolsCard
-                        nekoHubCard
-                        campusServicesCard
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .adaptiveReadableWidth(960)
+        let visibleCards = DashboardCardId.visibleOrder(
+            order: activeCardOrder,
+            hidden: activeHiddenItems,
+            hasLatestNotice: app.notices.first != nil
+        )
+        let columns: [[DashboardCardId]] = (0..<columnCount).map { col in
+            visibleCards.enumerated().compactMap { idx, card in
+                idx % columnCount == col ? card : nil
             }
         }
+
+        return HStack(alignment: .top, spacing: spacing) {
+            ForEach(0..<columnCount, id: \.self) { col in
+                VStack(spacing: spacing) {
+                    ForEach(columns[col]) { card in
+                        customizableBentoWrapper(card: card)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: visibleCards)
+        .adaptiveReadableWidth(columnCount == 3 ? 1240 : 960)
+    }
+
+    @ViewBuilder
+    private func customizableBentoWrapper(card: DashboardCardId) -> some View {
+        let cardContent = bentoCardView(for: card)
+        if isCustomizing {
+            ZStack(alignment: .topTrailing) {
+                cardContent
+                    .allowsHitTesting(false)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppMetrics.cardRadius, style: .continuous)
+                            .strokeBorder(
+                                draggingCard == card ? AppTheme.brand : Color.primary.opacity(0.14),
+                                lineWidth: draggingCard == card ? 2 : 1
+                            )
+                    )
+                    .scaleEffect(draggingCard == card ? 0.97 : 1.0)
+                    .opacity(draggingCard == card ? 0.72 : 1.0)
+
+                removeBadgeButton(label: L10n.isEnglish ? "Remove \(card.title)" : "移除\(card.title)") {
+                    removeCard(card)
+                }
+                .offset(x: 6, y: -6)
+            }
+            .draggable(card.key) {
+                cardContent
+                    .frame(width: 170)
+                    .opacity(0.92)
+                    .onAppear { draggingCard = card }
+            }
+            .dropDestination(for: String.self) { items, _ in
+                draggingCard = nil
+                guard let sourceKey = items.first,
+                      let sourceCard = DashboardCardId(rawValue: sourceKey),
+                      sourceCard != card else { return false }
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    draftCardOrder = DashboardCardId.move(draftCardOrder, from: sourceCard, to: card)
+                }
+                return true
+            } isTargeted: { targeted in
+                if targeted, let source = draggingCard, source != card {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        draftCardOrder = DashboardCardId.move(draftCardOrder, from: source, to: card)
+                    }
+                }
+            }
+        } else {
+            cardContent
+        }
+    }
+
+    @ViewBuilder
+    private func bentoCardView(for card: DashboardCardId) -> some View {
+        switch card {
+        case .gpa: gpaCard
+        case .week: weekCard
+        case .exam: examCard
+        case .portal: portalCard
+        case .classroom: classroomCard
+        case .credits: creditsCard
+        case .teachingProcess: teachingProcessCard
+        case .moreTools: moreToolsCard
+        case .scores: scoresCard
+        case .nekoHub: nekoHubCard
+        case .notice:
+            if let notice = app.notices.first {
+                noticeCard(notice)
+            }
+        case .campusServices: campusServicesCard
+        }
+    }
+
+    // MARK: - Component Library Bar & Sheet (Aligned with Android DashboardComponentLibrarySheet)
+
+    private var componentLibraryFloatingBar: some View {
+        Button {
+            showComponentLibrary = true
+        } label: {
+            HStack(spacing: 10) {
+                Text(L10n.t("组件库", "Components"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text("\(removedLibraryItems.count)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(AppTheme.brand, in: Capsule())
+                Spacer()
+                Text(L10n.t("点击展开恢复", "Tap to restore"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.up")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 520)
+    }
+
+    private var componentLibrarySheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(L10n.t("轻点已移除的组件即可恢复到概览页", "Tap a removed component to restore it to Overview"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    ForEach(removedLibraryItems) { item in
+                        Button {
+                            restoreLibraryItem(item)
+                        } label: {
+                            switch item {
+                            case .header(let headerId):
+                                HStack(spacing: 12) {
+                                    IconTile(
+                                        systemImage: headerId == .greeting ? "textformat" : "calendar.badge.clock",
+                                        tint: AppTheme.brand,
+                                        size: 40
+                                    )
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(headerId.label)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text(L10n.t("恢复到顶部风景区域", "Restore to top scenic header"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Label(L10n.t("恢复", "Restore"), systemImage: "plus.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(AppTheme.brand)
+                                }
+                                .padding(14)
+                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            case .card(let cardId):
+                                ZStack(alignment: .topTrailing) {
+                                    bentoCardView(for: cardId)
+                                        .allowsHitTesting(false)
+                                    Label(L10n.t("添加", "Add"), systemImage: "plus.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(AppTheme.brand, in: Capsule())
+                                        .padding(10)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding()
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(L10n.t("组件库", "Component Library"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.t("完成", "Done")) { showComponentLibrary = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 
     // MARK: - Individual Bento Cards
@@ -600,12 +1062,12 @@ struct DashboardView: View {
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(2)
                         if app.isLoggedIn && !app.isDemoMode && !app.sessionExpired && !app.isSyncing && !app.studentId.isEmpty && app.examScheduleOwner == app.studentId {
-                            if let overlap = ExamRoomReminder.overlap(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
-                                Label(overlap.label, systemImage:"calendar.badge.exclamationmark")
-                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
-                            } else if ExamRoomReminder.needed(app.exams, updated:app.examScheduleCheckedAt, failed:app.syncBannerIsError, now:Date()) {
-                                Label(L10n.t("有场考试还没写考场，出发前再核对。", "An exam room is not listed yet — double-check before leaving."), systemImage:"location.magnifyingglass")
-                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
+                            if let overlap = ExamRoomReminder.overlap(app.exams, updated: app.examScheduleCheckedAt, failed: app.syncBannerIsError, now: Date()) {
+                                Label(overlap.label, systemImage: "calendar.badge.exclamationmark")
+                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                            } else if ExamRoomReminder.needed(app.exams, updated: app.examScheduleCheckedAt, failed: app.syncBannerIsError, now: Date()) {
+                                Label(L10n.t("有场考试还没写考场，出发前再核对。", "An exam room is not listed yet — double-check before leaving."), systemImage: "location.magnifyingglass")
+                                    .font(.caption).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Text(next.location.isEmpty ? next.time : next.location)
@@ -863,6 +1325,238 @@ struct DashboardView: View {
         }
         let count = width * height
         return Color(red: Double(r / count) / 255, green: Double(g / count) / 255, blue: Double(b / count) / 255)
+    }
+}
+
+// MARK: - Header Height Resize Handle (Aligned with Android DashboardHeaderResizeHandle)
+
+private struct DashboardHeaderResizeHandleView: View {
+    let atMinBound: Bool
+    let atMaxBound: Bool
+    @Binding var isDragging: Bool
+    let onDragStart: () -> Void
+    let onDragDelta: (CGFloat) -> Void
+    let onDragEnd: () -> Void
+
+    @State private var lastTranslationY: CGFloat = 0
+    @State private var lastBoundHit: Int? = nil
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "chevron.up")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(isDragging ? AppTheme.brand : .secondary)
+                .opacity(atMinBound ? 0.28 : 0.85)
+
+            Capsule()
+                .fill(isDragging ? AppTheme.brand : Color.secondary.opacity(0.62))
+                .frame(width: isDragging ? 34 : 26, height: isDragging ? 4.5 : 3.8)
+
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(isDragging ? AppTheme.brand : .secondary)
+                .opacity(atMaxBound ? 0.28 : 0.85)
+        }
+        .padding(.horizontal, isDragging ? 14 : 11)
+        .frame(height: isDragging ? 26 : 22)
+        .background(
+            isDragging ? AppTheme.brand.opacity(0.18) : Color(.secondarySystemGroupedBackground),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(isDragging ? AppTheme.brand.opacity(0.55) : Color.secondary.opacity(0.28), lineWidth: 1)
+        )
+        .scaleEffect(isDragging ? 1.06 : 1.0)
+        .frame(width: 148, height: 34)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { value in
+                    if !isDragging {
+                        isDragging = true
+                        lastTranslationY = 0
+                        lastBoundHit = nil
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onDragStart()
+                    }
+                    let delta = value.translation.height - lastTranslationY
+                    lastTranslationY = value.translation.height
+                    if delta != 0 {
+                        onDragDelta(delta)
+                        let hit: Int? = (atMinBound && delta < 0) ? -1 : ((atMaxBound && delta > 0) ? 1 : nil)
+                        if let hit, hit != lastBoundHit {
+                            lastBoundHit = hit
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        } else if hit == nil {
+                            lastBoundHit = nil
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    lastTranslationY = 0
+                    lastBoundHit = nil
+                    onDragEnd()
+                }
+        )
+        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: isDragging)
+        .accessibilityLabel(L10n.t("拖动调整顶部风景高度", "Drag to resize scenic header height"))
+    }
+}
+
+// MARK: - Scenic Landscape Theme Picker Sheet (Aligned with Android LandscapeThemeSheet)
+
+private struct LandscapeThemeSheet: View {
+    @EnvironmentObject var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let onPickCover: () -> Void
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 12), count: horizontalSizeClass == .regular ? 4 : 2)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Custom Cover Card (first, matching Android)
+                    let customActive = app.landscapeTheme == .custom && app.coverImage != nil
+                    VStack(spacing: 0) {
+                        ZStack(alignment: .topTrailing) {
+                            Group {
+                                if let cover = app.coverImage {
+                                    Image(uiImage: cover)
+                                        .resizable()
+                                        .scaledToFill()
+                                } else {
+                                    VStack(spacing: 6) {
+                                        Image(systemName: "photo.badge.plus")
+                                            .font(.title2)
+                                            .foregroundStyle(AppTheme.brand)
+                                        Text(L10n.t("选择相册图片作为概览封面", "Choose a photo for the Overview cover"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Color(.tertiarySystemGroupedBackground))
+                                }
+                            }
+                            .frame(height: 108)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+
+                            if customActive {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.title3)
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, AppTheme.brand)
+                                    .padding(10)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if app.coverImage != nil {
+                                app.setLandscapeTheme(.custom)
+                            } else {
+                                onPickCover()
+                            }
+                        }
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(LandscapeTheme.custom.label)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(app.coverImage != nil ? L10n.t("已设置自定义图片封面", "Custom photo cover active") : L10n.t("点击选择图片", "Tap to choose photo"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(app.coverImage != nil ? L10n.t("更换封面", "Change") : L10n.t("设置封面", "Set Cover")) {
+                                onPickCover()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AppTheme.brand)
+                            .controlSize(.small)
+                        }
+                        .padding(12)
+                    }
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(customActive ? AppTheme.brand : Color.secondary.opacity(0.22), lineWidth: customActive ? 2 : 1)
+                    )
+
+                    // 2. Preset Scenic Landscapes
+                    Text(L10n.t("预设风景", "Preset Landscapes"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(LandscapeTheme.presets) { theme in
+                            let selected = app.landscapeTheme == theme
+                            Button {
+                                app.setLandscapeTheme(theme)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    ZStack(alignment: .topTrailing) {
+                                        Group {
+                                            if theme == .auto {
+                                                ScenicLandscapeView(date: Date(), isDark: false, mascotBottomPadding: 0)
+                                            } else {
+                                                LandscapeArtView(style: theme, darknessOverride: 0.12, dayOverride: 0.72)
+                                            }
+                                        }
+                                        .frame(height: 92)
+                                        .clipped()
+
+                                        if selected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.headline)
+                                                .symbolRenderingMode(.palette)
+                                                .foregroundStyle(.white, AppTheme.brand)
+                                                .padding(8)
+                                        }
+                                    }
+
+                                    HStack {
+                                        Text(theme.label)
+                                            .font(.subheadline.weight(selected ? .semibold : .medium))
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                        if theme == .auto {
+                                            Text(L10n.t("随时间变化", "Dynamic"))
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                }
+                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(selected ? AppTheme.brand : Color.secondary.opacity(0.20), lineWidth: selected ? 2 : 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding()
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(L10n.t("风景主题", "Scenic Themes"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.t("完成", "Done")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .adaptiveSheetSizing(.form)
     }
 }
 

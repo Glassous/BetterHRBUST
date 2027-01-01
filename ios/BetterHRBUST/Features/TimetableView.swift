@@ -1,9 +1,11 @@
 import SwiftUI
+import UIKit
 
 struct TimetableView: View {
     @EnvironmentObject var app: AppState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.tabBarPlacement) private var tabBarPlacement
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var showWeekPicker = false
     @State private var showOptions = false
@@ -13,7 +15,8 @@ struct TimetableView: View {
     @State private var selectedCell: TimetableCell?
     @State private var focusedDayCellID: String?
     @State private var selectedUnarranged: UnarrangedCourse?
-    @State private var selectedLessonIndex: Int = 0
+    @State private var lessonIndex: Int = 0
+    @State private var lessonUserBrowsed = false
     @State private var addRequest: AddCourseRequest?
     @State private var editRequest: EditCustomRequest?
     @State private var rescheduleRequest: RescheduleRequest?
@@ -54,6 +57,10 @@ struct TimetableView: View {
         return !isRegularWidth
     }
 
+    private var totalWeeks: Int {
+        max(1, app.semesterTotalWeeks)
+    }
+
     private var weekCells: [TimetableCell] {
         app.effectiveCells(week: app.selectedWeek)
     }
@@ -65,6 +72,49 @@ struct TimetableView: View {
         return app.selectedWeek == app.activeWeek
     }
 
+    private var dayPageBinding: Binding<Int> {
+        Binding(
+            get: {
+                let w = max(1, min(totalWeeks, app.selectedWeek))
+                let d = max(1, min(7, app.selectedDay))
+                return (w - 1) * 7 + (d - 1)
+            },
+            set: { newPage in
+                let clamped = max(0, min(totalWeeks * 7 - 1, newPage))
+                let newWeek = clamped / 7 + 1
+                let newDay = clamped % 7 + 1
+                if app.selectedWeek != newWeek { app.selectedWeek = newWeek }
+                if app.selectedDay != newDay { app.selectedDay = newDay }
+            }
+        )
+    }
+
+    private var lessonEntries: [LessonTimelineEntry] {
+        app.lessonTimeline(now: Date())
+    }
+
+    private var lessonInitialIndex: Int {
+        let entries = lessonEntries
+        guard !entries.isEmpty else { return 0 }
+        let isBreakWithNoExams = app.activeWeek == nil && app.upcomingExams.isEmpty &&
+            SchoolCalendar.currentSemester() != nil && SchoolCalendar.weekOn() == nil
+        return LessonTimelineBuilder.resolveInitialIndex(
+            entries: entries,
+            now: Date(),
+            currentWeekFallback: app.currentWeek,
+            forceHoliday: isBreakWithNoExams
+        )
+    }
+
+    private var effectiveLessonIndex: Int {
+        let entries = lessonEntries
+        guard !entries.isEmpty else { return 0 }
+        if !lessonUserBrowsed {
+            return min(max(0, lessonInitialIndex), entries.count - 1)
+        }
+        return min(max(0, lessonIndex), entries.count - 1)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             AppStatusBannerBar()
@@ -73,7 +123,7 @@ struct TimetableView: View {
                 controlBar
             }
 
-            if app.rescheduleMode {
+            if app.rescheduleMode && app.timetableViewMode != .lesson {
                 rescheduleBanner
             }
 
@@ -104,47 +154,65 @@ struct TimetableView: View {
         .navigationTitle(app.timetableViewMode == .lesson ? L10n.t("课表", "Schedule") : L10n.weekLabel(app.selectedWeek))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Button {
-                    showWeekPicker = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(L10n.weekLabel(app.selectedWeek))
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+            if app.timetableViewMode != .lesson {
+                ToolbarItem(placement: .principal) {
+                    Button {
+                        showWeekPicker = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(L10n.weekLabel(app.selectedWeek))
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(.tertiarySystemFill).opacity(0.7), in: Capsule())
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(.tertiarySystemFill).opacity(0.7), in: Capsule())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if app.activeWeek != nil && !atNow {
-                    Button(app.timetableViewMode == .day ? L10n.t("今天", "Today") : L10n.t("本周", "This Week")) {
-                        app.selectedWeek = app.currentWeek
-                        app.selectedDay = TimetableLogic.todayDayOfWeek()
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if app.activeWeek != nil && !atNow {
+                        Button(app.timetableViewMode == .day ? L10n.t("今天", "Today") : L10n.t("本周", "This Week")) {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                app.selectedWeek = app.currentWeek
+                                app.selectedDay = TimetableLogic.todayDayOfWeek()
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
                     }
-                    .font(.subheadline.weight(.semibold))
-                }
-                Button {
-                    openAddSheet(day: app.selectedDay, section: 1)
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(L10n.t("添加实验或自定义课程", "Add Lab or Custom Class"))
+                    Button {
+                        openAddSheet(day: app.selectedDay, section: 1)
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel(L10n.t("添加实验或自定义课程", "Add Lab or Custom Class"))
 
-                Button {
-                    optionsScope = app.timetableEditingScope
-                    restoreError = ""
-                    showOptions = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
+                    Button {
+                        optionsScope = app.timetableEditingScope
+                        restoreError = ""
+                        showOptions = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel(L10n.t("课表显示与工具", "Schedule Options"))
                 }
-                .accessibilityLabel(L10n.t("课表显示与工具", "Schedule Options"))
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if !lessonEntries.isEmpty && effectiveLessonIndex != lessonInitialIndex {
+                        Button {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                                lessonIndex = lessonInitialIndex
+                                lessonUserBrowsed = false
+                            }
+                        } label: {
+                            Text(L10n.t("回到本节", "Current"))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                }
             }
         }
         .refreshable {
@@ -163,8 +231,14 @@ struct TimetableView: View {
             }
             app.pendingTimetableJump = nil
         }
-        .onChange(of: app.timetableViewMode) { _, _ in
+        .onChange(of: app.timetableViewMode) { _, newMode in
             app.persistPreferences()
+            if newMode == .lesson {
+                app.rescheduleMode = false
+                pendingMove = nil
+                lessonUserBrowsed = false
+                lessonIndex = lessonInitialIndex
+            }
         }
         .onChange(of: app.activeTermScope) { _, _ in
             selectedCell = nil
@@ -172,9 +246,8 @@ struct TimetableView: View {
             selectedUnarranged = nil
             pendingMove = nil
             app.rescheduleMode = false
-        }
-        .onChange(of: app.selectedWeek) { _, _ in
-            selectedLessonIndex = 0
+            lessonUserBrowsed = false
+            lessonIndex = lessonInitialIndex
         }
         .sheet(isPresented: $showWeekPicker) {
             weekPickerSheet
@@ -264,13 +337,25 @@ struct TimetableView: View {
         if app.timetableViewMode == .day {
             let date = app.teachingCalendar.date(week: app.selectedWeek, day: app.selectedDay)
             let isToday = app.selectedWeek == app.activeWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
-            let count = weekCells.filter { $0.day == app.selectedDay && !$0.isMovedOut && !$0.isCancelled }.count
-            return "\(date.map { L10n.shortDate($0) } ?? "—") · \(isToday ? L10n.t("今天", "Today") : L10n.weekdayShort(app.selectedDay)) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("无课", "Free"))"
+            let active = weekCells.filter { $0.day == app.selectedDay && !$0.isMovedOut && !$0.isCancelled }
+            let examCount = active.filter(\.isExam).count
+            let classCount = active.count - examCount
+            let countLabel: String = {
+                if active.isEmpty { return L10n.t("无课", "Free") }
+                if examCount > 0 && classCount > 0 {
+                    return L10n.isEnglish ? "\(classCount) classes · \(examCount) exams" : "\(classCount) 节课 · \(examCount) 场考试"
+                }
+                if examCount > 0 {
+                    return L10n.isEnglish ? "\(examCount) exams" : "\(examCount) 场考试"
+                }
+                return L10n.isEnglish ? "\(classCount) classes" : "\(classCount) 节课"
+            }()
+            return "\(date.map { L10n.shortDate($0) } ?? "—") · \(isToday ? L10n.t("今天", "Today") : L10n.weekdayShort(app.selectedDay)) · \(countLabel)"
         } else {
             let month = app.teachingCalendar.monthTitle(week: app.selectedWeek)
             let weekTag = app.selectedWeek == app.activeWeek ? L10n.t("本周", "Current") : L10n.t("非本周", "Other Week")
             let count = weekCells.filter { !$0.isMovedOut && !$0.isCancelled }.count
-            return "\(month) · \(weekTag) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("本周无课", "No Classes"))"
+            return "\(month) · \(weekTag) · \(count > 0 ? (L10n.isEnglish ? "\(count) items" : "\(count) 项安排") : L10n.t("本周无课", "No Classes"))"
         }
     }
 
@@ -298,30 +383,41 @@ struct TimetableView: View {
         .background(AppTheme.amber.opacity(0.16))
     }
 
-    // MARK: - Week Grid View
+    // MARK: - Week Grid View (Horizontal Swipe + Full-Width Weekend Columns)
 
     private var weekGridContent: some View {
+        TabView(selection: $app.selectedWeek) {
+            ForEach(1...totalWeeks, id: \.self) { week in
+                weekGridPage(for: week)
+                    .tag(week)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    private func weekGridPage(for week: Int) -> some View {
+        let cells = app.effectiveCells(week: week)
         let days = TimetableLogic.resolveVisibleDays(
-            cells: weekCells,
-            week: app.selectedWeek,
+            cells: cells,
+            week: week,
             currentWeek: app.currentWeek,
             hideWeekend: app.hideWeekend,
             rescheduleMode: app.rescheduleMode
         )
         let todayDay = TimetableLogic.todayDayOfWeek()
-        let currentHighlight = app.selectedWeek == app.activeWeek ? TimetableLogic.currentSlotHighlight(mode: .combine) : nil
+        let currentHighlight = week == app.activeWeek ? TimetableLogic.currentSlotHighlight(mode: .combine) : nil
         let slots = app.sectionMode == .combine ? TimetableLogic.combineSlots : TimetableLogic.baseSlots
 
         return GeometryReader { geo in
             let isRegular = isRegularWidth
-            let timeAxisWidth: CGFloat = isRegular ? 46 : 32
-            let colSpacing: CGFloat = isRegular ? 5 : 3
-            let horizontalInset: CGFloat = isRegular ? 16 : 6
-            let cardInnerPad: CGFloat = isRegular ? 10 : 6
+            let isSevenCompact = !isRegular && days.count >= 7
+            let timeAxisWidth: CGFloat = isRegular ? 46 : (isSevenCompact ? 28 : 32)
+            let colSpacing: CGFloat = isRegular ? 5 : (isSevenCompact ? 2 : 3)
+            let horizontalInset: CGFloat = isRegular ? 16 : (isSevenCompact ? 4 : 6)
+            let cardInnerPad: CGFloat = isRegular ? 10 : (isSevenCompact ? 4 : 6)
             let availableForCols = geo.size.width - (horizontalInset + cardInnerPad) * 2 - timeAxisWidth - CGFloat(max(0, days.count)) * colSpacing
             let estimatedColWidth = availableForCols / CGFloat(max(1, days.count))
-            let needsHorizontalScroll = estimatedColWidth < 62
-            let showTeacher = !needsHorizontalScroll && estimatedColWidth >= 100
+            let showTeacher = estimatedColWidth >= 100
             let rowHeight: CGFloat = {
                 if app.sectionMode == .combine {
                     if isRegular {
@@ -334,39 +430,23 @@ struct TimetableView: View {
 
             ScrollView {
                 VStack(spacing: 12) {
-                    if app.timetable.cells.isEmpty && app.overrides.customCourses.isEmpty {
+                    if app.timetable.cells.isEmpty && app.overrides.customCourses.isEmpty && cells.isEmpty {
                         ContentUnavailableView(L10n.t("暂无课表数据", "No Schedule Data"), systemImage: "calendar", description: Text(L10n.t("下拉刷新同步教务课表，或点击右上角 + 添加课程", "Pull to refresh or tap + to add a custom class")))
                             .padding(.top, 60)
                     } else {
-                        Group {
-                            if needsHorizontalScroll {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    gridTable(
-                                        days: days,
-                                        slots: slots,
-                                        todayDay: todayDay,
-                                        currentHighlight: currentHighlight,
-                                        rowHeight: rowHeight,
-                                        fixedColWidth: 68,
-                                        timeAxisWidth: timeAxisWidth,
-                                        colSpacing: colSpacing,
-                                        showTeacher: false
-                                    )
-                                }
-                            } else {
-                                gridTable(
-                                    days: days,
-                                    slots: slots,
-                                    todayDay: todayDay,
-                                    currentHighlight: currentHighlight,
-                                    rowHeight: rowHeight,
-                                    fixedColWidth: nil,
-                                    timeAxisWidth: timeAxisWidth,
-                                    colSpacing: colSpacing,
-                                    showTeacher: showTeacher
-                                )
-                            }
-                        }
+                        gridTable(
+                            week: week,
+                            cells: cells,
+                            days: days,
+                            slots: slots,
+                            todayDay: todayDay,
+                            currentHighlight: currentHighlight,
+                            rowHeight: rowHeight,
+                            timeAxisWidth: timeAxisWidth,
+                            colSpacing: colSpacing,
+                            showTeacher: showTeacher,
+                            isDense: isSevenCompact
+                        )
                         .padding(cardInnerPad)
                         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .padding(.horizontal, horizontalInset)
@@ -385,34 +465,35 @@ struct TimetableView: View {
     }
 
     private func gridTable(
+        week: Int,
+        cells: [TimetableCell],
         days: [Int],
         slots: [TimeSlot],
         todayDay: Int,
         currentHighlight: CurrentSlotHighlight?,
         rowHeight: CGFloat,
-        fixedColWidth: CGFloat?,
         timeAxisWidth: CGFloat,
         colSpacing: CGFloat,
-        showTeacher: Bool
+        showTeacher: Bool,
+        isDense: Bool
     ) -> some View {
         VStack(spacing: isRegularWidth ? 6 : 5) {
             HStack(spacing: colSpacing) {
-                Text(app.teachingCalendar.monthTitle(week: app.selectedWeek))
-                    .font(.caption2.weight(.semibold))
+                Text(app.teachingCalendar.monthTitle(week: week))
+                    .font(.system(size: isDense ? 10 : 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: timeAxisWidth)
                 ForEach(days, id: \.self) { day in
-                    let isToday = app.selectedWeek == app.activeWeek && day == todayDay
+                    let isToday = week == app.activeWeek && day == todayDay
                     VStack(spacing: 1) {
-                        Text(TimetableLogic.dayNames[day - 1])
+                        Text(isDense ? TimetableLogic.dayShortNames[day - 1] : TimetableLogic.dayNames[day - 1])
                             .font(isRegularWidth ? .caption.weight(isToday ? .bold : .semibold) : .caption2.weight(isToday ? .bold : .medium))
-                        Text(app.teachingCalendar.dayLabel(week: app.selectedWeek, day: day))
-                            .font(.caption2)
+                        Text(app.teachingCalendar.dayLabel(week: week, day: day))
+                            .font(.system(size: isDense ? 9.5 : 10.5))
                             .foregroundStyle(isToday ? .white.opacity(0.9) : .secondary)
                     }
                     .foregroundStyle(isToday ? .white : .primary)
-                    .frame(width: fixedColWidth)
-                    .frame(maxWidth: fixedColWidth == nil ? .infinity : nil)
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, isRegularWidth ? 7 : 5)
                     .background(isToday ? AppTheme.brand : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
@@ -426,31 +507,32 @@ struct TimetableView: View {
                         Text("\(slot.period)")
                             .font((isRegularWidth ? Font.caption : Font.caption2).bold())
                             .foregroundStyle(isCurrentPeriod ? .white : .primary)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, isDense ? 3 : 5)
                             .padding(.vertical, 1)
                             .background(isCurrentPeriod ? AppTheme.brand : Color.clear, in: Capsule())
                         Text(slot.start)
-                            .font(.system(size: isRegularWidth ? 10 : 8.5))
+                            .font(.system(size: isRegularWidth ? 10 : (isDense ? 7.5 : 8.5)))
                             .foregroundStyle(.secondary)
                         if app.sectionMode == .combine {
                             Text(slot.end)
-                                .font(.system(size: isRegularWidth ? 10 : 8.5))
+                                .font(.system(size: isRegularWidth ? 10 : (isDense ? 7.5 : 8.5)))
                                 .foregroundStyle(.tertiary)
                         }
                     }
                     .frame(width: timeAxisWidth, height: rowHeight, alignment: .center)
 
                     ForEach(days, id: \.self) { day in
-                        let isTodayCol = app.selectedWeek == app.activeWeek && day == todayDay
-                        let matches = weekCells.filter { $0.day == day && $0.sectionIndex == combineSection }
+                        let isTodayCol = week == app.activeWeek && day == todayDay
+                        let matches = cells.filter { $0.day == day && $0.sectionIndex == combineSection }
                         gridCell(
+                            week: week,
                             matches: matches,
                             day: day,
                             section: combineSection,
                             height: rowHeight,
                             isTodayCol: isTodayCol,
-                            fixedColWidth: fixedColWidth,
-                            showTeacher: showTeacher
+                            showTeacher: showTeacher,
+                            isDense: isDense
                         )
                     }
                 }
@@ -459,21 +541,22 @@ struct TimetableView: View {
     }
 
     private func gridCell(
+        week: Int,
         matches: [TimetableCell],
         day: Int,
         section: Int,
         height: CGFloat,
         isTodayCol: Bool,
-        fixedColWidth: CGFloat?,
-        showTeacher: Bool
+        showTeacher: Bool,
+        isDense: Bool
     ) -> some View {
         let activeMatches = matches.filter { !$0.isMovedOut }
         return ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: isDense ? 8 : 10, style: .continuous)
                 .fill(isTodayCol ? AppTheme.brand.opacity(0.06) : Color(.tertiarySystemGroupedBackground).opacity(0.65))
                 .overlay {
                     if app.rescheduleMode && pendingMove != nil && activeMatches.isEmpty {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: isDense ? 8 : 10, style: .continuous)
                             .strokeBorder(AppTheme.brand.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     }
                 }
@@ -489,16 +572,17 @@ struct TimetableView: View {
                     ForEach(matches.prefix(2)) { cell in
                         courseGridCard(
                             cell,
+                            week: week,
                             compact: matches.count > 1 || app.sectionMode == .base,
-                            showTeacher: showTeacher
+                            showTeacher: showTeacher,
+                            isDense: isDense
                         )
                     }
                 }
                 .padding(1)
             }
         }
-        .frame(width: fixedColWidth)
-        .frame(maxWidth: fixedColWidth == nil ? .infinity : nil)
+        .frame(maxWidth: .infinity)
         .frame(height: height)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -511,56 +595,56 @@ struct TimetableView: View {
         }
     }
 
-    private func courseGridCard(_ cell: TimetableCell, compact: Bool, showTeacher: Bool) -> some View {
-        let isWeekActive = cell.isCustomCourse || cell.isRescheduled || TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: app.selectedWeek)
+    private func courseGridCard(_ cell: TimetableCell, week: Int, compact: Bool, showTeacher: Bool, isDense: Bool) -> some View {
+        let isWeekActive = cell.isExam || cell.isCustomCourse || cell.isRescheduled || TimetableLogic.isCourseActiveInWeek(cell.weeks, targetWeek: week)
         let isSelectedForMove = pendingMove?.id == cell.id
-        let baseColor = AppTheme.courseColor(cell.courseName)
+        let baseColor = cell.isExam ? Color.orange : AppTheme.courseColor(cell.courseName)
 
         return Group {
             if cell.isMovedOut {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.t("已调出", "Moved"))
-                        .font(.system(size: 8.5, weight: .semibold))
+                        .font(.system(size: isDense ? 7.5 : 8.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(cell.courseName)
-                        .font(.system(size: showTeacher ? 11 : 10, weight: .medium))
+                        .font(.system(size: showTeacher ? 11 : (isDense ? 9 : 10), weight: .medium))
                         .strikethrough()
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     if !compact && !cell.movedToLabel.isEmpty {
                         Text("→ \(cell.movedToLabel)")
-                            .font(.system(size: 8.5))
+                            .font(.system(size: isDense ? 7.5 : 8.5))
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
                 }
-                .padding(showTeacher ? 7 : 5)
+                .padding(showTeacher ? 7 : (isDense ? 3.5 : 5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color(.tertiarySystemFill).opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Color(.tertiarySystemFill).opacity(0.55), in: RoundedRectangle(cornerRadius: isDense ? 7 : 9, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: isDense ? 7 : 9, style: .continuous)
                         .strokeBorder(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 )
             } else {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: isDense ? 1.5 : 2) {
                     if !compact, let badge = cellBadge(cell, isWeekActive: isWeekActive) {
                         Text(badge)
-                            .font(.system(size: showTeacher ? 9.5 : 8.5, weight: .bold))
-                            .padding(.horizontal, 5)
+                            .font(.system(size: showTeacher ? 9.5 : (isDense ? 7.5 : 8.5), weight: .bold))
+                            .padding(.horizontal, isDense ? 3.5 : 5)
                             .padding(.vertical, 1)
                             .background(.white.opacity(0.24), in: Capsule())
                     }
                     Text(cell.courseName)
-                        .font(.system(size: compact ? (showTeacher ? 10.5 : 9.5) : (showTeacher ? 12.5 : 11), weight: .bold))
+                        .font(.system(size: compact ? (showTeacher ? 10.5 : (isDense ? 8.5 : 9.5)) : (showTeacher ? 12.5 : (isDense ? 9.5 : 11)), weight: .bold))
                         .lineLimit(compact ? 2 : 3)
-                        .minimumScaleFactor(0.86)
+                        .minimumScaleFactor(0.76)
                     if !compact {
                         Spacer(minLength: 1)
-                        Text(cell.location.ifEmpty(L10n.t("待定", "TBD")))
-                            .font(.system(size: showTeacher ? 10.5 : 9.5, weight: .medium))
+                        Text(cell.location.ifEmpty(cell.isExam ? L10n.t("考场待定", "Room TBD") : L10n.t("待定", "TBD")))
+                            .font(.system(size: showTeacher ? 10.5 : (isDense ? 8 : 9.5), weight: .medium))
                             .opacity(0.94)
                             .lineLimit(2)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.78)
                         if showTeacher && !cell.teacher.isEmpty {
                             Text(cell.teacher)
                                 .font(.system(size: 9.5))
@@ -569,14 +653,17 @@ struct TimetableView: View {
                         }
                     }
                 }
-                .padding(showTeacher ? 7 : 5)
+                .padding(showTeacher ? 7 : (isDense ? 3.5 : 5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(baseColor.opacity((isWeekActive && !cell.isCancelled) ? 0.88 : 0.36), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(baseColor.opacity((isWeekActive && !cell.isCancelled) ? 0.88 : 0.36), in: RoundedRectangle(cornerRadius: isDense ? 7 : 9, style: .continuous))
                 .foregroundStyle((isWeekActive && !cell.isCancelled) ? .white : .primary)
                 .overlay {
                     if isSelectedForMove {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(isSelectedForMove ? AppTheme.brand : Color.white.opacity(0.85), lineWidth: 2)
+                        RoundedRectangle(cornerRadius: isDense ? 7 : 9, style: .continuous)
+                            .strokeBorder(AppTheme.brand, lineWidth: 2)
+                    } else if cell.isExam {
+                        RoundedRectangle(cornerRadius: isDense ? 7 : 9, style: .continuous)
+                            .strokeBorder(.white.opacity(0.55), lineWidth: 1.2)
                     }
                 }
             }
@@ -590,7 +677,7 @@ struct TimetableView: View {
                         rescheduleRequest = RescheduleRequest(cell: moveSource, presetDay: cell.day, presetSection: cell.sectionIndex, expectedScope: app.timetableEditingScope)
                         pendingMove = nil
                     }
-                } else if !cell.isMovedOut && !cell.isCustomCourse && !cell.isCancelled {
+                } else if !cell.isExam && !cell.isMovedOut && !cell.isCustomCourse && !cell.isCancelled {
                     pendingMove = cell
                 } else {
                     selectedCell = cell
@@ -624,7 +711,7 @@ struct TimetableView: View {
         return nil
     }
 
-    // MARK: - Day Agenda View
+    // MARK: - Day Agenda View (Horizontal Swipe Across Days & Weeks)
 
     private var dayStrip: some View {
         let todayDay = TimetableLogic.todayDayOfWeek()
@@ -634,7 +721,9 @@ struct TimetableView: View {
                 let isToday = app.selectedWeek == app.activeWeek && day == todayDay
                 let hasClass = weekCells.contains { $0.day == day && !$0.isMovedOut && !$0.isCancelled }
                 Button {
-                    app.selectedDay = day
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        app.selectedDay = day
+                    }
                 } label: {
                     VStack(spacing: 3) {
                         Text(TimetableLogic.dayShortNames[day - 1])
@@ -659,10 +748,29 @@ struct TimetableView: View {
     }
 
     private var dayAgendaContent: some View {
-        let dayCells = weekCells.filter { $0.day == app.selectedDay }.sorted { $0.sectionIndex < $1.sectionIndex }
+        TabView(selection: dayPageBinding) {
+            ForEach(0..<(totalWeeks * 7), id: \.self) { page in
+                let week = page / 7 + 1
+                let day = page % 7 + 1
+                dayAgendaPage(week: week, day: day)
+                    .tag(page)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    private func dayAgendaPage(week: Int, day: Int) -> some View {
+        let dayCells = app.effectiveCells(week: week)
+            .filter { $0.day == day }
+            .sorted { a, b in
+                let aMin = TimetableLogic.minutes(from: TimetableLogic.slotTimeRange(for: a).start) ?? (a.sectionIndex * 100)
+                let bMin = TimetableLogic.minutes(from: TimetableLogic.slotTimeRange(for: b).start) ?? (b.sectionIndex * 100)
+                if aMin != bMin { return aMin < bMin }
+                return a.sectionIndex < b.sectionIndex
+            }
         let activeCount = dayCells.filter { !$0.isMovedOut && !$0.isCancelled }.count
-        let date = app.teachingCalendar.date(week: app.selectedWeek, day: app.selectedDay)
-        let isToday = app.selectedWeek == app.activeWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
+        let date = app.teachingCalendar.date(week: week, day: day)
+        let isToday = week == app.activeWeek && day == TimetableLogic.todayDayOfWeek()
 
         return GeometryReader { geo in
             let reserved = geo.adaptiveReservedMetrics()
@@ -676,6 +784,8 @@ struct TimetableView: View {
                     secondaryFixedWidth: geo.size.width >= 980 ? 390 : 330
                 ) {
                     dayTimelineScroll(
+                        week: week,
+                        day: day,
                         dayCells: dayCells,
                         activeCount: activeCount,
                         date: date,
@@ -683,11 +793,13 @@ struct TimetableView: View {
                         showsCompanion: true
                     )
                 } secondary: {
-                    dayDetailCompanionPane(dayCells: dayCells, activeCount: activeCount)
+                    dayDetailCompanionPane(week: week, dayCells: dayCells, activeCount: activeCount)
                 }
                 .padding(.horizontal, 12)
             } else {
                 dayTimelineScroll(
+                    week: week,
+                    day: day,
                     dayCells: dayCells,
                     activeCount: activeCount,
                     date: date,
@@ -699,24 +811,40 @@ struct TimetableView: View {
     }
 
     private func dayTimelineScroll(
+        week: Int,
+        day: Int,
         dayCells: [TimetableCell],
         activeCount: Int,
         date: Date?,
         isToday: Bool,
         showsCompanion: Bool
     ) -> some View {
-        ScrollView {
+        let activeCells = dayCells.filter { !$0.isMovedOut && !$0.isCancelled }
+        let examCount = activeCells.filter(\.isExam).count
+        let classCount = activeCells.count - examCount
+        let summaryText: String = {
+            if activeCount == 0 { return L10n.t("全天空闲，适合自习或休息", "No classes today — free for study or rest") }
+            if examCount > 0 && classCount > 0 {
+                return L10n.isEnglish ? "\(classCount) classes · \(examCount) exams" : "共 \(classCount) 节课程 · \(examCount) 场考试"
+            }
+            if examCount > 0 {
+                return L10n.isEnglish ? "\(examCount) exams scheduled" : "共 \(examCount) 场考试"
+            }
+            return L10n.isEnglish ? "\(classCount) classes · ~\(classCount * 2) hrs" : "共 \(classCount) 节课程 · 约 \(classCount * 2) 学时"
+        }()
+
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text("\(date.map { L10n.shortDate($0) } ?? "—") · \(L10n.weekdayShort(app.selectedDay))")
+                            Text("\(date.map { L10n.shortDate($0) } ?? "—") · \(L10n.weekdayShort(day))")
                                 .font(.headline)
                             if isToday {
                                 StatusPill(text: L10n.t("今天", "Today"), color: AppTheme.brand)
                             }
                         }
-                        Text(activeCount == 0 ? L10n.t("全天空闲，适合自习或休息", "No classes today — free for study or rest") : (L10n.isEnglish ? "\(activeCount) classes · ~\(activeCount * 2) hrs" : "共 \(activeCount) 节课程 · 约 \(activeCount * 2) 学时"))
+                        Text(summaryText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -724,7 +852,7 @@ struct TimetableView: View {
                     Button {
                         let used = Set(dayCells.map(\.sectionIndex))
                         let freeSlot = (1...6).first { !used.contains($0) } ?? 1
-                        openAddSheet(day: app.selectedDay, section: freeSlot)
+                        openAddSheet(day: day, section: freeSlot)
                     } label: {
                         Label(L10n.t("添加", "Add"), systemImage: "plus")
                     }
@@ -743,7 +871,7 @@ struct TimetableView: View {
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                             Button(L10n.t("添加实验 / 个人日程", "Add Lab / Event")) {
-                                openAddSheet(day: app.selectedDay, section: 1)
+                                openAddSheet(day: day, section: 1)
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -752,7 +880,7 @@ struct TimetableView: View {
                     }
                 } else {
                     ForEach(Array(dayCells.enumerated()), id: \.element.id) { index, cell in
-                        dayTimelineRow(cell: cell, isLast: index == dayCells.count - 1, showsCompanion: showsCompanion)
+                        dayTimelineRow(week: week, cell: cell, isLast: index == dayCells.count - 1, showsCompanion: showsCompanion)
                     }
                 }
 
@@ -766,13 +894,13 @@ struct TimetableView: View {
     }
 
     @ViewBuilder
-    private func dayDetailCompanionPane(dayCells: [TimetableCell], activeCount: Int) -> some View {
+    private func dayDetailCompanionPane(week: Int, dayCells: [TimetableCell], activeCount: Int) -> some View {
         let focusedCell = dayCells.first(where: { $0.id == focusedDayCellID }) ?? dayCells.first
         if let cell = focusedCell {
             VStack(spacing: 0) {
                 CourseDetailContent(
                     cell: cell,
-                    week: app.selectedWeek,
+                    week: week,
                     onClose: { focusedDayCellID = nil },
                     onEditCustom: { entry in
                         editRequest = EditCustomRequest(entry: entry, expectedScope: app.timetableEditingScope)
@@ -806,20 +934,22 @@ struct TimetableView: View {
         }
     }
 
-    private func dayTimelineRow(cell: TimetableCell, isLast: Bool, showsCompanion: Bool) -> some View {
+    private func dayTimelineRow(week: Int, cell: TimetableCell, isLast: Bool, showsCompanion: Bool) -> some View {
         let range = TimetableLogic.slotTimeRange(for: cell)
-        let status = app.teachingCalendar.status(for: cell, week: app.selectedWeek)
-        let color = AppTheme.courseColor(cell.courseName)
+        let status = app.teachingCalendar.status(for: cell, week: week)
+        let color = cell.isExam ? Color.orange : AppTheme.courseColor(cell.courseName)
 
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(range.start)
+                Text(cell.isExam && cell.customStartTime.isEmpty ? L10n.t("待定", "TBD") : range.start)
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(status.isOngoing ? AppTheme.brand : .primary)
-                Text(range.end)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Text(L10n.blockLabel(cell.sectionIndex))
+                if !(cell.isExam && cell.customEndTime.isEmpty) {
+                    Text(range.end)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Text(cell.isExam ? L10n.t("考试", "Exam") : L10n.blockLabel(cell.sectionIndex))
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }
@@ -856,7 +986,7 @@ struct TimetableView: View {
                             } else if cell.isCancelled {
                                 StatusPill(text: L10n.t("已停课", "Cancelled"), color: .red)
                             } else if status.isOngoing {
-                                StatusPill(text: L10n.t("上课中", "Ongoing"), color: AppTheme.brand)
+                                StatusPill(text: cell.isExam ? L10n.t("考试中", "Exam") : L10n.t("上课中", "Ongoing"), color: AppTheme.brand)
                             } else if let badge = cellBadge(cell, isWeekActive: true) {
                                 StatusPill(text: badge, color: color)
                             }
@@ -867,7 +997,7 @@ struct TimetableView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             HStack(spacing: 12) {
-                                Label(cell.location.ifEmpty(L10n.t("地点待定", "Room TBD")), systemImage: "mappin.and.ellipse")
+                                Label(cell.location.ifEmpty(cell.isExam ? L10n.t("考场待定", "Room TBD") : L10n.t("地点待定", "Room TBD")), systemImage: "mappin.and.ellipse")
                                 if !cell.teacher.isEmpty {
                                     Label(cell.teacher, systemImage: "person")
                                 }
@@ -888,31 +1018,35 @@ struct TimetableView: View {
         }
     }
 
-    // MARK: - Lesson Deck View (Aligned with Android LessonCourseCard + Wide Split Queue)
+    // MARK: - Redesigned Unified All-Weeks + Exams Lesson Deck View (Aligned with Android)
 
     private var lessonDeckContent: some View {
-        let cells = weekCells.filter { !$0.isMovedOut }.sorted { ($0.day, $0.sectionIndex) < ($1.day, $1.sectionIndex) }
-        let month = Calendar.current.component(.month, from: Date())
-        let holidayKind: VacationKind = (month >= 5 && month <= 9) ? .summer : .winter
+        let entries = lessonEntries
+        let initialIdx = lessonInitialIndex
+        let currentIdx = effectiveLessonIndex
 
         return GeometryReader { geo in
             let reserved = geo.adaptiveReservedMetrics()
             let useSplit = (isRegularWidth && geo.size.width >= 740) || reserved.hasActiveDivision
 
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
                     ForEach(TimetableViewMode.allCases) { mode in
                         Text(mode.label).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: isRegularWidth ? 320 : .infinity)
+                .frame(maxWidth: isRegularWidth ? 280 : 220)
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.top, 6)
 
-                if cells.isEmpty {
-                    ContentUnavailableView(L10n.t("本周暂无课程", "No Classes This Week"), systemImage: "sparkles", description: Text(L10n.t("好好休息，或切换其他教学周查看", "Take a break or switch to another teaching week")))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if entries.isEmpty {
+                    ContentUnavailableView(
+                        L10n.t("本学期暂无排课", "No Classes This Term"),
+                        systemImage: "sparkles",
+                        description: Text(L10n.t("切回周/日视图可下拉刷新课表", "Switch to Week or Day view and pull to refresh"))
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if useSplit {
                     AdaptiveSplitArrangement(
                         spacing: 16,
@@ -920,268 +1054,134 @@ struct TimetableView: View {
                         hasActiveDivision: reserved.hasActiveDivision,
                         secondaryFixedWidth: geo.size.width >= 1000 ? 340 : 290
                     ) {
-                        lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
-                            .frame(maxWidth: 540)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        LessonDeckStackView(
+                            entries: entries,
+                            currentIndex: currentIdx,
+                            currentWeek: app.currentWeek,
+                            isDark: colorScheme == .dark,
+                            bottomSafePadding: hasBottomTabBar ? 96 : 24,
+                            onIndexChange: { next in
+                                lessonIndex = next
+                                lessonUserBrowsed = (next != initialIdx)
+                            }
+                        )
                     } secondary: {
-                        lessonDeckQueuePane(cells: cells)
+                        lessonTimelineQueuePane(entries: entries, currentIndex: currentIdx, initialIndex: initialIdx)
                     }
                     .padding(.horizontal, 16)
                 } else {
-                    lessonDeckPager(cells: cells, holidayKind: holidayKind, bottomPadding: hasBottomTabBar ? 108 : 28)
-                        .frame(maxWidth: 540)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    LessonDeckStackView(
+                        entries: entries,
+                        currentIndex: currentIdx,
+                        currentWeek: app.currentWeek,
+                        isDark: colorScheme == .dark,
+                        bottomSafePadding: hasBottomTabBar ? 96 : 24,
+                        onIndexChange: { next in
+                            lessonIndex = next
+                            lessonUserBrowsed = (next != initialIdx)
+                        }
+                    )
                 }
             }
         }
     }
 
-    private func lessonDeckPager(cells: [TimetableCell], holidayKind: VacationKind, bottomPadding: CGFloat) -> some View {
-        TabView(selection: $selectedLessonIndex) {
-            ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                lessonCard(cell, isNext: idx == 0)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, bottomPadding)
-                    .tag(idx)
+    private func lessonTimelineQueuePane(entries: [LessonTimelineEntry], currentIndex: Int, initialIndex: Int) -> some View {
+        let now = Date()
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(L10n.t("全学期课程与考试", "Full Term Timeline"))
+                            .font(.headline)
+                        Spacer()
+                        StatusPill(text: L10n.isEnglish ? "\(entries.count)" : "\(entries.count) 张", color: AppTheme.brand)
+                    }
+                    .padding(.horizontal, 4)
+
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                        let isSelected = currentIndex == idx
+                        Button {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                                lessonIndex = idx
+                                lessonUserBrowsed = (idx != initialIndex)
+                            }
+                        } label: {
+                            switch entry {
+                            case .lesson(let lesson):
+                                let color = lesson.cell.isExam ? Color.orange : AppTheme.courseColor(lesson.cell.courseName)
+                                let state = LessonTimelineBuilder.temporalState(of: lesson, now: now, currentWeekFallback: app.currentWeek)
+                                HStack(spacing: 10) {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(color)
+                                        .frame(width: 4, height: 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(lesson.cell.courseName)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                            if lesson.cell.isExam {
+                                                StatusPill(text: L10n.t("考试", "Exam"), color: .orange)
+                                            }
+                                        }
+                                        Text("\(L10n.weekLabel(lesson.week)) · \(L10n.weekdayShort(lesson.cell.day)) · \(lesson.displayTimeRange)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(AppTheme.brand)
+                                    } else if state == .ongoing {
+                                        Circle().fill(AppTheme.brand).frame(width: 7, height: 7)
+                                    }
+                                }
+                                .padding(12)
+                                .background(
+                                    isSelected ? AppTheme.brand.opacity(0.14) : Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                                .opacity(state == .past && !isSelected ? 0.65 : 1)
+                            case .holiday(let holiday):
+                                HStack(spacing: 10) {
+                                    IconTile(systemImage: holiday.isWinterHoliday ? "snowflake" : "sun.max.fill", tint: .teal, size: 32)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(holiday.isWinterHoliday ? L10n.t("寒假快乐", "Happy Winter Break") : L10n.t("暑假快乐", "Happy Summer Break"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text(L10n.isEnglish ? "\(holiday.totalLessons) classes · \(holiday.totalExams) exams" : "共 \(holiday.totalLessons) 节课 · \(holiday.totalExams) 场考试")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(AppTheme.brand)
+                                    }
+                                }
+                                .padding(12)
+                                .background(
+                                    isSelected ? AppTheme.brand.opacity(0.14) : Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .id(idx)
+                    }
+                }
+                .padding(.vertical, 10)
+                .adaptiveScrollBottomPadding(compact: 108, regular: 28)
             }
-            lessonHolidayCard(kind: holidayKind)
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, bottomPadding)
-                .tag(cells.count)
-        }
-        .tabViewStyle(.page(indexDisplayMode: .automatic))
-    }
-
-    private func lessonDeckQueuePane(cells: [TimetableCell]) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(L10n.t("本周课程队列", "This Week's Classes"))
-                        .font(.headline)
-                    Spacer()
-                    StatusPill(text: L10n.isEnglish ? "\(cells.count)" : "\(cells.count) 节", color: AppTheme.brand)
-                }
-                .padding(.horizontal, 4)
-
-                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                    let range = TimetableLogic.slotTimeRange(for: cell)
-                    let isSelected = selectedLessonIndex == idx
-                    let color = AppTheme.courseColor(cell.courseName)
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedLessonIndex = idx
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(color)
-                                .frame(width: 4, height: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(cell.courseName)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Text("\(L10n.weekdayShort(cell.day)) · \(range.start)–\(range.end) · \(cell.location.ifEmpty(L10n.t("待定", "TBD")))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-                        .padding(12)
-                        .background(
-                            isSelected ? AppTheme.brand.opacity(0.14) : Color(.secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+            .onAppear {
+                proxy.scrollTo(currentIndex, anchor: .center)
             }
-            .padding(.vertical, 10)
-            .adaptiveScrollBottomPadding(compact: 108, regular: 28)
-        }
-    }
-
-    private func lessonCard(_ cell: TimetableCell, isNext: Bool) -> some View {
-        let range = TimetableLogic.slotTimeRange(for: cell)
-        let status = app.teachingCalendar.status(for: cell, week: app.selectedWeek)
-        let date = app.teachingCalendar.date(week: app.selectedWeek, day: cell.day)
-        let color = AppTheme.courseColor(cell.courseName)
-        let statusText: String = {
-            if cell.isCancelled { return L10n.t("已停课", "Cancelled") }
-            if date == nil { return status.label }
-            if status.isOngoing { return cell.isExam ? L10n.t("考试进行中", "Exam Ongoing") : L10n.t("正在上课", "In Class") }
-            if !status.isFinished && isNext { return cell.isExam ? L10n.t("下场考试", "Next Exam") : L10n.t("下节课", "Next Class") }
-            if !status.isFinished { return cell.isExam ? L10n.t("后续考试", "Later Exam") : L10n.t("后续课程", "Later Class") }
-            return cell.isExam ? L10n.t("考试已结束", "Exam Done") : L10n.t("已结束", "Done")
-        }()
-        let titleSize: CGFloat = {
-            let len = cell.courseName.count
-            if len <= 6 { return 40 }
-            if len <= 10 { return 36 }
-            if len <= 15 { return 32 }
-            if len <= 22 { return 28 }
-            return 24
-        }()
-        let scheduleHeader = "\(L10n.weekLabel(app.selectedWeek)) · \(L10n.weekdayShort(cell.day)) · \(date.map { L10n.shortDate($0) } ?? "—")"
-
-        return Button {
-            selectedCell = cell
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                // Top: status + kind + week/date + oversized course name
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        HStack(spacing: 5) {
-                            if status.isOngoing {
-                                Circle().fill(.white).frame(width: 6, height: 6)
-                            }
-                            Text(statusText)
-                                .font(.caption.weight(.bold))
-                        }
-                        .foregroundStyle(status.isOngoing ? .white : color)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(status.isOngoing ? color : color.opacity(0.16), in: Capsule())
-
-                        if let badge = cellBadge(cell, isWeekActive: true) {
-                            Text(badge)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(color)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(color.opacity(0.22), in: Capsule())
-                        }
-
-                        Spacer(minLength: 4)
-
-                        Text(scheduleHeader)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Text(cell.courseName)
-                        .font(.system(size: titleSize, weight: .heavy))
-                        .foregroundStyle(.primary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 20)
-
-                // Middle: oversized time + section + location + teacher
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(range.start) - \(range.end)")
-                            .font(.system(size: 32, weight: .black, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                        Text(cell.isExam ? cell.examProperty.ifEmpty(L10n.t("考试安排", "Exam")) : (cell.customTimeText.isEmpty ? L10n.blockLabel(cell.sectionIndex) : cell.sectionLabel.ifEmpty(L10n.t("自定义时段", "Custom Time"))))
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "mappin.and.ellipse")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(color)
-                            Text(cell.location.ifEmpty(cell.isExam ? L10n.t("考场待定", "Room TBD") : L10n.t("地点待定", "Room TBD")))
-                                .font(.title3.bold())
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-                        }
-                        HStack(spacing: 8) {
-                            Image(systemName: "person.fill")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Text(cell.teacher.ifEmpty("—"))
-                                .font(.headline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 20)
-
-                // Bottom: embedded metadata chips (no divider, matching Android)
-                VStack(alignment: .leading, spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            if !cell.weeks.isEmpty {
-                                lessonMetaChip(icon: "calendar", text: cell.weeks)
-                            }
-                            if let credit = cell.credit, !cell.isCustomCourse {
-                                lessonMetaChip(icon: "graduationcap", text: L10n.creditsLabel(credit))
-                            }
-                            if !cell.hoursType.isEmpty {
-                                lessonMetaChip(icon: "tag", text: cell.hoursType == "实验" ? L10n.t("实验", "Lab") : (cell.hoursType == "自定" ? L10n.t("自定", "Custom") : cell.hoursType))
-                            }
-                        }
-                    }
-
-                    if cell.isRescheduled && !cell.originSummary.isEmpty {
-                        Label(L10n.isEnglish ? "Original: \(cell.originSummary)" : "原排课：\(cell.originSummary)", systemImage: "arrow.left.arrow.right")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    if !cell.note.isEmpty {
-                        Label(L10n.isEnglish ? "Note: \(cell.note)" : "备注：\(cell.note)", systemImage: "note.text")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            .onChange(of: currentIndex) { _, target in
+                withAnimation { proxy.scrollTo(target, anchor: .center) }
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .strokeBorder(status.isOngoing ? color : color.opacity(0.24), lineWidth: status.isOngoing ? 2 : 1)
-            )
         }
-        .buttonStyle(.plain)
-    }
-
-    private func lessonMetaChip(icon: String, text: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.primary.opacity(0.85))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.75), in: Capsule())
-    }
-
-    private func lessonHolidayCard(kind: VacationKind) -> some View {
-        ZStack(alignment: .topLeading) {
-            ScenicLandscapeView(
-                date: Date(),
-                festival: nil,
-                vacation: kind,
-                isDark: false,
-                mascotBottomPadding: 28
-            )
-            VStack(alignment: .leading, spacing: 6) {
-                Text(kind.title)
-                    .font(.system(size: 36, weight: .heavy))
-                    .foregroundStyle(.white)
-                Text(kind.subtitle)
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.88))
-            }
-            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-            .padding(28)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
     }
 
     // MARK: - Unarranged Courses Footer
@@ -1233,7 +1233,7 @@ struct TimetableView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isRegularWidth ? 7 : 5), spacing: 10) {
-                        ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { week in
+                        ForEach(1...totalWeeks, id: \.self) { week in
                             let selected = week == app.selectedWeek
                             let current = week == app.activeWeek
                             Button {
@@ -1404,5 +1404,430 @@ struct TimetableView: View {
             prefillTeacher: teacher,
             expectedScope: app.timetableEditingScope
         )
+    }
+}
+
+// MARK: - Vertical Stacked Lesson Deck (Aligned with Android TimetableLessonDeck)
+
+private struct LessonDeckStackView: View {
+    let entries: [LessonTimelineEntry]
+    let currentIndex: Int
+    let currentWeek: Int
+    let isDark: Bool
+    let bottomSafePadding: CGFloat
+    let onIndexChange: (Int) -> Void
+
+    @State private var dragProgress: CGFloat = 0
+
+    private struct SlotPose {
+        let tx: CGFloat
+        let ty: CGFloat
+        let scale: CGFloat
+        let rotation: Double
+        let opacity: Double
+    }
+
+    private var safeIndex: Int {
+        guard !entries.isEmpty else { return 0 }
+        return min(max(0, currentIndex), entries.count - 1)
+    }
+
+    private var nextLessonIndex: Int? {
+        let now = Date()
+        return entries.firstIndex { entry in
+            guard case .lesson(let lesson) = entry else { return false }
+            let knownTime = !lesson.cell.isExam || !lesson.cell.customStartTime.isEmpty
+            return knownTime && LessonTimelineBuilder.temporalState(of: lesson, now: now, currentWeekFallback: currentWeek) == .upcoming
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let availW = geo.size.width
+            let availH = max(320, geo.size.height - bottomSafePadding)
+            let cardWidth = min(500, max(260, availW - 24))
+            let cardHeight = min(560, max(320, availH * 0.72))
+            let dragUnit = max(165, cardHeight * 0.54)
+            let stepOffsetY = cardHeight * 0.52 + 14
+            let layerGapY: CGFloat = 14
+            let departLift = cardHeight * 0.30
+
+            let minVisible = max(0, safeIndex - 3)
+            let maxVisible = min(entries.count - 1, safeIndex + 3)
+            let absProgress = min(1, abs(dragProgress))
+
+            ZStack {
+                ForEach(minVisible...maxVisible, id: \.self) { index in
+                    let entry = entries[index]
+                    let rel = index - safeIndex
+                    let effectiveSlot = CGFloat(rel) + dragProgress
+                    let pose = poseForSlot(effectiveSlot, stepOffsetY: stepOffsetY, layerGapY: layerGapY)
+                    let departArc: CGFloat = {
+                        guard rel == 0 && absProgress > 0.001 else { return 0 }
+                        let arc = sin(absProgress * .pi)
+                        return (dragProgress < 0 ? -1 : 1) * departLift * arc
+                    }()
+                    let zIndexVal: Double = {
+                        if rel == 0 { return absProgress < 0.55 ? 20 : 12 }
+                        if (dragProgress < 0 && rel == 1) || (dragProgress > 0 && rel == -1) {
+                            return absProgress < 0.55 ? 14 : 20
+                        }
+                        return 8 - Double(min(4, abs(effectiveSlot))) * 1.5
+                    }()
+
+                    lessonEntryCard(entry: entry, isNextLesson: index == nextLessonIndex)
+                        .frame(width: cardWidth, height: cardHeight)
+                        .shadow(color: .black.opacity(zIndexVal >= 18 ? 0.18 : 0.09), radius: zIndexVal >= 18 ? 18 : 8, y: zIndexVal >= 18 ? 8 : 4)
+                        .scaleEffect(pose.scale)
+                        .rotationEffect(.degrees(pose.rotation))
+                        .offset(x: pose.tx, y: pose.ty + departArc)
+                        .opacity(pose.opacity)
+                        .zIndex(zIndexVal)
+                        .onTapGesture {
+                            if rel != 0 {
+                                stepCard(by: rel > 0 ? 1 : -1)
+                            }
+                        }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, bottomSafePadding)
+            .contentShape(Rectangle())
+            .clipped()
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        let raw = value.translation.height / dragUnit
+                        let canNext = safeIndex < entries.count - 1
+                        let canPrev = safeIndex > 0
+                        let damped: CGFloat = {
+                            if raw < 0 && !canNext { return raw * 0.16 }
+                            if raw > 0 && !canPrev { return raw * 0.16 }
+                            return raw
+                        }()
+                        dragProgress = min(1.08, max(-1.08, damped))
+                    }
+                    .onEnded { value in
+                        let velocityY = value.predictedEndTranslation.height - value.translation.height
+                        let canNext = safeIndex < entries.count - 1
+                        let canPrev = safeIndex > 0
+                        let commitNext = canNext && (dragProgress <= -0.20 || (velocityY < -140 && dragProgress < -0.04))
+                        let commitPrev = canPrev && (dragProgress >= 0.20 || (velocityY > 140 && dragProgress > 0.04))
+
+                        if commitNext {
+                            stepCard(by: 1)
+                        } else if commitPrev {
+                            stepCard(by: -1)
+                        } else {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                                dragProgress = 0
+                            }
+                        }
+                    }
+            )
+        }
+    }
+
+    private func stepCard(by delta: Int) {
+        let target = min(max(0, safeIndex + delta), entries.count - 1)
+        guard target != safeIndex else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { dragProgress = 0 }
+            return
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+            onIndexChange(target)
+            dragProgress = 0
+        }
+    }
+
+    private func poseForSlot(_ slot: CGFloat, stepOffsetY: CGFloat, layerGapY: CGFloat) -> SlotPose {
+        func discrete(_ s: Int) -> SlotPose {
+            switch s {
+            case ...(-4): return SlotPose(tx: -58, ty: -stepOffsetY - layerGapY * 3, scale: 0.72, rotation: -7.2, opacity: 0)
+            case -3:      return SlotPose(tx: -46, ty: -stepOffsetY - layerGapY * 2, scale: 0.78, rotation: -5.6, opacity: 0.54)
+            case -2:      return SlotPose(tx: -34, ty: -stepOffsetY - layerGapY,     scale: 0.84, rotation: -4.0, opacity: 0.76)
+            case -1:      return SlotPose(tx: -20, ty: -stepOffsetY,                 scale: 0.90, rotation: -2.4, opacity: 0.94)
+            case 0:       return SlotPose(tx: 0,   ty: 0,                            scale: 1.00, rotation: 0.0,  opacity: 1.00)
+            case 1:       return SlotPose(tx: 20,  ty: stepOffsetY,                  scale: 0.90, rotation: 2.4,  opacity: 0.94)
+            case 2:       return SlotPose(tx: 34,  ty: stepOffsetY + layerGapY,      scale: 0.84, rotation: 4.0,  opacity: 0.76)
+            case 3:       return SlotPose(tx: 46,  ty: stepOffsetY + layerGapY * 2,  scale: 0.78, rotation: 5.6,  opacity: 0.54)
+            default:      return SlotPose(tx: 58,  ty: stepOffsetY + layerGapY * 3,  scale: 0.72, rotation: 7.2,  opacity: 0)
+            }
+        }
+        let clamped = min(4, max(-4, slot))
+        let low = Int(floor(clamped))
+        let high = min(4, low + 1)
+        let t = clamped - CGFloat(low)
+        let a = discrete(low)
+        let b = discrete(high)
+        return SlotPose(
+            tx: a.tx + (b.tx - a.tx) * t,
+            ty: a.ty + (b.ty - a.ty) * t,
+            scale: a.scale + (b.scale - a.scale) * t,
+            rotation: a.rotation + (b.rotation - a.rotation) * Double(t),
+            opacity: a.opacity + (b.opacity - a.opacity) * Double(t)
+        )
+    }
+
+    @ViewBuilder
+    private func lessonEntryCard(entry: LessonTimelineEntry, isNextLesson: Bool) -> some View {
+        switch entry {
+        case .lesson(let lesson):
+            lessonCourseCard(lesson: lesson, isNextLesson: isNextLesson)
+        case .holiday(let holiday):
+            lessonHolidayCard(holiday: holiday)
+        }
+    }
+
+    private func lessonCourseCard(lesson: LessonTimelineEntry.LessonEntry, isNextLesson: Bool) -> some View {
+        let cell = lesson.cell
+        let now = Date()
+        let color = cell.isExam ? Color.orange : AppTheme.courseColor(cell.courseName)
+        let unknownExamTime = cell.isExam && cell.customStartTime.isEmpty
+        let temporalState: LessonTemporalState? = unknownExamTime
+            ? nil
+            : LessonTimelineBuilder.temporalState(of: lesson, now: now, currentWeekFallback: currentWeek)
+        let isOngoing = temporalState == .ongoing
+
+        let statusText: String = {
+            if unknownExamTime { return L10n.t("时间待定", "Time TBD") }
+            switch temporalState {
+            case .ongoing:
+                return cell.isExam ? L10n.t("考试进行中", "Exam Ongoing") : L10n.t("正在上课", "In Class")
+            case .upcoming:
+                if isNextLesson {
+                    return cell.isExam ? L10n.t("下场考试", "Next Exam") : L10n.t("下节课", "Next Class")
+                }
+                if let d = lesson.date, Calendar.current.isDate(d, inSameDayAs: now) {
+                    return cell.isExam ? L10n.t("今日考试", "Today's Exam") : L10n.t("后续课程", "Later Today")
+                }
+                return cell.isExam ? L10n.t("后续考试", "Later Exam") : L10n.t("后续课程", "Later Class")
+            case .past, .none:
+                return cell.isExam ? L10n.t("考试已结束", "Exam Done") : L10n.t("已结束", "Done")
+            }
+        }()
+
+        let kindTag: String? = {
+            if cell.isExam { return L10n.t("考试", "Exam") }
+            if cell.customCategory == "lab" { return L10n.t("实验", "Lab") }
+            if cell.isCustomCourse { return L10n.t("自定义", "Custom") }
+            if cell.isRescheduled { return L10n.t("已调课", "Moved") }
+            return nil
+        }()
+
+        let scheduleHeader = [
+            L10n.weekLabel(lesson.week),
+            L10n.weekdayShort(cell.day),
+            lesson.date.map { L10n.shortDate($0) }
+        ].compactMap { $0 }.joined(separator: " · ")
+
+        let sectionDesc: String = {
+            if cell.isExam { return cell.examProperty.ifEmpty(L10n.t("考试安排", "Exam")) }
+            if !cell.customTimeText.isEmpty { return cell.sectionLabel.ifEmpty(L10n.t("自定义时段", "Custom Time")) }
+            return L10n.blockLabel(cell.sectionIndex)
+        }()
+
+        let titleSize: CGFloat = {
+            let len = cell.courseName.count
+            if len <= 6 { return 40 }
+            if len <= 10 { return 36 }
+            if len <= 15 { return 32 }
+            if len <= 22 { return 28 }
+            return 24
+        }()
+
+        return ZStack {
+            // Solid tinted card surface + decorative accent blobs
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(color.opacity(isDark ? 0.22 : 0.14))
+                )
+
+            GeometryReader { cardGeo in
+                Circle()
+                    .fill(color.opacity(isDark ? 0.18 : 0.16))
+                    .frame(width: 190, height: 190)
+                    .position(x: cardGeo.size.width - 10, y: 20)
+                Circle()
+                    .fill(color.opacity(isDark ? 0.10 : 0.08))
+                    .frame(width: 150, height: 150)
+                    .position(x: 10, y: cardGeo.size.height - 10)
+            }
+            .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Top: status + kind + week/date + oversized course name
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 5) {
+                            if isOngoing {
+                                Circle().fill(.white).frame(width: 6, height: 6)
+                            }
+                            Text(statusText)
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(isOngoing ? .white : color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(isOngoing ? color : color.opacity(0.16), in: Capsule())
+
+                        if let kindTag {
+                            Text(kindTag)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(color)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(color.opacity(0.22), in: Capsule())
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Text(scheduleHeader)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+
+                    Text(cell.courseName)
+                        .font(.system(size: titleSize, weight: .heavy))
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.82)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 16)
+
+                // Middle: oversized time + section + location + teacher
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(lesson.displayTimeRange)
+                            .font(.system(size: 30, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+                            .minimumScaleFactor(0.8)
+                            .lineLimit(1)
+                        Text(sectionDesc)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "mappin.and.ellipse")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(color)
+                            Text(cell.location.ifEmpty(cell.isExam ? L10n.t("考场待定", "Room TBD") : L10n.t("地点待定", "Room TBD")))
+                                .font(.title3.bold())
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                        }
+                        if !cell.teacher.isEmpty {
+                            HStack(spacing: 8) {
+                                Image(systemName: "person.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Text(cell.teacher)
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 16)
+
+                // Bottom: metadata chips (no divider, aligned with Android)
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if !cell.weeks.isEmpty {
+                                lessonMetaChip(icon: "calendar", text: cell.weeks)
+                            }
+                            if let credit = cell.credit, !cell.isCustomCourse && !cell.isExam {
+                                lessonMetaChip(icon: "graduationcap", text: L10n.creditsLabel(credit))
+                            }
+                            if !cell.hoursType.isEmpty {
+                                lessonMetaChip(
+                                    icon: "tag",
+                                    text: cell.hoursType == "实验" ? L10n.t("实验", "Lab")
+                                        : (cell.hoursType == "自定" ? L10n.t("自定", "Custom")
+                                           : (cell.hoursType == "考试" ? L10n.t("考试", "Exam") : cell.hoursType))
+                                )
+                            }
+                        }
+                    }
+
+                    if cell.isRescheduled && !cell.originSummary.isEmpty {
+                        Label(L10n.isEnglish ? "Original: \(cell.originSummary)" : "原排课：\(cell.originSummary)", systemImage: "arrow.left.arrow.right")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    if !cell.note.isEmpty && (!cell.isExam || cell.note != cell.examProperty) {
+                        Label(L10n.isEnglish ? "Note: \(cell.note)" : "备注：\(cell.note)", systemImage: "note.text")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .strokeBorder(
+                    isOngoing ? color : (cell.isExam ? color.opacity(0.72) : color.opacity(0.24)),
+                    lineWidth: (isOngoing || cell.isExam) ? 2 : 1
+                )
+        )
+    }
+
+    private func lessonMetaChip(icon: String, text: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.primary.opacity(0.85))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.82), in: Capsule())
+    }
+
+    private func lessonHolidayCard(holiday: LessonTimelineEntry.HolidayEntry) -> some View {
+        let kind: VacationKind = holiday.isWinterHoliday ? .winter : .summer
+        return ZStack(alignment: .topLeading) {
+            ScenicLandscapeView(
+                date: Date(),
+                festival: nil,
+                vacation: kind,
+                isDark: isDark,
+                mascotBottomPadding: 28
+            )
+            VStack(alignment: .leading, spacing: 8) {
+                Text(kind.title)
+                    .font(.system(size: 36, weight: .heavy))
+                    .foregroundStyle(.white)
+                Text(kind.subtitle)
+                    .font(.headline)
+                    .foregroundStyle(.white.opacity(0.88))
+                Spacer()
+                if holiday.totalLessons > 0 || holiday.totalExams > 0 {
+                    Text(L10n.isEnglish
+                         ? "This term: \(holiday.totalLessons) classes · \(holiday.totalExams) exams"
+                         : "本学期共 \(holiday.totalLessons) 节课 · \(holiday.totalExams) 场考试")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.black.opacity(0.24), in: Capsule())
+                }
+            }
+            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+            .padding(28)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
     }
 }
