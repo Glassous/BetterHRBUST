@@ -6,7 +6,7 @@ trap 'rm -rf "$temp"' EXIT
 source_root="${FORECAST_SOURCE_ROOT:-$root}"
 python3 "$root/ios/scripts/extract-grade-forecast-identity.py" "$source_root/ios/BetterHRBUST/App/AppState.swift" "$source_root/ios/BetterHRBUST/Core/KeychainStore.swift" "$root/ios/scripts/GradeForecastIdentityAppFixture.swift" "$temp/AppFixture.swift"
 src=("$source_root/ios/BetterHRBUST/App/Localization.swift")
-for f in AcademicParsers Models GpaCalculator TimetableLogic GradeForecast;do
+for f in AcademicParsers Models GpaCalculator TimetableLogic TimetableScope GradeForecast;do
     src+=("$source_root/ios/BetterHRBUST/Core/$f.swift")
 done
 flags=()

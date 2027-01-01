@@ -7,6 +7,18 @@ struct ExamHistoryParity {
     static func main() async throws {
         let input = URL(fileURLWithPath: CommandLine.arguments[1])
         let vectors = try JSONDecoder().decode([Vector].self, from: Data(contentsOf: input))
+        let html = """
+        <table><tr><th>课程号</th><th>课程名称</th><th>考试时间</th><th>考试地点</th></tr>
+        <tr><td>101</td><td>时间待定课程</td><td></td><td></td></tr>
+        <tr><td></td><td>每页显示</td><td>20</td><td>条</td></tr></table>
+        """
+        precondition(AcademicParsers.parseExams(html).map(\.courseId) == ["101"])
+        var timed = ExamItem(courseId:"102", courseName:"测试", time:"2027-01-12 09:00-11:00", location:"", property:"")
+        let day = AcademicParsers.parseExamDate(timed.time)!
+        AcademicParsers.refreshCountdown(&timed, now:day.addingTimeInterval(11 * 3600 - 1))
+        precondition(!timed.isFinished)
+        AcademicParsers.refreshCountdown(&timed, now:day.addingTimeInterval(11 * 3600))
+        precondition(timed.isFinished)
         var failures = 0
         for vector in vectors {
             var seen: [Int] = []

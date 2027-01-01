@@ -59,9 +59,9 @@ struct TimetableView: View {
 
     private var atNow: Bool {
         if app.timetableViewMode == .day {
-            return app.selectedWeek == app.currentWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
+            return app.selectedWeek == app.activeWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
         }
-        return app.selectedWeek == app.currentWeek
+        return app.selectedWeek == app.activeWeek
     }
 
     var body: some View {
@@ -122,7 +122,7 @@ struct TimetableView: View {
                 .buttonStyle(.plain)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !atNow {
+                if app.activeWeek != nil && !atNow {
                     Button(app.timetableViewMode == .day ? L10n.t("今天", "Today") : L10n.t("本周", "This Week")) {
                         app.selectedWeek = app.currentWeek
                         app.selectedDay = TimetableLogic.todayDayOfWeek()
@@ -265,7 +265,7 @@ struct TimetableView: View {
             HStack {
                 Text(controlSubtitle)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(app.selectedWeek == app.currentWeek ? AppTheme.brand : .secondary)
+                    .foregroundStyle(app.selectedWeek == app.activeWeek ? Color.primary : .secondary)
                     .lineLimit(1)
                 Spacer()
                 Picker(L10n.t("视图", "View"), selection: $app.timetableViewMode) {
@@ -291,13 +291,13 @@ struct TimetableView: View {
 
     private var controlSubtitle: String {
         if app.timetableViewMode == .day {
-            let date = TimetableLogic.dateFor(week: app.selectedWeek, day: app.selectedDay, currentWeek: app.currentWeek)
-            let isToday = app.selectedWeek == app.currentWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
+            let date = app.teachingCalendar.date(week: app.selectedWeek, day: app.selectedDay)
+            let isToday = app.selectedWeek == app.activeWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
             let count = weekCells.filter { $0.day == app.selectedDay && !$0.isMovedOut && !$0.isCancelled }.count
-            return "\(L10n.shortDate(date)) · \(isToday ? L10n.t("今天", "Today") : L10n.weekdayShort(app.selectedDay)) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("无课", "Free"))"
+            return "\(date.map { L10n.shortDate($0) } ?? "—") · \(isToday ? L10n.t("今天", "Today") : L10n.weekdayShort(app.selectedDay)) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("无课", "Free"))"
         } else {
-            let month = TimetableLogic.monthTitle(week: app.selectedWeek, currentWeek: app.currentWeek)
-            let weekTag = app.selectedWeek == app.currentWeek ? L10n.t("本周", "Current") : L10n.t("非本周", "Other Week")
+            let month = app.teachingCalendar.monthTitle(week: app.selectedWeek)
+            let weekTag = app.selectedWeek == app.activeWeek ? L10n.t("本周", "Current") : L10n.t("非本周", "Other Week")
             let count = weekCells.filter { !$0.isMovedOut && !$0.isCancelled }.count
             return "\(month) · \(weekTag) · \(count > 0 ? (L10n.isEnglish ? "\(count) classes" : "\(count) 节课") : L10n.t("本周无课", "No Classes"))"
         }
@@ -338,7 +338,7 @@ struct TimetableView: View {
             rescheduleMode: app.rescheduleMode
         )
         let todayDay = TimetableLogic.todayDayOfWeek()
-        let currentHighlight = app.selectedWeek == app.currentWeek ? TimetableLogic.currentSlotHighlight(mode: .combine) : nil
+        let currentHighlight = app.selectedWeek == app.activeWeek ? TimetableLogic.currentSlotHighlight(mode: .combine) : nil
         let slots = app.sectionMode == .combine ? TimetableLogic.combineSlots : TimetableLogic.baseSlots
 
         return GeometryReader { geo in
@@ -426,16 +426,16 @@ struct TimetableView: View {
     ) -> some View {
         VStack(spacing: isRegularWidth ? 6 : 5) {
             HStack(spacing: colSpacing) {
-                Text(TimetableLogic.monthTitle(week: app.selectedWeek, currentWeek: app.currentWeek))
+                Text(app.teachingCalendar.monthTitle(week: app.selectedWeek))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: timeAxisWidth)
                 ForEach(days, id: \.self) { day in
-                    let isToday = app.selectedWeek == app.currentWeek && day == todayDay
+                    let isToday = app.selectedWeek == app.activeWeek && day == todayDay
                     VStack(spacing: 1) {
                         Text(TimetableLogic.dayNames[day - 1])
                             .font(isRegularWidth ? .caption.weight(isToday ? .bold : .semibold) : .caption2.weight(isToday ? .bold : .medium))
-                        Text(TimetableLogic.dayDateLabel(week: app.selectedWeek, day: day, currentWeek: app.currentWeek))
+                        Text(app.teachingCalendar.dayLabel(week: app.selectedWeek, day: day))
                             .font(.caption2)
                             .foregroundStyle(isToday ? .white.opacity(0.9) : .secondary)
                     }
@@ -470,7 +470,7 @@ struct TimetableView: View {
                     .frame(width: timeAxisWidth, height: rowHeight, alignment: .center)
 
                     ForEach(days, id: \.self) { day in
-                        let isTodayCol = app.selectedWeek == app.currentWeek && day == todayDay
+                        let isTodayCol = app.selectedWeek == app.activeWeek && day == todayDay
                         let matches = weekCells.filter { $0.day == day && $0.sectionIndex == combineSection }
                         gridCell(
                             matches: matches,
@@ -511,7 +511,7 @@ struct TimetableView: View {
                 if app.rescheduleMode && pendingMove != nil {
                     Text(L10n.t("调至", "Move"))
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(AppTheme.brand)
+                        .foregroundStyle(.primary)
                 }
             } else {
                 VStack(spacing: 2) {
@@ -661,7 +661,7 @@ struct TimetableView: View {
         return HStack(spacing: 4) {
             ForEach(1...7, id: \.self) { day in
                 let isSelected = app.selectedDay == day
-                let isToday = app.selectedWeek == app.currentWeek && day == todayDay
+                let isToday = app.selectedWeek == app.activeWeek && day == todayDay
                 let hasClass = weekCells.contains { $0.day == day && !$0.isMovedOut && !$0.isCancelled }
                 Button {
                     app.selectedDay = day
@@ -669,7 +669,7 @@ struct TimetableView: View {
                     VStack(spacing: 3) {
                         Text(TimetableLogic.dayShortNames[day - 1])
                             .font(.caption2.weight(.medium))
-                        Text(TimetableLogic.dayDateLabel(week: app.selectedWeek, day: day, currentWeek: app.currentWeek))
+                        Text(app.teachingCalendar.dayLabel(week: app.selectedWeek, day: day))
                             .font(.caption.weight(isSelected || isToday ? .bold : .regular))
                         Circle()
                             .fill(hasClass ? (isSelected ? .white : AppTheme.brand) : .clear)
@@ -691,8 +691,8 @@ struct TimetableView: View {
     private var dayAgendaContent: some View {
         let dayCells = weekCells.filter { $0.day == app.selectedDay }.sorted { $0.sectionIndex < $1.sectionIndex }
         let activeCount = dayCells.filter { !$0.isMovedOut && !$0.isCancelled }.count
-        let date = TimetableLogic.dateFor(week: app.selectedWeek, day: app.selectedDay, currentWeek: app.currentWeek)
-        let isToday = app.selectedWeek == app.currentWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
+        let date = app.teachingCalendar.date(week: app.selectedWeek, day: app.selectedDay)
+        let isToday = app.selectedWeek == app.activeWeek && app.selectedDay == TimetableLogic.todayDayOfWeek()
 
         return GeometryReader { geo in
             let reserved = geo.adaptiveReservedMetrics()
@@ -731,7 +731,7 @@ struct TimetableView: View {
     private func dayTimelineScroll(
         dayCells: [TimetableCell],
         activeCount: Int,
-        date: Date,
+        date: Date?,
         isToday: Bool,
         includeUnarranged: Bool
     ) -> some View {
@@ -740,7 +740,7 @@ struct TimetableView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text("\(L10n.shortDate(date)) · \(L10n.weekdayShort(app.selectedDay))")
+                            Text("\(date.map { L10n.shortDate($0) } ?? "—") · \(L10n.weekdayShort(app.selectedDay))")
                                 .font(.headline)
                             if isToday {
                                 StatusPill(text: L10n.t("今天", "Today"), color: AppTheme.brand)
@@ -838,7 +838,7 @@ struct TimetableView: View {
 
     private func dayTimelineRow(cell: TimetableCell, isLast: Bool) -> some View {
         let range = TimetableLogic.slotTimeRange(for: cell)
-        let status = TimetableLogic.courseStatusLabel(cell: cell, week: app.selectedWeek, currentWeek: app.currentWeek)
+        let status = app.teachingCalendar.status(for: cell, week: app.selectedWeek)
         let color = AppTheme.courseColor(cell.courseName)
 
         return HStack(alignment: .top, spacing: 10) {
@@ -1020,7 +1020,7 @@ struct TimetableView: View {
                             Spacer()
                             if isSelected {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(AppTheme.brand)
+                                    .foregroundStyle(.primary)
                             }
                         }
                         .padding(12)
@@ -1039,11 +1039,12 @@ struct TimetableView: View {
 
     private func lessonCard(_ cell: TimetableCell, isNext: Bool) -> some View {
         let range = TimetableLogic.slotTimeRange(for: cell)
-        let status = TimetableLogic.courseStatusLabel(cell: cell, week: app.selectedWeek, currentWeek: app.currentWeek)
-        let date = TimetableLogic.dateFor(week: app.selectedWeek, day: cell.day, currentWeek: app.currentWeek)
+        let status = app.teachingCalendar.status(for: cell, week: app.selectedWeek)
+        let date = app.teachingCalendar.date(week: app.selectedWeek, day: cell.day)
         let color = AppTheme.courseColor(cell.courseName)
         let statusText: String = {
             if cell.isCancelled { return L10n.t("已停课", "Cancelled") }
+            if date == nil { return status.label }
             if status.isOngoing { return cell.isExam ? L10n.t("考试进行中", "Exam Ongoing") : L10n.t("正在上课", "In Class") }
             if !status.isFinished && isNext { return cell.isExam ? L10n.t("下场考试", "Next Exam") : L10n.t("下节课", "Next Class") }
             if !status.isFinished { return cell.isExam ? L10n.t("后续考试", "Later Exam") : L10n.t("后续课程", "Later Class") }
@@ -1057,7 +1058,7 @@ struct TimetableView: View {
             if len <= 22 { return 28 }
             return 24
         }()
-        let scheduleHeader = "\(L10n.weekLabel(app.selectedWeek)) · \(L10n.weekdayShort(cell.day)) · \(L10n.shortDate(date))"
+        let scheduleHeader = "\(L10n.weekLabel(app.selectedWeek)) · \(L10n.weekdayShort(cell.day)) · \(date.map { L10n.shortDate($0) } ?? "—")"
 
         return Button {
             selectedCell = cell
@@ -1257,13 +1258,13 @@ struct TimetableView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(L10n.isEnglish ? "\(app.semesterTotalWeeks) teaching weeks · Currently Week \(app.currentWeek)" : "共 \(app.semesterTotalWeeks) 教学周 · 当前第 \(app.currentWeek) 周")
+                    Text(app.activeWeek == nil ? L10n.t("当前无可确认的教学周", "No confirmed teaching week") : L10n.isEnglish ? "\(app.semesterTotalWeeks) teaching weeks · Currently Week \(app.currentWeek)" : "共 \(app.semesterTotalWeeks) 教学周 · 当前第 \(app.currentWeek) 周")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isRegularWidth ? 7 : 5), spacing: 10) {
                         ForEach(1...TimetableLogic.maxTeachingWeek, id: \.self) { week in
                             let selected = week == app.selectedWeek
-                            let current = week == app.currentWeek
+                            let current = week == app.activeWeek
                             Button {
                                 app.selectedWeek = week
                                 showWeekPicker = false
@@ -1290,7 +1291,7 @@ struct TimetableView: View {
             .navigationTitle(L10n.t("选择教学周", "Select Teaching Week"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if app.selectedWeek != app.currentWeek {
+                if app.activeWeek != nil && app.selectedWeek != app.currentWeek {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(L10n.t("回到本周", "This Week")) {
                             app.selectedWeek = app.currentWeek

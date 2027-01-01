@@ -36,11 +36,8 @@ final class StartupHarness {
 """+app[start:end]+"\n}\n")
 
 h=(core/'AcademicHttpClient.swift').read_text()
-# Exact production CookieBox, NoRedirect delegate and URL constants, no unrelated API clients.
-h=h[:h.index('final class AcademicHttpClient {')]+'''enum AcademicHttpClient {
-    static let atrustBase = "http://jwzx-hrbust-edu-cn.atrust.hrbust.edu.cn:1080/academic/"
-}
-'''
+h=h.replace('config.waitsForConnectivity = false', '')  # read-only on Linux
+# Keep the real client and cookie restoration code. Keychain I/O is simulated.
 put('CookieBox.swift',h.replace('import Foundation','import Foundation\nimport FoundationNetworking',1))
 m=(core/'Models.swift').read_text()
 g=(core/'GpaCalculator.swift').read_text()
@@ -54,7 +51,18 @@ enum PreferenceStore {
  static func string(_ key: String) -> String { "" }
  static func set(_ value: String, key:String) {}
 }
+enum KeychainStore {
+ static var entries: [String: String] = [:]
+ static func set(_ value: String, account: String) { entries[account] = value }
+ static func get(_ account: String) -> String? { entries[account] }
+ static func delete(_ account: String) { entries[account] = nil }
+}
+enum AcademicParsers {
+ static func isLoginPage(_ html: String) -> Bool { false }
+}
 enum CharsetDecoder {
+ static let gbk = String.Encoding.utf8
+ static func encodeGBK(_ value: String) -> Data { Data(value.utf8) }
  static func decode(_ data:Data,contentType:String?,preferred:String.Encoding)->String { String(decoding:data,as:UTF8.self) }
 }
 enum L10n {

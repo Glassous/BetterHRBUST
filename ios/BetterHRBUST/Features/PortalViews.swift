@@ -247,7 +247,7 @@ struct PortalNewsView: View {
                                     if item.external {
                                         Label(L10n.t("校级新闻网", "University News"), systemImage: "arrow.up.right.square")
                                             .font(.caption2)
-                                            .foregroundStyle(AppTheme.brand)
+                                            .foregroundStyle(.primary)
                                     }
                                 }
                                 Spacer()
@@ -354,7 +354,7 @@ struct PortalFilesView: View {
                 } else {
                     ForEach(app.portalDownloadGroups.keys.sorted(), id: \.self) { groupName in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(groupName).font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.brand)
+                            Text(groupName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                             ForEach(app.portalDownloadGroups[groupName] ?? []) { item in
                                 fileRow(item)
                             }

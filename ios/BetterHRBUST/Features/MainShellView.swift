@@ -117,23 +117,35 @@ struct MainShellView: View {
                         }
                 }
                 .adaptiveSheetSizing(.page)
+                .sheet(item: webBinding(inSecondary: true)) { webSheet($0) }
             }
         }
-        .sheet(item: $app.webTarget) { target in
-            NavigationStack {
-                WebContainerView(
-                    url: target.url,
-                    title: target.title,
-                    restrictCampusHosts: target.url.contains("hrbust.edu.cn")
-                )
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.t("关闭", "Close")) { app.webTarget = nil }
-                    }
+        .sheet(item: webBinding(inSecondary: false)) { webSheet($0) }
+        .overlay(alignment: .top) {
+            SessionBanner().frame(maxWidth: 680).padding(.top, 6)
+        }
+    }
+
+    private func webBinding(inSecondary: Bool) -> Binding<WebContainerTarget?> {
+        Binding(get: {
+            (!app.secondaryStack.isEmpty) == inSecondary ? app.webTarget : nil
+        }, set: { app.webTarget = $0 })
+    }
+
+    private func webSheet(_ target: WebContainerTarget) -> some View {
+        NavigationStack {
+            WebContainerView(
+                url: target.url,
+                title: target.title,
+                restrictCampusHosts: target.url.contains("hrbust.edu.cn")
+            )
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.t("关闭", "Close")) { app.webTarget = nil }
                 }
             }
-            .adaptiveSheetSizing(.page)
         }
+        .adaptiveSheetSizing(.page)
     }
 
     private var phoneTabView: some View {

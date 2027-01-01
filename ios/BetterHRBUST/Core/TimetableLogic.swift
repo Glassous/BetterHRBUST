@@ -105,6 +105,7 @@ enum TimetableLogic {
     }
 
     static func slotTimeRange(for cell: TimetableCell) -> (start: String, end: String) {
+        if cell.isExam && cell.customStartTime.isEmpty { return ("—", "—") }
         if !cell.customStartTime.isEmpty && !cell.customEndTime.isEmpty {
             return (cell.customStartTime, cell.customEndTime)
         }
@@ -350,42 +351,6 @@ enum TimetableLogic {
         return nil
     }
 
-    static func dateFor(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> Date {
-        let cal = Calendar.current
-        // 校历已知时不使用可能滞后的、本机曾缓存的当前周推算日期。
-        // 学期假期内回看最后几周课表也仍使用原学期起点。
-        if let semester = SchoolCalendar.currentSemester(now),
-           let start = SchoolCalendar.parseDate(semester.startDate),
-           (1...semester.teachingWeeks).contains(week), (1...7).contains(day),
-           let result = cal.date(byAdding: .day, value: (week - 1) * 7 + day - 1, to: start) {
-            return result
-        }
-        let todayStart = cal.startOfDay(for: now)
-        let todayDay = todayDayOfWeek(date: now)
-        let offsetDays = (week - currentWeek) * 7 + (day - todayDay)
-        return cal.date(byAdding: .day, value: offsetDays, to: todayStart) ?? todayStart
-    }
-
-    static func dayDateLabel(week: Int, day: Int, currentWeek: Int, now: Date = Date()) -> String {
-        let maxWeek = SchoolCalendar.currentSemester(now)?.teachingWeeks ?? 26
-        guard (1...26).contains(currentWeek), (1...maxWeek).contains(week), (1...7).contains(day) else { return "" }
-        let date = dateFor(week: week, day: day, currentWeek: currentWeek, now: now)
-        let cal = Calendar.current
-        let m = cal.component(.month, from: date)
-        let d = cal.component(.day, from: date)
-        return d == 1 ? "\(m)/\(d)" : "\(d)"
-    }
-
-    static func monthTitle(week: Int, currentWeek: Int, now: Date = Date()) -> String {
-        let start = dateFor(week: week, day: 1, currentWeek: currentWeek, now: now)
-        let month = Calendar.current.component(.month, from: start)
-        if L10n.isEnglish {
-            let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-            return names[max(0, min(11, month - 1))]
-        }
-        return "\(month)月"
-    }
-
     static func monthDayText(_ date: Date) -> String {
         L10n.shortDate(date)
     }
@@ -402,10 +367,82 @@ enum TimetableLogic {
     }
 }
 
-enum SchoolCalendar {
-    static func load() -> SchoolCalendarFile? {
-        BundleJSON.load("school-calendar")
+/// Only a matching term or a dated portal observation may anchor a teaching week.
+struct TeachingCalendar {
+    let semester: SchoolCalendarSemester?
+    let referenceWeek: Int?
+    let referenceDate: Date?
+    let allowsReference: Bool
+    private let calendar = Calendar(identifier: .gregorian)
+
+    init(year: String, term: String, referenceWeek: Int?, referenceDate: Date?,
+         now: Date = Date(), file: SchoolCalendarFile? = SchoolCalendar.load()) {
+        let id = SchoolCalendar.normalizeSemesterId(year: year, term: term)
+        let day = Calendar(identifier: .gregorian).startOfDay(for: now)
+        let current = file?.semesters.first {
+            guard let start = SchoolCalendar.parseDate($0.startDate),
+                  let end = SchoolCalendar.parseDate($0.periodEndDate) else { return false }
+            return start <= day && day <= end
+        }
+        semester = year.isEmpty ? current : file?.semesters.first {
+            let parts = $0.label.split(separator: " ")
+            guard parts.count == 2, let id else { return false }
+            return id == String(parts[0]) + (parts[1] == "春" ? "-1" : "-2")
+        }
+        allowsReference = current == nil && (year.isEmpty || id != nil)
+        self.referenceWeek = referenceWeek
+        self.referenceDate = referenceDate
     }
+
+    var total: Int { semester?.teachingWeeks ?? 20 }
+
+    func date(week: Int, day: Int) -> Date? {
+        guard (1...total).contains(week), (1...7).contains(day) else { return nil }
+        if let semester, let start = SchoolCalendar.parseDate(semester.startDate) {
+            return calendar.date(byAdding: .day, value: (week - 1) * 7 + day - 1, to: start)
+        }
+        guard allowsReference, let referenceWeek, (1...total).contains(referenceWeek), let referenceDate else { return nil }
+        let offset = (week - referenceWeek) * 7 + day - TimetableLogic.todayDayOfWeek(date: referenceDate)
+        return calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: referenceDate))
+    }
+
+    func week(on instant: Date) -> Int? {
+        let day = calendar.startOfDay(for: instant)
+        guard let start = date(week: 1, day: 1), day >= start else { return nil }
+        if let semester {
+            guard let end = SchoolCalendar.parseDate(semester.teachingEndDate), day <= end else { return nil }
+        } else if let referenceDate, day < calendar.startOfDay(for: referenceDate) { return nil }
+        guard let days = calendar.dateComponents([.day], from: start, to: day).day else { return nil }
+        let week = days / 7 + 1
+        return week <= total ? week : nil
+    }
+
+    func status(for cell: TimetableCell, week: Int, now: Date = Date()) -> (label: String, isOngoing: Bool, isFinished: Bool) {
+        guard let date = date(week: week, day: cell.day) else {
+            return (L10n.t("日期待确认", "Date unconfirmed"), false, false)
+        }
+        let today = calendar.startOfDay(for: now)
+        if date < today { return (L10n.t("已结束", "Done"), false, true) }
+        if date > today { return (L10n.t("后续课程", "Upcoming"), false, false) }
+        return TimetableLogic.courseStatusLabel(cell: cell, week: week, currentWeek: week, now: now)
+    }
+
+    func dayLabel(week: Int, day: Int) -> String {
+        guard let date = date(week: week, day: day) else { return "" }
+        let d = calendar.component(.day, from: date)
+        return d == 1 ? "\(calendar.component(.month, from: date))/1" : String(d)
+    }
+
+    func monthTitle(week: Int) -> String {
+        guard let start = date(week: week, day: 1) else { return "" }
+        let month = calendar.component(.month, from: start)
+        return L10n.isEnglish ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1] : "\(month)月"
+    }
+}
+
+enum SchoolCalendar {
+    private static let bundled: SchoolCalendarFile? = BundleJSON.load("school-calendar")
+    static func load() -> SchoolCalendarFile? { bundled }
 
     static func normalizeSemesterId(year: String, term: String) -> String? {
         guard let rawYear = Int(year.trimmingCharacters(in: .whitespaces)), rawYear > 0 else { return nil }

@@ -19,6 +19,8 @@ enum PreferenceStore { static func bool(_ key:String)->Bool{false};static func s
     var waitingScore:CheckedContinuation<Void,Never>?
     func setBaseUrl(_ value:String){}
     func login(username:String,password:String,captcha:String) async throws -> String { account=username;return "<html>ok</html>" }
+    func forgetSession(clearCookies: Bool = true) {}
+    func persistSession(owner: String) {}
     func logout() async {}
     func releaseScores(){waitingScore?.resume();waitingScore=nil}
     func get(_ path:String,preferred:String.Encoding,sessionSensitive:Bool=true) async throws -> String {
@@ -67,9 +69,22 @@ struct ForecastFixtureGateway { struct Status {var connected=false};var status=S
         case .custom:return customBaseUrl
         }
     }
+    func restorePortal() {}
     func loadAISessions(){}
     func persistPreferences(){}
     func showSyncBanner(_ text:String,isError:Bool){}
+    var aiMessages = [String](), aiSessions = [String]()
+    var webTarget: WebContainerTarget?
+    var classroomOptions = ClassroomQueryOptions()
+    var courseLibrary = [CourseSearchItem]()
+    var selectedWeek = 1, selectedDay = 1
+    var baseTimetable = TimetableResult()
+    var activeTermScope: TimetableAcademicScope?
+    var timetableArchive: TimetableOverrideArchive?
+    var timetableEpoch = 0, timetableSyncEpoch: Int?
+    var examHistoryOwner = "", examHistoryComplete = false, examHistoryGeneration = 0
+    var examScheduleOwner = "", examScheduleCheckedAt: Date?
+    var evaluations:[EvaluationTask] = [], classroomRooms:[ClassroomRoom] = []
     // __METHODS__
 }
 
@@ -122,6 +137,7 @@ struct ForecastFixtureGateway { struct Status {var connected=false};var status=S
         let late=Task { await changed.syncAll(manual:false) }
         while changed.http.waitingScore==nil { await Task.yield() }
         changed.http.sid="303";changed.http.score="83"
+        changed.timetableEpoch += 1 // simulate a new authentication generation
         await changed.syncAll(manual:false)
         check(changed.gradeForecastIdentity?.studentID=="303","new sync ID not established")
         check(changed.gradeForecastSource?.scores?.first?.score=="83","new sync grade unavailable")

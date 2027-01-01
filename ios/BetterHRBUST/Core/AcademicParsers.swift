@@ -294,6 +294,10 @@ enum AcademicParsers {
         let pagination: ExamPagination?
     }
 
+    static func isExamPager(_ text: String) -> Bool {
+        text.range(of: #"每\s*页\s*显\s*示"#, options: .regularExpression) != nil
+    }
+
     static func parseExamHistoryPage(_ html: String) -> ExamPage? {
         guard !isLoginPage(html), let doc = try? SwiftSoup.parse(html),
               (try? doc.title()) != "提示信息" else { return nil }
@@ -330,7 +334,7 @@ enum AcademicParsers {
                     }
                     if paging || cells.isEmpty { continue }
                     let text = (try? tr.text()) ?? ""
-                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                    if isExamPager(text) || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
                     if cells.count <= required {
                         if cells.count == 1 && text.range(of: empty, options: .regularExpression) != nil { continue }
                         return nil
@@ -395,18 +399,28 @@ enum AcademicParsers {
         return history
     }
 
-    static func refreshCountdown(_ item: inout ExamItem) {
+    static func examHours(_ text: String) -> (start: String, end: String)? {
+        guard let fields = text.captureGroups(#"(\d{1,2})[:：](\d{2})\s*(?:[-–—~～]+|至|to)\s*(\d{1,2})[:：](\d{2})"#),
+              fields.count == 4, let h = Int(fields[0]), let m = Int(fields[1]),
+              let eh = Int(fields[2]), let em = Int(fields[3]),
+              h < 24, eh < 24, m < 60, em < 60, h * 60 + m < eh * 60 + em else { return nil }
+        return (String(format: "%02d:%02d", h, m), String(format: "%02d:%02d", eh, em))
+    }
+
+    static func refreshCountdown(_ item: inout ExamItem, now: Date = Date()) {
         guard let date = parseExamDate(item.time) else {
             item.isUpcoming = true
             item.isFinished = false
             return
         }
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = Calendar.current.startOfDay(for: now)
         let examDay = Calendar.current.startOfDay(for: date)
         let days = Calendar.current.dateComponents([.day], from: today, to: examDay).day ?? 0
         item.countdownDays = days
-        item.isUpcoming = days >= 0
-        item.isFinished = days < 0
+        let time = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let clock = String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0)
+        item.isFinished = days < 0 || (days == 0 && (examHours(item.time).map { $0.end <= clock } ?? false))
+        item.isUpcoming = !item.isFinished
     }
 
     static func parseExamDate(_ text: String) -> Date? {

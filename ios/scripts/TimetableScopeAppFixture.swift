@@ -20,16 +20,19 @@ enum PreferenceStore {
     var term = "2"
     var baseRows = 12
     var holdNextBase = false
-    var contextDown = false, combineBroken = false
+    var contextDown = false, combineBroken = false, expired = false
     var waiting: CheckedContinuation<Void, Never>?
     var calls: [String] = []
     func login(username: String, password: String, captcha: String) async throws -> String {
         account = username
         return "<html>ok</html>"
     }
+    func forgetSession(clearCookies: Bool = true) {}
+    func persistSession(owner: String) {}
     func logout() async {}
     func get(_ path: String, preferred: String.Encoding, sessionSensitive: Bool = true) async throws -> String {
         calls.append(path)
+        if expired { throw AcademicError.sessionExpired }
         if path == "showPersonalInfo.do" {
             return "<table class='form'><tr><th>用户名</th><td>\(account)</td><th>真实姓名</th><td>合成测试</td></tr></table>"
         }
@@ -106,6 +109,11 @@ struct FixtureGateway {
     func loadAISessions() {}
     func persistPreferences() {}
     func showSyncBanner(_ text:String,isError:Bool) {}
+    var aiMessages = [String](), aiSessions = [String]()
+    var webTarget: WebContainerTarget?
+    var classroomOptions = ClassroomQueryOptions()
+    var courseLibrary = [CourseSearchItem]()
+    var selectedWeek = 1, selectedDay = 1
     // __METHODS__
 }
 
@@ -143,6 +151,20 @@ struct FixtureGateway {
         reopened.restoreCache()
         check(reopened.timetableEditingScope == a && reopened.overrides.customCourses == [legacy],"cold startup")
         let pairA = app.timetable.syncPairID
+        reopened.http.expired = true
+        await reopened.syncAll(manual:true)
+        check(reopened.sessionExpired && reopened.isLoggedIn, "expired session keeps offline access")
+        check(reopened.timetable.syncPairID == pairA, "expired session keeps timetable")
+        let cold = FixtureAppState(now:app.fixtureNow,calendar:calendar)
+        cold.restoreCache()
+        check(cold.timetable.syncPairID == pairA && cold.overrides.customCourses == [legacy], "offline restart after expiry")
+        cold.activeWeek = nil
+        cold.exams = [ExamItem(courseId:"end", courseName:"期末考试", time:"2027-01-12 09:00-11:00", location:"101", property:"")]
+        let morning = SchoolCalendar.parseDate("2027-01-12")!.addingTimeInterval(9 * 3600)
+        cold.refreshExamTimes(now:morning)
+        check(cold.nextAgenda(now:morning)?.entries.first?.isExam == true, "post-teaching exam visible")
+        cold.refreshExamTimes(now:morning.addingTimeInterval(7200))
+        check(cold.nextAgenda(now:morning.addingTimeInterval(7200)) == nil, "finished exam excluded")
         app.http.baseRows = 11
         await app.syncAll(manual:true)
         check(app.timetable.syncPairID == pairA && app.timetableEditingScope == a,"failed BASE keeps verified pair")
@@ -182,7 +204,10 @@ struct FixtureGateway {
         let older = Task { @MainActor in await app.syncAll(manual:true) }
         while app.http.waiting == nil { await Task.yield() }
         await app.logout()
-        check(CacheStore.load(TimetableResult.self,name:"timetable.json") == nil,"logout clears cached timetable")
+        check(app.timetable.cells.isEmpty && app.timetable.syncPairID == nil,"logout hides timetable")
+        let offline = FixtureAppState(now:app.fixtureNow,calendar:calendar)
+        offline.restoreCache()
+        check(offline.timetableEditingScope == spring, "sign out retains the scoped timetable")
         check(CacheStore.load(TimetableOverridesPayload.self,name:"overrides.json")?.customCourses == [legacy],"logout keeps legacy file")
         let newer = await app.login(username:"sample-b",password:"fixture",captcha:"1234")
         check(newer == nil && app.timetableEditingScope?.account == "sample-b","new login can sync while old request suspended")

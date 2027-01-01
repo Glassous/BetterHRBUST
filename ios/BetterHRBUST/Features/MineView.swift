@@ -13,7 +13,7 @@ struct MineView: View {
     @State private var updateStatus = ""
     @State private var selectedNotice: NoticeItem?
 
-    private let currentVersion = "2.3.0"
+    private let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.3.0"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -151,12 +151,7 @@ struct MineView: View {
                     app.openSecondary(.language)
                 }
                 .accessibilityIdentifier("language-settings-row")
-                Toggle(isOn: $app.powerSaving) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.t("节能模式", "Power Saving Mode"))
-                        Text(L10n.t("关闭高级材质效果", "Disable translucent visual effects")).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+
             }
 
             // 5. Account & Data
@@ -205,7 +200,7 @@ struct MineView: View {
                     }
                 }
 
-                if let info = app.updateInfo, !info.version.isEmpty {
+                if let info = app.updateInfo, ReleaseVersion.newer(info.version, than: currentVersion) == true {
                     Button {
                         showUpdateDialog = true
                     } label: {
@@ -269,7 +264,7 @@ struct MineView: View {
         .alert(L10n.t("清理离线缓存", "Clear Offline Cache"), isPresented: $showClearCache) {
             Button(L10n.t("清理", "Clear"), role: .destructive) {
                 app.clearGradeForecastSource()
-                CacheStore.clearAcademic()
+                CacheStore.clearAcademic(prefix: app.academicPrefix)
                 app.clearExamHistory()
                 #if DEBUG
                 if app.isDemoMode { app.enterDemo(skipGuide: true) }
@@ -294,7 +289,6 @@ struct MineView: View {
             }
         }
         .onChange(of: app.appearance) { _, _ in app.persistPreferences() }
-        .onChange(of: app.powerSaving) { _, _ in app.persistPreferences() }
     }
 
     private var profileSubtitle: String {
@@ -346,11 +340,13 @@ struct MineView: View {
         updateStatus = ""
         defer { checkingUpdate = false }
         await app.checkUpdate()
-        if let info = app.updateInfo, !info.version.isEmpty {
+        if let info = app.updateInfo, ReleaseVersion.newer(info.version, than: currentVersion) == true {
             updateStatus = L10n.isEnglish ? "Found \(info.version)" : "发现 \(info.version)"
             showUpdateDialog = true
         } else {
-            updateStatus = L10n.t("已是最新", "Up to date")
+            updateStatus = app.updateInfo.flatMap { ReleaseVersion.newer($0.version, than: currentVersion) } == false
+                ? L10n.t("已是最新版", "Up to date")
+                : L10n.t("检查更新失败", "Update check failed")
         }
     }
 }
@@ -441,7 +437,7 @@ struct UpdateSheet: View {
                         StatusPill(text: L10n.t("可更新", "Update"), color: AppTheme.emerald)
                     }
                     Divider()
-                    Text(info.notes.isEmpty ? L10n.t("该版本未提供更新说明，可前往 Release 页面查看详情。", "No release notes provided. Visit the Release page for details.") : info.notes)
+                    ReleaseNotes(markdown: info.notes.isEmpty ? L10n.t("该版本未提供更新说明，可前往 Release 页面查看详情。", "No release notes provided. Visit the Release page for details.") : info.notes)
                         .font(.body)
                         .textSelection(.enabled)
                     if let url = URL(string: info.htmlUrl) {
@@ -487,7 +483,7 @@ struct LanguageSettingsView: View {
                             if app.languagePreference == option {
                                 Image(systemName: "checkmark")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(AppTheme.brand)
+                                    .foregroundStyle(.primary)
                             }
                         }
                         .contentShape(Rectangle())
@@ -504,5 +500,27 @@ struct LanguageSettingsView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(L10n.t("语言", "Language"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ReleaseNotes: View {
+    let markdown: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(markdown.components(separatedBy: "\n").enumerated()), id: \.offset) { _, raw in
+                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let heading = line.prefix { $0 == "#" }.count
+                let bullet = ["- ", "* ", "+ "].contains { line.hasPrefix($0) }
+                let content = bullet ? "• " + String(line.dropFirst(2)) : String(line.dropFirst(heading))
+                if ["---", "***"].contains(line) {
+                    Divider()
+                } else if !line.isEmpty {
+                    Text((try? AttributedString(markdown: content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(content))
+                        .font(heading == 0 ? .body : (heading <= 2 ? .title3.bold() : .headline))
+                        .padding(.top, heading > 0 ? 6 : 0)
+                }
+            }
+        }
     }
 }

@@ -800,40 +800,6 @@
         }
       }
     },
-    "节能模式": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "节能模式"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Power Saving Mode"
-          }
-        }
-      }
-    },
-    "关闭高级材质效果": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭高级材质效果"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable translucent visual effects"
-          }
-        }
-      }
-    },
     "莫奈取色": {
       "extractionState": "manual",
       "localizations": {
@@ -3146,13 +3112,13 @@
         }
       }
     },
-    "已是最新": {
+    "已是最新版": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已是最新"
+            "value": "已是最新版"
           }
         },
         "en": {

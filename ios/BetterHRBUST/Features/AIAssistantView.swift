@@ -154,7 +154,7 @@ struct AIAssistantView: View {
         }
         .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            composerDock
+            if app.aiKeyConfigured { composerDock }
         }
     }
 
@@ -325,16 +325,13 @@ struct AIAssistantView: View {
     }
 
     private func handleSuggestion(_ item: (title: String, subtitle: String, icon: String, tint: Color, prompt: String, action: String)) {
+        guard app.aiKeyConfigured || app.isDemoMode else { showSettings = true; return }
         switch item.action {
         case "image":
             showPhotoPicker = true
         case "voice":
             showVoiceHint = true
         default:
-            if !app.isDemoMode && !app.aiKeyConfigured {
-                showSettings = true
-                return
-            }
             send(text: item.prompt)
         }
     }

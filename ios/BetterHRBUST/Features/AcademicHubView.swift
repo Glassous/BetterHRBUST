@@ -236,36 +236,47 @@ struct ScoresView: View {
 
                 Text(L10n.isEnglish ? "Graded \(s.gradedCourseCount)/\(s.courseCount) required courses · \(L10n.creditsLabel(s.gradedCredits))" : "已出分 \(s.gradedCourseCount)/\(s.courseCount) 门必修课 · \(formatCleanNumber(s.gradedCredits)) 学分")
                     .font(.caption).foregroundStyle(.secondary)
-                DisclosureGroup(isExpanded: $showAlgo) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(GpaCalculator.statsScopeNote)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 6)
+                Button(L10n.t("特色算法详情", "Algorithm Details")) { showAlgo = true }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .sheet(isPresented: $showAlgo) {
+                        NavigationStack {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(GpaCalculator.statsScopeNote)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 6)
 
-                        algorithmRow(
-                            title: L10n.t("① 学位证算法", "① Degree GPA"),
-                            detail: L10n.isEnglish ? String(format: "Threshold %.1f · Top 1 Cat E + top 1 remaining A–E", s.degree.threshold) : String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
-                            value: s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "—",
-                            status: s.degree.gpaAvailable ? (s.degree.qualified ? L10n.t("达标", "Met") : L10n.t("未达标", "Not Met")) : L10n.t("待出分", "Pending"),
-                            ok: s.degree.qualified
-                        )
+                                    algorithmRow(
+                                        title: L10n.t("① 学位证算法", "① Degree GPA"),
+                                        detail: L10n.isEnglish ? String(format: "Threshold %.1f · Top 1 Cat E + top 1 remaining A–E", s.degree.threshold) : String(format: "门槛 %.1f · E 类最高 1 门 + 剩余 A–E 类最高 1 门", s.degree.threshold),
+                                        value: s.degree.gpaAvailable ? String(format: "%.2f", s.degree.gpa) : "—",
+                                        status: s.degree.gpaAvailable ? (s.degree.qualified ? L10n.t("达标", "Met") : L10n.t("未达标", "Not Met")) : L10n.t("待出分", "Pending"),
+                                        ok: s.degree.qualified
+                                    )
 
-                        RecommendConditionView(result: s.recommend)
+                                    RecommendConditionView(result: s.recommend)
 
-                        algorithmRow(
-                            title: L10n.t("③ 学业风险预警", "③ Academic Standing"),
-                            detail: s.risk.description,
-                            value: s.risk.label,
-                            status: s.risk.level == "none" ? L10n.t("正常", "Good") : L10n.t("预警", "Warning"),
-                            ok: s.risk.level == "none"
-                        )
+                                    algorithmRow(
+                                        title: L10n.t("③ 学业风险预警", "③ Academic Standing"),
+                                        detail: s.risk.description,
+                                        value: s.risk.label,
+                                        status: s.risk.level == "none" ? L10n.t("正常", "Good") : L10n.t("预警", "Warning"),
+                                        ok: s.risk.level == "none"
+                                    )
+                                }
+                                .padding()
+                            }
+                            .navigationTitle(L10n.t("特色算法详情", "Algorithm Details"))
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                Button(L10n.t("关闭", "Close")) { showAlgo = false }
+                            }
+                        }
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
                     }
-                } label: {
-                    Text(showAlgo ? L10n.t("收起算法", "Hide Details") : L10n.t("特色算法详情", "Algorithm Details"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.brand)
-                }
             }
         }
     }

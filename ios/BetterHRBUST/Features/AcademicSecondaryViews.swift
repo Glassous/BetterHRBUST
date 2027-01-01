@@ -76,7 +76,7 @@ struct ProgramView: View {
                                             Spacer()
                                             Text(L10n.creditsLabel(cat.earned))
                                                 .font(.headline)
-                                                .foregroundStyle(AppTheme.brand)
+                                                .foregroundStyle(.primary)
                                         }
                                     }
                                 }
@@ -110,7 +110,7 @@ struct ProgramView: View {
                     Spacer()
                     Text("\(credits.completionPercent)%")
                         .font(.largeTitle.monospacedDigit().bold())
-                        .foregroundStyle(AppTheme.brand)
+                        .foregroundStyle(.primary)
                 }
                 if !app.profile.major.isEmpty {
                     Text("\(app.profile.college) · \(app.profile.major)\(app.profile.grade.isEmpty ? "" : (L10n.isEnglish ? " (Class of \(app.profile.grade))" : "（\(app.profile.grade)级）"))")
@@ -191,7 +191,7 @@ struct ProgramView: View {
                         expandedIds.insert(PlanGroupGaps.key(group))
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.brand)
+                    .foregroundStyle(.primary)
                 }
             }
         }
@@ -974,7 +974,7 @@ struct CourseLibraryView: View {
                                     HStack(spacing: 6) {
                                         Text(item.courseId)
                                             .font(.caption2.monospaced())
-                                            .foregroundStyle(AppTheme.brand)
+                                            .foregroundStyle(.primary)
                                         Text(item.courseName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(.primary)
@@ -1409,7 +1409,7 @@ struct TeachingProcessView: View {
                 if progress.week != nil {
                     Text(currentLabel.map(TeachingProcessDecoder.displayStageLabel) ?? L10n.t("原表未列本周安排", "Not listed for this week"))
                         .font(.headline)
-                        .foregroundStyle(AppTheme.brand)
+                        .foregroundStyle(.primary)
                 }
 
                 Divider()
