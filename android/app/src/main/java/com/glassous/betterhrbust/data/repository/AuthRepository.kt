@@ -476,12 +476,11 @@ class AuthRepository(
                         year = studentContext.year,
                         term = studentContext.term,
                         realName = profile.realName,
+                        passwordToRemember = password.takeIf { rememberPassword },
                         isCurrent = { sessionGeneration.get() == attempt }
                     )
                     if (!saved) requireCurrentAuthAttempt(attempt)
                     requireCurrentAuthAttempt(attempt)
-                    if (rememberPassword) prefs.setSavedCredential(username, password)
-                    else prefs.clearSavedCredential()
                     synchronized(promptLock) {
                         requireCurrentAuthAttempt(attempt)
                         preparedLoginAccount = null

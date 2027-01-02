@@ -159,7 +159,9 @@ data class AppPreferences(
 
 }
 
-class UserPreferencesManager(context: Context, private val store: DataStore<Preferences> = context.dataStore) {
+class UserPreferencesManager internal constructor(private val store: DataStore<Preferences>) {
+    constructor(context: Context, store: DataStore<Preferences> = context.dataStore) : this(store)
+
     companion object {
         private val KEY_USERNAME = stringPreferencesKey("username")
         private val KEY_STUDENT_ID = stringPreferencesKey("student_id")
@@ -331,27 +333,21 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     /**
      * 清除历史版本残留的明文密码键（升级迁移）。
      * 该键存的是明文密码，旧安装上的值需在启动时主动删除，避免明文凭证留在
-     * DataStore 文件中；「记住密码」改用 [setSavedCredential]（只存混淆后的密文）。
+     * DataStore 文件中；「记住密码」在 [saveAuthIfCurrent] 中随账号一起提交。
      */
     suspend fun purgeLegacySavedPassword() {
         store.edit { prefs -> prefs.remove(KEY_SAVED_PASSWORD) }
     }
 
-    /**
-     * 保存「记住密码」凭证（登录成功后按用户勾选调用）。
-     * 密码混淆后落盘，并一并记录学号用于校验；入参为空等价于清除。
-     */
-    suspend fun setSavedCredential(username: String, password: String) {
-        val name = username.trim()
+    /** 取消勾选只能清除当前表单读到的记录，不能误删后续登录保存的新记录。 */
+    suspend fun clearSavedCredential(expected: AppPreferences) {
         store.edit { prefs ->
-            if (name.isEmpty() || password.isEmpty()) prefs.remove(KEY_SAVED_CREDENTIAL)
-            else prefs[KEY_SAVED_CREDENTIAL] = "$name\n${CredentialObfuscator.obfuscate(password)}"
+            if (prefs[KEY_USERNAME] == expected.username &&
+                (prefs[KEY_LAST_LOGIN_AT] ?: 0L) == expected.lastLoginAt &&
+                prefs[KEY_SAVED_CREDENTIAL] == expected.savedCredential) {
+                prefs.remove(KEY_SAVED_CREDENTIAL)
+            }
         }
-    }
-
-    /** 清除已保存的密码（取消勾选「记住密码」） */
-    suspend fun clearSavedCredential() {
-        store.edit { prefs -> prefs.remove(KEY_SAVED_CREDENTIAL) }
     }
 
     /**
@@ -401,6 +397,7 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
     /** Check the login attempt again inside the actual DataStore transaction. */
     internal suspend fun saveAuthIfCurrent(
         username: String, studentId: String, year: String, term: String, realName: String = "",
+        passwordToRemember: String? = null,
         isCurrent: () -> Boolean
     ): Boolean {
         var committed = false
@@ -432,6 +429,12 @@ class UserPreferencesManager(context: Context, private val store: DataStore<Pref
             }
             // 无论是否换账号，都清掉历史版本可能残留的明文密码键（H-2，不恢复 savedPassword 存储）
             prefs.remove(KEY_SAVED_PASSWORD)
+            // 身份一经发布，登录页就可能被卸载。记住或忘记密码必须在同一次提交中生效。
+            if (username.isBlank() || passwordToRemember.isNullOrEmpty()) {
+                prefs.remove(KEY_SAVED_CREDENTIAL)
+            } else {
+                prefs[KEY_SAVED_CREDENTIAL] = "${username.trim()}\n${CredentialObfuscator.obfuscate(passwordToRemember)}"
+            }
             prefs.remove(KEY_LAST_FULL_SYNC_DATE)
             prefs[KEY_REAL_NAME] = realName
             prefs.remove(KEY_FIRST_RUN_SYNC_REPORT)
