@@ -28,6 +28,12 @@ xcodebuild -scheme BetterHRBUST -destination 'platform=iOS Simulator,name=iPhone
 - 在 iOS 27.1+ 设备（iPhone Duo）上通过 `#available(iOS 27.1, *)` 接入 `ArrangementView(.split)` 与 `GeometryProxy.reservedRegions(kind:)` 适配物理折痕与摄像头保留区，同时向下兼容 iOS 26.0 运行时。
 - 支持 iPad 外接键盘快捷键：`⌘1`–`⌘4` 切换主页面、`⇧⌘A` 打开 AI 助手、`⌘R` 同步教务数据。
 
+## 导出所选周课表
+
+在「课表」中选择教学周，打开右上角「课表显示与工具」，点击「导出第 N 周课表」。系统分享面板可将 `hrbust-weekN.ics` 存到「文件」或交给日历应用处理。导出只读取本机课表，无需日历权限。
+
+文件包含该周实际安排的课程、调入课程和自定义课程，跳过停课、已调出及时间不完整的记录。与桌面端一致，课表使用本地浮动时间。考试请从「学业 → 考试日程」单独导出。
+
 ## 演示数据
 
 登录页提供「使用演示数据进入」。演示模式使用本地样例课表、成绩、考试与门户内容，不登录真实教务系统。日常演示模式会显示「当前为演示数据」横幅。发布页截图与录屏使用 `-screenshot` 隐藏该横幅，数据仍为脱敏演示数据。

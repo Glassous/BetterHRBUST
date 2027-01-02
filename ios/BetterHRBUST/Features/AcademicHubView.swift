@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct AcademicHubView: View {
     @EnvironmentObject var app: AppState
@@ -858,9 +857,6 @@ private struct RecommendConditionView: View {
 private struct ExamCalendarShareButton: View {
     let exams: [ExamItem]
     let label: String
-    @State private var shareFile: ExamCalendarFile?
-    @State private var failure = false
-
     private var records: [ExamCalendarExport.Exam] {
         exams.map { .init(courseName: $0.courseName, time: $0.time, location: $0.location, property: $0.property) }
     }
@@ -868,19 +864,8 @@ private struct ExamCalendarShareButton: View {
     var body: some View {
         let valid = records.compactMap(ExamCalendarExport.event).count
         VStack(alignment: .leading, spacing: 5) {
-            Button {
-                do {
-                    let result = ExamCalendarExport.build(records)
-                    guard result.exported > 0 else { return }
-                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("BetterHRBUST-calendar-\(UUID().uuidString)", isDirectory: true)
-                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    let url = directory.appendingPathComponent(L10n.isEnglish ? "exams.ics" : "考试日历.ics")
-                    try Data(result.calendar.utf8).write(to: url, options: .atomic)
-                    shareFile = ExamCalendarFile(url: url)
-                } catch {
-                    failure = true
-                }
-            } label: {
+            CalendarShareButton(filename: L10n.isEnglish ? "exams.ics" : "考试日历.ics",
+                                build: { ExamCalendarExport.build(records) }) {
                 Label(L10n.isEnglish ? "\(label) · \(valid)" : "\(label) · \(valid) 场", systemImage: "calendar.badge.plus")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -892,28 +877,5 @@ private struct ExamCalendarShareButton: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .sheet(item: $shareFile) { file in
-            ExamCalendarActivity(file: file.url)
-        }
-        .alert(L10n.t("未能导出日历文件", "Failed to Export Calendar"), isPresented: $failure) {
-            Button(L10n.t("确定", "OK"), role: .cancel) {}
-        }
     }
-}
-
-private struct ExamCalendarFile: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-private struct ExamCalendarActivity: UIViewControllerRepresentable {
-    let file: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in
-            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-        }
-        return controller
-    }
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
