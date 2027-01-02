@@ -10,6 +10,7 @@
 		01960B58435454C2B3452FD1 /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F440FF53CFEADB3B65AC05 /* AdaptiveLayout.swift */; };
 		04285247B3429D8C9F0B94EE /* GradeForecastCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8A9ACE63243A68402890D4 /* GradeForecastCard.swift */; };
 		06AF0517C45CDECF45AA5E44 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA617C629DA45D3E0022E09 /* MineView.swift */; };
+		075184E1EF18BAE71931272C /* AssistantReply.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF3C05D6C367CCCB9C1DCFD /* AssistantReply.swift */; };
 		0E49D35746B11E7B8F10A632 /* GradeForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C9C0ED0D18107CA40451AD /* GradeForecast.swift */; };
 		1286BA981F95C8E9359177D1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012C29EB3BC69C1D6C00B0D0 /* Models.swift */; };
 		12F9FD2B86AD1C6CE559D54E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4315643EA671FFCE10264F56 /* Localizable.xcstrings */; };
@@ -20,6 +21,7 @@
 		459B1CEED97F852927817504 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA8136EDAE300049D8247283 /* Assets.xcassets */; };
 		46FF95D7FE8F0803552235E4 /* teaching-process.json in Resources */ = {isa = PBXBuildFile; fileRef = 3F411411AFF81EAB0582B0F3 /* teaching-process.json */; };
 		4A04DAEEB7EC652CB616A08D /* PortalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281005B4F3B2DCCCEF4E6B9B /* PortalViews.swift */; };
+		4DB872390B940FF10B40A266 /* DashboardCustomization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A5578F3DCB2E6D8A3CEDE55 /* DashboardCustomization.swift */; };
 		6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */; };
 		7068D0EB236DB11DAE664432 /* ExamCalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B5C71A4F1E9E961F496DFD /* ExamCalendarExport.swift */; };
 		70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337022EE34C137FFE0F786A2 /* GpaCalculator.swift */; };
@@ -27,6 +29,7 @@
 		76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6024312260281BFC1EA77608 /* SecondaryViews.swift */; };
 		78703151221DF5557A883835 /* ATrustClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F45EF7293350349DE737A0B /* ATrustClient.swift */; };
 		7B265B56D7066CF0A4A2B230 /* TimetableScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 802A734A4CCA96CE1287117B /* TimetableScope.swift */; };
+		8131C36BE99391E19368D623 /* ICalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B0E9F304A1517884BD9700 /* ICalendar.swift */; };
 		894318F7E677AA1F903C39C2 /* ElectiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9C54E528A298F5C87FE64DF /* ElectiveView.swift */; };
 		8AFA551F3298B4D93388BE4D /* ElectiveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CD05BA79B7582EBB21D8B24 /* ElectiveService.swift */; };
 		8D1DC08FE5FD334AA5403681 /* ExamRoomReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88843DA73013225F064E273E /* ExamRoomReminder.swift */; };
@@ -34,7 +37,6 @@
 		9E64AD3CED70FF2D709AECC0 /* PlanCourseSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6BD6FFE009FA2CB629E5B4 /* PlanCourseSearch.swift */; };
 		A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */; };
 		A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02D80F29E229A46290C8C490 /* AcademicParsers.swift */; };
-		1470A2A953700142460185A2 /* AssistantReply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB1561118D800B45723FD81 /* AssistantReply.swift */; };
 		AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */; };
 		B0CBA527BCB20C5D0216E035 /* MainShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063D4556EB77B0BC730D333D /* MainShellView.swift */; };
 		B38D18E499CF4323F52C56DB /* AcademicSecondaryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875740C375DF83AEC587EBA6 /* AcademicSecondaryViews.swift */; };
@@ -42,6 +44,8 @@
 		BC730158C75041F72D49142F /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */; };
 		BF2BB4DE9917CCBBFE0F36E1 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E76A3EF483158EDFFA29FD0 /* Localization.swift */; };
 		C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5320D1326509FA7B2853FAD /* Charset.swift */; };
+		C43DFE1F95BEE803CF281C08 /* TimetableCalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5D5368C99DE5669427582A /* TimetableCalendarExport.swift */; };
+		C922E4423D17E24C18020CF2 /* CalendarShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8819B2ACB89FCE98A3A6E5 /* CalendarShareButton.swift */; };
 		C98C02F3F8F51CF5D0E74D51 /* AIAssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F8714368CF9429DCE4664F /* AIAssistantView.swift */; };
 		D21E74A8D7F8338898F9BEDE /* TimetableSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 317AD51D4EE4DFB963316699 /* TimetableSheets.swift */; };
 		D4A9A78DAFFE62895CF24332 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D66F1A0A86CAF20280C4B7D5 /* InfoPlist.xcstrings */; };
@@ -59,7 +63,6 @@
 		012C29EB3BC69C1D6C00B0D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		0246391E68C5C430C9400AE3 /* TimetableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableView.swift; sourceTree = "<group>"; };
 		02D80F29E229A46290C8C490 /* AcademicParsers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicParsers.swift; sourceTree = "<group>"; };
-		0DB1561118D800B45723FD81 /* AssistantReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantReply.swift; sourceTree = "<group>"; };
 		063D4556EB77B0BC730D333D /* MainShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
 		0E76A3EF483158EDFFA29FD0 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		16F440FF53CFEADB3B65AC05 /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
@@ -69,17 +72,21 @@
 		317AD51D4EE4DFB963316699 /* TimetableSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSheets.swift; sourceTree = "<group>"; };
 		337022EE34C137FFE0F786A2 /* GpaCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpaCalculator.swift; sourceTree = "<group>"; };
 		3879F782A2118D358A8A1A54 /* PlanGroupGaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanGroupGaps.swift; sourceTree = "<group>"; };
+		3A5578F3DCB2E6D8A3CEDE55 /* DashboardCustomization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCustomization.swift; sourceTree = "<group>"; };
 		3F411411AFF81EAB0582B0F3 /* teaching-process.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "teaching-process.json"; sourceTree = "<group>"; };
 		4315643EA671FFCE10264F56 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		49B0E9F304A1517884BD9700 /* ICalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICalendar.swift; sourceTree = "<group>"; };
 		4E2CCD70B01B11E5D14B9540 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
 		4EA617C629DA45D3E0022E09 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
 		50C9C0ED0D18107CA40451AD /* GradeForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradeForecast.swift; sourceTree = "<group>"; };
 		50F8714368CF9429DCE4664F /* AIAssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantView.swift; sourceTree = "<group>"; };
 		5924D260223CD2ADF206D252 /* BetterHRBUSTApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetterHRBUSTApp.swift; sourceTree = "<group>"; };
 		5AA68F3FBDE0B71CE03312AA /* CourseExamBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseExamBrief.swift; sourceTree = "<group>"; };
+		5C5D5368C99DE5669427582A /* TimetableCalendarExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableCalendarExport.swift; sourceTree = "<group>"; };
 		6024312260281BFC1EA77608 /* SecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryViews.swift; sourceTree = "<group>"; };
 		6AAA1F70FD1B6DE2084F1ECB /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		6E8819B2ACB89FCE98A3A6E5 /* CalendarShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarShareButton.swift; sourceTree = "<group>"; };
 		7CD05BA79B7582EBB21D8B24 /* ElectiveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectiveService.swift; sourceTree = "<group>"; };
 		802A734A4CCA96CE1287117B /* TimetableScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableScope.swift; sourceTree = "<group>"; };
 		875740C375DF83AEC587EBA6 /* AcademicSecondaryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcademicSecondaryViews.swift; sourceTree = "<group>"; };
@@ -89,6 +96,7 @@
 		A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		AA8136EDAE300049D8247283 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AB6BD6FFE009FA2CB629E5B4 /* PlanCourseSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCourseSearch.swift; sourceTree = "<group>"; };
+		AFF3C05D6C367CCCB9C1DCFD /* AssistantReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantReply.swift; sourceTree = "<group>"; };
 		B22217CE659DB1D37A642AF4 /* PlanCourseLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanCourseLookup.swift; sourceTree = "<group>"; };
 		B93265DE06F1A2F1566138A4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C4B5C71A4F1E9E961F496DFD /* ExamCalendarExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamCalendarExport.swift; sourceTree = "<group>"; };
@@ -155,6 +163,7 @@
 				F9E6DD84120EA236D43FE4B4 /* AcademicHubView.swift */,
 				875740C375DF83AEC587EBA6 /* AcademicSecondaryViews.swift */,
 				50F8714368CF9429DCE4664F /* AIAssistantView.swift */,
+				6E8819B2ACB89FCE98A3A6E5 /* CalendarShareButton.swift */,
 				A8FCC6B1744FAA2267F2ACA9 /* DashboardView.swift */,
 				C9C54E528A298F5C87FE64DF /* ElectiveView.swift */,
 				CC8A9ACE63243A68402890D4 /* GradeForecastCard.swift */,
@@ -189,21 +198,24 @@
 			children = (
 				E3DDF785B81457B851C92C0A /* AcademicHttpClient.swift */,
 				02D80F29E229A46290C8C490 /* AcademicParsers.swift */,
-				0DB1561118D800B45723FD81 /* AssistantReply.swift */,
+				AFF3C05D6C367CCCB9C1DCFD /* AssistantReply.swift */,
 				1F45EF7293350349DE737A0B /* ATrustClient.swift */,
 				C5320D1326509FA7B2853FAD /* Charset.swift */,
 				5AA68F3FBDE0B71CE03312AA /* CourseExamBrief.swift */,
+				3A5578F3DCB2E6D8A3CEDE55 /* DashboardCustomization.swift */,
 				7CD05BA79B7582EBB21D8B24 /* ElectiveService.swift */,
 				C4B5C71A4F1E9E961F496DFD /* ExamCalendarExport.swift */,
 				88843DA73013225F064E273E /* ExamRoomReminder.swift */,
 				F8EAADDD9143672E5B1C2739 /* FeedbackSubmission.swift */,
 				337022EE34C137FFE0F786A2 /* GpaCalculator.swift */,
 				50C9C0ED0D18107CA40451AD /* GradeForecast.swift */,
+				49B0E9F304A1517884BD9700 /* ICalendar.swift */,
 				6DB3FB72AFE90FC33E0815B6 /* KeychainStore.swift */,
 				4E2CCD70B01B11E5D14B9540 /* MockData.swift */,
 				012C29EB3BC69C1D6C00B0D0 /* Models.swift */,
 				AB6BD6FFE009FA2CB629E5B4 /* PlanCourseSearch.swift */,
 				3879F782A2118D358A8A1A54 /* PlanGroupGaps.swift */,
+				5C5D5368C99DE5669427582A /* TimetableCalendarExport.swift */,
 				D62A9999CF14111100BC1089 /* TimetableLogic.swift */,
 				802A734A4CCA96CE1287117B /* TimetableScope.swift */,
 			);
@@ -304,13 +316,15 @@
 				E4ED549E7A9DE6C9BCB80F76 /* AcademicHttpClient.swift in Sources */,
 				AA4E0C11E2CFFD371CF1399D /* AcademicHubView.swift in Sources */,
 				A546B3BA14CB538F9DC84542 /* AcademicParsers.swift in Sources */,
-				1470A2A953700142460185A2 /* AssistantReply.swift in Sources */,
 				B38D18E499CF4323F52C56DB /* AcademicSecondaryViews.swift in Sources */,
 				01960B58435454C2B3452FD1 /* AdaptiveLayout.swift in Sources */,
 				7413A1F8AE3A6B58C79EC81C /* AppState.swift in Sources */,
+				075184E1EF18BAE71931272C /* AssistantReply.swift in Sources */,
 				6F697B594B46160A56E8574B /* BetterHRBUSTApp.swift in Sources */,
+				C922E4423D17E24C18020CF2 /* CalendarShareButton.swift in Sources */,
 				C3A23B7015EE3C592D5DD7E1 /* Charset.swift in Sources */,
 				963F1E79B9C080FC472AF7D3 /* CourseExamBrief.swift in Sources */,
+				4DB872390B940FF10B40A266 /* DashboardCustomization.swift in Sources */,
 				BC730158C75041F72D49142F /* DashboardView.swift in Sources */,
 				8AFA551F3298B4D93388BE4D /* ElectiveService.swift in Sources */,
 				894318F7E677AA1F903C39C2 /* ElectiveView.swift in Sources */,
@@ -320,6 +334,7 @@
 				70C11BFE5FDCC64F6040ADCF /* GpaCalculator.swift in Sources */,
 				0E49D35746B11E7B8F10A632 /* GradeForecast.swift in Sources */,
 				04285247B3429D8C9F0B94EE /* GradeForecastCard.swift in Sources */,
+				8131C36BE99391E19368D623 /* ICalendar.swift in Sources */,
 				F4211E57B629BCCCEC81D837 /* KeychainStore.swift in Sources */,
 				BF2BB4DE9917CCBBFE0F36E1 /* Localization.swift in Sources */,
 				A37E2A2AE2AA07547FED40EE /* LoginView.swift in Sources */,
@@ -334,6 +349,7 @@
 				D78BA65383DC14466D8CE3A7 /* ScenicLandscapeView.swift in Sources */,
 				76FAB9B5E462C026B19C4F87 /* SecondaryViews.swift in Sources */,
 				E590B933C95273602607BACB /* Theme.swift in Sources */,
+				C43DFE1F95BEE803CF281C08 /* TimetableCalendarExport.swift in Sources */,
 				3C5EF5928B3089EE60744241 /* TimetableLogic.swift in Sources */,
 				7B265B56D7066CF0A4A2B230 /* TimetableScope.swift in Sources */,
 				D21E74A8D7F8338898F9BEDE /* TimetableSheets.swift in Sources */,

@@ -25,8 +25,8 @@ struct ExamCalendarParity {
         precondition(lines.first(where:{$0.hasPrefix("UID:")}) == again.calendar.components(separatedBy:"\r\n").first(where:{$0.hasPrefix("UID:")}))
         precondition(lines.allSatisfy{$0.utf8.count<=75})
         precondition(lines.filter{$0=="BEGIN:VEVENT"}.count==1)
-        precondition(result.calendar.replacingOccurrences(of:"\r\n ",with:"").contains(ExamCalendarExport.escape(title)))
-        precondition(ExamCalendarExport.escape("a\r\nb,;\\")=="a\\nb\\,\\;\\\\")
+        precondition(result.calendar.replacingOccurrences(of:"\r\n ",with:"").contains(ICalendar.escape(title)))
+        precondition(ICalendar.escape("a\r\nb,;\\")=="a\\nb\\,\\;\\\\")
         let uidURL=url.deletingLastPathComponent().appendingPathComponent("exam-ics-uid.json")
         for v in try JSONDecoder().decode([UIDVector].self,from:Data(contentsOf:uidURL)){
             let ics=ExamCalendarExport.build([.init(courseName:v.courseName,time:v.time)],now:Date(timeIntervalSince1970:0)).calendar

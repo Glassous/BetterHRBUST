@@ -1333,6 +1333,7 @@ struct TimetableView: View {
                 }
 
                 Section(L10n.t("快捷工具", "Tools")) {
+                    WeekCalendarButton(cells: weekCells, week: app.selectedWeek, calendar: app.teachingCalendar)
                     Button {
                         showOptions = false
                         app.requestAIAssistant()
@@ -1443,6 +1444,42 @@ struct TimetableView: View {
             prefillTeacher: teacher,
             expectedScope: app.timetableEditingScope
         )
+    }
+}
+
+private struct WeekCalendarButton: View {
+    let cells: [TimetableCell]
+    let week: Int
+    let calendar: TeachingCalendar
+
+    var body: some View {
+        let result = TimetableCalendarExport.build(cells: cells, week: week, calendar: calendar)
+        CalendarShareButton(filename: "hrbust-week\(week).ics", build: { result }) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.t("导出第 \(week) 周课表", "Export Week \(week) Schedule"))
+                    Text(detail(result)).font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "calendar.badge.plus")
+            }
+        }
+        .accessibilityIdentifier("export-week-calendar")
+        .disabled(result.exported == 0)
+    }
+
+    private func detail(_ result: ICalendar.Result) -> String {
+        if calendar.date(week: week, day: 1) == nil {
+            return L10n.t("无法确定本周日期", "Week dates unavailable")
+        }
+        if result.skipped > 0 {
+            return L10n.t("可导出 \(result.exported) 节，另有 \(result.skipped) 节缺少有效日期或时间",
+                          "\(result.exported) to export, \(result.skipped) skipped due to missing or invalid times")
+        }
+        if result.exported == 0 {
+            return L10n.t("本周没有可导出的课程", "No classes to export this week")
+        }
+        return L10n.t("\(result.exported) 节课 · 日历文件 (.ics)", "Classes: \(result.exported) · Calendar file (.ics)")
     }
 }
 

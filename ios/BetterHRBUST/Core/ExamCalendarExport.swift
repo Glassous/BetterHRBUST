@@ -14,11 +14,10 @@ enum ExamCalendarExport {
         let start: Date?
         let end: Date?
     }
-    struct Result { let calendar: String; let exported: Int; let skipped: Int }
 
     private static var school: Calendar {
         var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        cal.timeZone = ICalendar.schoolTimeZone
         return cal
     }
     private static let datePattern = #"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日|(?!\d))"#
@@ -78,32 +77,6 @@ enum ExamCalendarExport {
         return Event(exam: exam, allDay: nil, start: start, end: end)
     }
 
-    static func escape(_ raw: String) -> String {
-        raw.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: ";", with: "\\;")
-            .replacingOccurrences(of: ",", with: "\\,")
-            .replacingOccurrences(of: "\r\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\n")
-            .replacingOccurrences(of: "\n", with: "\\n")
-    }
-    private static func fold(_ line: String) -> String {
-        var result = ""; var used = 0
-        for scalar in line.unicodeScalars {
-            let part = String(scalar)
-            let count = part.utf8.count
-            if used + count > 75 { result += "\r\n "; used = 1 }
-            result += part; used += count
-        }
-        return result
-    }
-    private static func format(_ date: Date, day: Bool = false) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: day ? 8 * 3600 : 0)!
-        formatter.dateFormat = day ? "yyyyMMdd" : "yyyyMMdd'T'HHmmss'Z'"
-        return formatter.string(from: date)
-    }
     private static func stableUid(_ title: String, _ event: Event) -> String {
         // Match the Web event identity: use the civil date at UTC midnight for a date-only exam.
         let date = event.allDay?.addingTimeInterval(8 * 3600) ?? event.start!
@@ -112,28 +85,26 @@ enum ExamCalendarExport {
         for unit in "\(title)|\(millis)".utf16 { hash = (hash &* 33) &+ UInt32(unit) }
         return String(hash, radix: 36) + "@betterhrbust"
     }
-    static func build(_ exams: [Exam], now: Date = Date()) -> Result {
+    static func build(_ exams: [Exam], now: Date = Date()) -> ICalendar.Result {
         let events = exams.compactMap(event)
-        var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BetterHRBUST//Exams//ZH", "CALSCALE:GREGORIAN"]
+        var output = ICalendar(product: "Exams", now: now)
         for e in events {
             // The UID stays derived from the Chinese title so it matches other platforms in any language.
             let uidTitle = "考试: " + e.exam.courseName + (e.allDay != nil ? "（时间待定）" : "")
             let title = L10n.t("考试: ", "Exam: ") + e.exam.courseName + (e.allDay != nil ? L10n.t("（时间待定）", " (Time TBD)") : "")
-            lines += ["BEGIN:VEVENT", "UID:\(stableUid(uidTitle,e))", "DTSTAMP:\(format(now))"]
+            let timing: ICalendar.Timing
             if let day = e.allDay {
-                lines += ["DTSTART;VALUE=DATE:\(format(day,day:true))", "TRANSP:TRANSPARENT"]
+                timing = .allDay(day)
             } else if let start = e.start {
-                lines += ["DTSTART:\(format(start))"]
-                if let end = e.end { lines += ["DTEND:\(format(end))"] }
+                timing = .instant(start, e.end)
+            } else {
+                continue
             }
-            lines += ["SUMMARY:\(escape(title))", "LOCATION:\(escape(e.exam.location))",
-                      "DESCRIPTION:\(escape((e.exam.property + L10n.t(" 时间:", " Time: ") + e.exam.time).trimmingCharacters(in: .whitespacesAndNewlines)))"]
-            if e.allDay == nil {
-                lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT30M", "DESCRIPTION:\(escape(title))", "END:VALARM"]
-            }
-            lines += ["END:VEVENT"]
+            let description = (e.exam.property + L10n.t(" 时间:", " Time: ") + e.exam.time)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            output.append(uid: stableUid(uidTitle, e), timing: timing, title: title,
+                          location: e.exam.location, description: description, alarmMinutes: e.allDay == nil ? 30 : nil)
         }
-        lines += ["END:VCALENDAR"]
-        return Result(calendar: lines.map(fold).joined(separator: "\r\n") + "\r\n", exported: events.count, skipped: exams.count-events.count)
+        return output.result(skipped: exams.count - events.count)
     }
 }
