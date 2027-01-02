@@ -45,7 +45,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.dialog.LiquidGlassDialog
 import com.glassous.glescompose.dialog.LiquidGlassDialogAction
@@ -86,10 +85,10 @@ fun QuickLoginDialog(
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    var username by remember { mutableStateOf(prefs?.username.orEmpty()) }
-    var password by remember { mutableStateOf("") }
+    val fields = rememberAcademicLoginFields(prefs, prefsManager)
+    val username = fields.username
+    val password = fields.password
     var captcha by remember { mutableStateOf("") }
-    var rememberPassword by remember { mutableStateOf(false) }
     var captchaBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
     var captchaJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -208,18 +207,6 @@ fun QuickLoginDialog(
         if (routeTicket != null && !isLoading) refreshCaptcha()
     }
 
-    // 回填「记住密码」凭证，仅在学号匹配时使用
-    LaunchedEffect(prefs) {
-        val snapshot = prefs ?: return@LaunchedEffect
-        if (username.isBlank()) username = snapshot.username
-        if (password.isBlank()) {
-            UserPreferencesManager.resolveSavedPassword(username, snapshot.savedCredential)?.let {
-                password = it
-                rememberPassword = true
-            }
-        }
-    }
-
     fun submit() {
         val submissionTicket = currentRouteTicket()
         if (!LoginAccessJourney.canSubmit(submissionTicket, challengeTicket, isLoading, isCaptchaLoading)) return
@@ -238,7 +225,7 @@ fun QuickLoginDialog(
         val submitUsername = username.trim()
         val submitPassword = password
         val submitCaptcha = captcha.trim()
-        val submitRemember = rememberPassword
+        val submitRemember = fields.rememberPassword
         isLoading = true
         errorMessage = null
         coroutineScope.launch {
@@ -315,7 +302,7 @@ fun QuickLoginDialog(
             if (showAcademic) {
                 OutlinedTextField(
                     value = username,
-                    onValueChange = { username = it },
+                    onValueChange = fields.changeUsername,
                     label = { Text("学号") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true,
@@ -328,7 +315,7 @@ fun QuickLoginDialog(
                 )
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = fields.changePassword,
                     label = { Text("教务密码") },
                     singleLine = true,
                     enabled = !isLoading,
@@ -390,8 +377,8 @@ fun QuickLoginDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
-                        checked = rememberPassword,
-                        onCheckedChange = { rememberPassword = it },
+                        checked = fields.rememberPassword,
+                        onCheckedChange = fields.changeRemember,
                         enabled = !isLoading
                     )
                     Text(

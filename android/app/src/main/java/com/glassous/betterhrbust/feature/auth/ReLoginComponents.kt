@@ -38,7 +38,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.glassous.betterhrbust.BetterHrbustApp
-import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.ui.AppTextFieldShape
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
@@ -214,13 +213,11 @@ fun ReLoginOverlay(
     val context = androidx.compose.ui.platform.LocalContext.current
     val focusManager = LocalFocusManager.current
 
-    val initialUsername = prefs?.username ?: ""
-    var username by remember(initialUsername) { mutableStateOf(initialUsername) }
-    var password by remember { mutableStateOf("") }
+    val fields = rememberAcademicLoginFields(prefs, prefsManager)
+    val username = fields.username
+    val password = fields.password
     var captcha by remember { mutableStateOf("") }
-    var isPasswordVisible by remember { mutableStateOf(false) }
-    var rememberPassword by remember { mutableStateOf(false) }
-    var prefilled by remember { mutableStateOf(false) }
+    var isPasswordVisible by remember(username.trim(), prefs?.savedCredential) { mutableStateOf(false) }
 
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
@@ -413,20 +410,6 @@ fun ReLoginOverlay(
         }
     }
 
-    // 回填「记住密码」凭证（仅首次生效，不覆盖用户正在输入的内容）
-    LaunchedEffect(prefs) {
-        val snapshot = prefs ?: return@LaunchedEffect
-        if (prefilled) return@LaunchedEffect
-        if (password.isBlank()) {
-            val saved = UserPreferencesManager.resolveSavedPassword(username, snapshot.savedCredential)
-            if (saved != null) {
-                password = saved
-                rememberPassword = true
-            }
-        }
-        prefilled = true
-    }
-
     fun submitLogin() {
         userInteracted = true
         val submissionTicket = currentRouteTicket()
@@ -447,7 +430,7 @@ fun ReLoginOverlay(
         val submitUsername = username.trim()
         val submitPassword = password
         val submitCaptcha = captcha.trim()
-        val submitRemember = rememberPassword
+        val submitRemember = fields.rememberPassword
         isLoading = true
         coroutineScope.launch {
             BetterHrbustApp.instance.syncManager.isSyncing.first { !it }
@@ -554,7 +537,7 @@ fun ReLoginOverlay(
                 OutlinedTextField(
                     value = username,
                     enabled = !isLoading,
-                    onValueChange = { username = it },
+                    onValueChange = fields.changeUsername,
                     label = { Text("学号") },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     singleLine = true,
@@ -572,7 +555,7 @@ fun ReLoginOverlay(
                 OutlinedTextField(
                     value = password,
                     enabled = !isLoading,
-                    onValueChange = { password = it },
+                    onValueChange = fields.changePassword,
                     label = { Text("教务密码") },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     trailingIcon = {
@@ -673,11 +656,9 @@ fun ReLoginOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
-                        checked = rememberPassword,
-                        onCheckedChange = { checked ->
-                            rememberPassword = checked
-                            if (!checked) coroutineScope.launch { prefsManager.clearSavedCredential() }
-                        }
+                        checked = fields.rememberPassword,
+                        onCheckedChange = fields.changeRemember,
+                        enabled = !isLoading
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(

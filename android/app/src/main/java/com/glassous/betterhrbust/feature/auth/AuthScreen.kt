@@ -13,7 +13,6 @@ import com.glassous.betterhrbust.core.datastore.Landscape
 import com.glassous.betterhrbust.feature.dashboard.LandscapeArt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.runtime.saveable.rememberSaveable
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -51,7 +50,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.glassous.betterhrbust.BetterHrbustApp
 import com.glassous.betterhrbust.R
-import com.glassous.betterhrbust.core.datastore.UserPreferencesManager
 import com.glassous.betterhrbust.core.i18n.AppLanguagePickerChip
 import com.glassous.betterhrbust.core.i18n.L
 import com.glassous.betterhrbust.core.i18n.LocalResolvedLocale
@@ -99,12 +97,11 @@ fun AuthScreen(
         }.getOrNull()
     }
 
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val fields = rememberAcademicLoginFields(prefs, prefsManager)
+    val username = fields.username
+    val password = fields.password
     var captcha by remember { mutableStateOf("") }
-    var isPasswordVisible by remember { mutableStateOf(false) }
-    var rememberPassword by remember { mutableStateOf(false) }
-    var prefilled by remember { mutableStateOf(false) }
+    var isPasswordVisible by remember(username.trim(), prefs?.savedCredential) { mutableStateOf(false) }
 
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isCaptchaLoading by remember { mutableStateOf(false) }
@@ -294,23 +291,6 @@ fun AuthScreen(
         }
     }
 
-    // 回填本地保存的账号与「记住密码」凭证（仅首次生效，不覆盖用户正在输入的内容）
-    LaunchedEffect(prefs) {
-        val snapshot = prefs ?: return@LaunchedEffect
-        if (prefilled) return@LaunchedEffect
-        if (snapshot.username.isNotEmpty() && username.isBlank()) {
-            username = snapshot.username
-        }
-        if (password.isBlank()) {
-            val saved = UserPreferencesManager.resolveSavedPassword(username, snapshot.savedCredential)
-            if (saved != null) {
-                password = saved
-                rememberPassword = true
-            }
-        }
-        prefilled = true
-    }
-
     fun submitLogin() {
         userInteracted = true
         val submissionTicket = currentRouteTicket()
@@ -332,7 +312,7 @@ fun AuthScreen(
         val submitUsername = username.trim()
         val submitPassword = password
         val submitCaptcha = captcha.trim()
-        val submitRemember = rememberPassword
+        val submitRemember = fields.rememberPassword
         isLoading = true
         coroutineScope.launch {
             BetterHrbustApp.instance.syncManager.isSyncing.first { !it }
@@ -542,7 +522,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = username,
                             enabled = !isLoading,
-                            onValueChange = { username = it },
+                            onValueChange = fields.changeUsername,
                             label = { Text(L("学号", "Student ID")) },
                             placeholder = { Text(L("例如 2401234567", "e.g. 2401234567")) },
                             leadingIcon = {
@@ -566,7 +546,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = password,
                             enabled = !isLoading,
-                            onValueChange = { password = it },
+                            onValueChange = fields.changePassword,
                             label = { Text(L("教务密码", "Password")) },
                             leadingIcon = {
                                 Icon(imageVector = Icons.Default.Lock, contentDescription = null)
@@ -675,11 +655,9 @@ fun AuthScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
-                                checked = rememberPassword,
-                                onCheckedChange = { checked ->
-                                    rememberPassword = checked
-                                    if (!checked) coroutineScope.launch { prefsManager.clearSavedCredential() }
-                                }
+                                checked = fields.rememberPassword,
+                                onCheckedChange = fields.changeRemember,
+                                enabled = !isLoading
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
